@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > logs/symptom_qwen8b_2x20/pending_eval.json << 'EOF'
+{
+  "iteration": 19,
+  "candidates": [
+    {
+      "name": "reciprocal_nn_commit",
+      "file": "agents/reciprocal_nn_commit.py",
+      "hypothesis": "The frontier corroborates a confident answer with a one-directional forward word top-k test and vetoes any answer that fails it; but top-k membership is asymmetric and hubness-distorted, so rare-class queries that are genuine MUTUAL neighbours of a stored case get wrongly vetoed. Adding a reciprocal (mutual-NN) keep-only rescue on the off-manifold branch - keep answer A when some stored case of label A ranks the query within its own top-m - recovers these. LOO over the 200-case store: recovers the true label for 7/22 forward-top-k misses and is selective (median 2 labels backed/query). Generation byte-identical, no extra LLM calls; the veto branch is empty on val so it cannot regress. Refuted if val < 96.0 (reasoning_recovery_commit).",
+      "axis": "exploitation",
+      "base_system": "reasoning_recovery_commit",
+      "components": ["reciprocal-nn", "mutual-knn", "graph-corroboration", "hubness-correction", "off-manifold-rescue", "keep-only", "generation-unchanged", "no-extra-llm"]
+    },
+    {
+      "name": "crossview_consensus_commit",
+      "file": "agents/crossview_consensus_commit.py",
+      "hypothesis": "Prior multi-view off-manifold rescues kept an answer when ANY one extra view backed it (a UNION rule); a LOO audit shows that rule is imprecise (~5.0 wrong labels backed/query). Polling THREE structurally-independent views - char 3-5-gram TF-IDF over the boilerplate-stripped payload, nearest per-class word centroids, and reciprocal mutual-NN - and keeping a confident off-manifold answer only on their CONSENSUS (>=2 of 3) matches the best single view's recall (7/22) at ~1.5 wrong labels/query, a 3.4x precision gain. This higher-precision rescue lifts held-out off-manifold accuracy while tying val (rescue fires 0x on val's empty off-manifold branch). Generation byte-identical, no extra LLM calls. Refuted if val < 96.0 (reasoning_recovery_commit).",
+      "axis": "exploration",
+      "base_system": "reasoning_recovery_commit",
+      "components": ["cross-view-consensus", "query-by-committee", "char-ngram-payload", "class-centroid", "reciprocal-nn", "precision-first-rescue", "off-manifold-recall", "keep-only", "generation-unchanged"]
+    }
+  ]
+}
+EOF
+python -c "import json; d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json',encoding='utf-8')); print('valid JSON, iteration',d['iteration'],'candidates:',[c['name'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+valid JSON, iteration 19 candidates: ['reciprocal_nn_commit', 'crossview_consensus_commit']

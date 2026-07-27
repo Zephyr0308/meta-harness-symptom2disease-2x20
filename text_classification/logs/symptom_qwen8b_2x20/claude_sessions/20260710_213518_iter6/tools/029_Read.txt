@@ -1,0 +1,51 @@
+Read: data\loaders.py
+
+offset: 132
+limit: 45
+
+--- output ---
+132	def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+133	    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+134	    examples = []
+135	    for example in data:
+136	        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+137	
+138	Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+139	
+140	Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+141	[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+142	
+143	For example:
+144	[DIAGNOSIS]diabetes[/DIAGNOSIS]
+145	
+146	
+147	## Patient Symptoms
+148	{example["question"]}
+149	
+150	Please provide your reasoning and final diagnosis."""
+151	        examples.append(
+152	            {
+153	                "input": prompt,
+154	                "target": example["answer"],
+155	                "raw_question": example["question"],
+156	                "context": "",
+157	            }
+158	        )
+159	    return examples
+160	
+161	
+162	def _load_lawbench(split: str = "test", limit: int | None = None) -> list[dict]:
+163	    data = _load_jsonl(_get_mce_split_path("crime_prediction", split), limit)
+164	    examples = []
+165	    for example in data:
+166	        prompt = f"""请你模拟法官依据下面事实给出罪名。请先进行推理分析，然后将最终答案写在[罪名]和<eoa>之间。
+167	
+168	格式示例：
+169	- 单个罪名: [罪名]盗窃<eoa>
+170	- 多个罪名: [罪名]盗窃;诈骗<eoa>
+171	
+172	
+173	## 案件事实
+174	{example["question"]}"""
+175	        answer = example["answer"]
+176	        if "罪名:" in answer:

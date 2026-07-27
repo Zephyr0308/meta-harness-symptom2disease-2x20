@@ -1,0 +1,109 @@
+Bash
+
+command:
+cd /tmp/proto && cat > coverage.py << 'PYEOF'
+import json, re, math
+from collections import Counter, OrderedDict
+import numpy as np
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=f"{BASE}/logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json"
+recs=json.load(open("recs.json"))
+examples=json.load(open(MEM,encoding='utf-8'))["examples"]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+
+TEMPLATE="""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+texts=[e["input"] for e in examples]; toks=[tok(t) for t in texts]
+labels=[norm(e["target"]) for e in examples]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(mat[r])
+    if nm>0: mat[r]/=nm
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(v);return v/nm if nm>0 else v
+
+def order_all(q):
+    sims=mat@vec(q); return np.argsort(-sims), sims
+
+# flat top-8 (baseline)
+def flat8(q):
+    order,_=order_all(q); return [labels[int(i)] for i in order[:8]]
+
+# class-anchored: from pool of top-P, take best example per distinct class, fill to 8, then backfill by rank
+def class_anchored(q,P=40,k=8):
+    order,_=order_all(q); pool=[int(i) for i in order[:P]]
+    seen=OrderedDict(); 
+    for i in pool:
+        l=labels[i]
+        if l not in seen: seen[l]=i   # first (nearest) per class
+    picks=list(seen.values())[:k]
+    if len(picks)<k:
+        for i in pool:
+            if i not in picks: picks.append(i)
+            if len(picks)==k: break
+    picks=sorted(picks, key=lambda i: list(order).index(i))  # keep nearest-first display
+    return [labels[i] for i in picks]
+
+for P in [20,40,60]:
+    base_cov=0; ca_cov=0; ca_lost=0; ca_gain=[]
+    for r in recs:
+        gt=norm(r["gt"]); q=TEMPLATE.format(q=r["q"])
+        b=flat8(q); c=class_anchored(q,P)
+        bc=gt in b; cc=gt in c
+        base_cov+= bc; ca_cov+= cc
+        if bc and not cc: ca_lost+=1
+        if cc and not bc: ca_gain.append(gt)
+    print(f"P={P}: baseline cov@8={base_cov}/50  class-anchored cov@8={ca_cov}/50  lost={ca_lost}  gained={ca_gain}")
+
+# coverage@larger for the miss cases
+print("\n=== rank of GT for the 3 retrieval-miss cases ===")
+for r in recs:
+    gt=norm(r["gt"]); q=TEMPLATE.format(q=r["q"])
+    b=flat8(q)
+    if gt in b: continue
+    order,sims=order_all(q)
+    ranks=[labels[int(i)] for i in order]
+    gt_rank = ranks.index(gt)+1 if gt in ranks else -1
+    # how many DISTINCT classes before gt
+    distinct_before=len(dict.fromkeys(ranks[:gt_rank-1])) if gt_rank>0 else -1
+    print(f"  GT={gt:16} gt_rank={gt_rank}  distinct_classes_before={distinct_before}")
+PYEOF
+python coverage.py
+
+description: Test class-anchored pool selection coverage
+
+--- output ---
+P=20: baseline cov@8=47/50  class-anchored cov@8=48/50  lost=0  gained=['chicken pox']
+P=40: baseline cov@8=47/50  class-anchored cov@8=48/50  lost=0  gained=['chicken pox']
+P=60: baseline cov@8=47/50  class-anchored cov@8=48/50  lost=0  gained=['chicken pox']
+
+=== rank of GT for the 3 retrieval-miss cases ===
+  GT=drug reaction    gt_rank=42  distinct_classes_before=17
+  GT=drug reaction    gt_rank=99  distinct_classes_before=20
+  GT=chicken pox      gt_rank=10  distinct_classes_before=5

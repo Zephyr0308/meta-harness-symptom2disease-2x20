@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "--- venvs ---"; ls -d .venv 2>/dev/null; ls -d ../.venv 2>/dev/null; ls -d ../../.venv 2>/dev/null; echo "--- pyproject/uv ---"; ls pyproject.toml uv.lock 2>/dev/null; ls ../pyproject.toml ../uv.lock 2>/dev/null; echo "--- litellm in system? ---"; python -c "import litellm; print('has litellm')" 2>&1 | tail -1; echo "--- pip list relevant ---"; python -m pip list 2>/dev/null | grep -iE "litellm|numpy|openai" | head
+
+description: Look for venv, pyproject, and installed deps
+
+--- output ---
+--- venvs ---
+--- pyproject/uv ---
+pyproject.toml
+--- litellm in system? ---
+ModuleNotFoundError: No module named 'litellm'
+--- pip list relevant ---
+numpy                   2.4.2
+openai                  2.24.0

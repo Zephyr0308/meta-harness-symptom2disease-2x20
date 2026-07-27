@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== head of differential_retrieval.py (current) ===" && head -5 agents/differential_retrieval.py && echo "=== line count ===" && wc -l agents/differential_retrieval.py
+
+description: Check current state of differential_retrieval.py
+
+--- output ---
+=== head of differential_retrieval.py (current) ===
+"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+
+Where the few-shot baseline samples demonstrations randomly (or by recency), this
+system retrieves, for each individual query, the labeled examples whose *text* is
+most similar to the current input and shows only those as demonstrations. Relevance
+=== line count ===
+151 agents/differential_retrieval.py

@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ls data/symptom_diagnosis/; echo "=== loader for symptom ==="; sed -n '1,80p' data/symptom_diagnosis/*.py 2>/dev/null | head -90
+
+description: Inspect symptom dataset dir and loader
+
+--- output ---
+test.jsonl
+train.jsonl
+val.jsonl
+=== loader for symptom ===

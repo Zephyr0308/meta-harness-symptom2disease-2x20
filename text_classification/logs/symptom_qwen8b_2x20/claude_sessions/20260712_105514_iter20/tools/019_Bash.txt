@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===data dir / loaders==="; ls data/ 2>/dev/null | head; find . -iname "*.py" | xargs grep -liE "num_val|load_dataset|def.*split" 2>/dev/null | grep -viE "__pycache__" | head; echo "===Symptom2Disease data files==="; find . -ipath "*ymptom*" -name "*.json*" 2>/dev/null | head; find data -maxdepth 2 -type d 2>/dev/null | head -30
+
+description: Find dataset loaders and val data
+
+--- output ---
+===data dir / loaders===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+./benchmark.py
+./data/api.py
+./data/loaders.py
+./data/__init__.py
+./inner_loop.py
+./tests/test_data.py
+./trace_symptom2disease_flow.py
+===Symptom2Disease data files===
+./data/symptom_diagnosis/test.jsonl
+./data/symptom_diagnosis/train.jsonl
+./data/symptom_diagnosis/val.jsonl
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042532_probe_sonnet/events.jsonl
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042532_probe_sonnet/meta.json
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042534_probe_opus/events.jsonl
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042534_probe_opus/meta.json
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042551_probe_nokey_sonnet/events.jsonl
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042551_probe_nokey_sonnet/meta.json
+./logs/symptom_qwen8b_2x20/claude_probe/20260712_042552_probe_nokey_opus/events.jsonl
+data
+data/aegis2
+data/crime_prediction
+data/finer
+data/symptom_diagnosis
+data/uspto
+data/__pycache__

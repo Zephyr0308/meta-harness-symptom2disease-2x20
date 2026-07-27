@@ -1,0 +1,71 @@
+Bash
+
+command:
+cat > /tmp/proto/p4_secondop.py << 'PYEOF'
+import json, sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.llm import LLM
+from text_classification.agents.retrieval_reliability_router import (
+    RetrievalReliabilityRouter, PROMPT_TEMPLATE)
+from text_classification.memory_system import extract_json_field
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\pairwise_runoff_commit\qwen3-8b\memory.json"
+allex = json.load(open(MEM, encoding="utf-8"))["examples"]
+memory_ex, probes = allex[:160], allex[160:200]
+llm = LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0)
+R = RetrievalReliabilityRouter(llm); R.set_state(json.dumps({"examples": memory_ex,"k":8})); R._ensure_index()
+norm=R._norm
+labs=[e["target"] for e in memory_ex]; mat=R._mat
+byclass={}
+for i,l in enumerate(labs): byclass.setdefault(norm(l),[]).append(i)
+medoid={}
+for l,idxs in byclass.items():
+    sub=mat[idxs]; medoid[l]=memory_ex[idxs[int(np.argmax((sub@sub.T).sum(1)))]]
+order=[]; seen=set()
+for l in labs:
+    if norm(l) not in seen: seen.add(norm(l)); order.append(norm(l))
+COVERAGE="\n\n".join(f"Q: {medoid[l]['input']}\nA: {medoid[l]['target']}" for l in order)
+
+def analyze(p):
+    inp=p["input"]; tgt=norm(p["target"])
+    nb,sims=R._retrieve(inp)
+    if not R._is_reliable(nb,sims): return None
+    D,mode=R._resolve(extract_json_field(llm(PROMPT_TEMPLATE.format(examples_section=R._format(nb),input=inp)),"final_answer"),nb)
+    if mode!="model": return None
+    rival,rsup,asup=R._find_rival(D,nb)
+    if not(rival is not None and rsup>=2 and rsup>=asup): return ("uncontested",D,tgt)
+    # contested: get unbiased coverage second opinion C
+    C,_=R._snap(extract_json_field(llm(PROMPT_TEMPLATE.format(examples_section=COVERAGE,input=inp)),"final_answer"))
+    C=C if C else ""
+    return ("contested",D,rival,C,tgt,rsup,asup)
+
+with ThreadPoolExecutor(max_workers=4) as exe:
+    res=[r for r in exe.map(analyze,probes) if r is not None]
+contested=[r for r in res if r[0]=="contested"]
+print(f"reliable cases analyzed={len(res)} contested={len(contested)}")
+base_ok=switch_ok=0; flips=0
+print("\ncontested cases: D=demo R=rival C=coverage-2nd-opinion tgt=truth")
+for _,D,rival,C,tgt,rsup,asup in contested:
+    # arbitration: switch to R only if coverage 2nd opinion C agrees with rival R
+    final=D
+    if C and norm(C)==norm(rival): final=rival
+    if norm(D)==tgt: base_ok+=1
+    if norm(final)==tgt: switch_ok+=1
+    if norm(final)!=norm(D): flips+=1
+    mark = "FLIP" if norm(final)!=norm(D) else ""
+    print(f"  D={D:22s}(s{asup}) R={rival:22s}(s{rsup}) C={C:22s} tgt={tgt:22s} -> {final:20s} {mark}")
+print(f"\nBASE contested acc={base_ok}/{len(contested)}  COVERAGE-2ndOP acc={switch_ok}/{len(contested)}  flips={flips}")
+# also: does C alone (unbiased) beat D on contested?
+c_ok=sum(1 for _,D,rival,C,tgt,rsup,asup in contested if C and norm(C)==tgt)
+print(f"C-alone correct on contested={c_ok}/{len(contested)}   D-alone={base_ok}/{len(contested)}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe -u /tmp/proto/p4_secondop.py > /tmp/proto/p4.out 2>/tmp/proto/p4.err; echo "exit=$?"; cat /tmp/proto/p4.out; echo "--- err ---"; tail -5 /tmp/proto/p4.err
+
+description: Prototype coverage-panel second-opinion arbitration on contested reliable cases
+run_in_background: True
+
+--- output ---
+Command running in background with ID: b0an50o7w. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b0an50o7w.output. You will be notified when it completes. To check interim output, use Read on that file path.

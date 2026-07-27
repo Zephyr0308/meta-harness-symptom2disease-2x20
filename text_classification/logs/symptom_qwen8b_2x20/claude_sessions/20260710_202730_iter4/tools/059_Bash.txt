@@ -1,0 +1,49 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/test_dense.py << 'PYEOF'
+import re, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd().parent))
+from text_classification.data import load_dataset_splits_3way
+from text_classification.agents.dense_symptom_retrieval import DenseSymptomRetrieval, PROMPT_TEMPLATE
+
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+mem=DenseSymptomRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{'input':e['input'],'ground_truth':e['target']} for e in tr])
+mem._ensure_index()
+print('affix prefix len:', len(mem._pre), ' suffix len:', len(mem._suf))
+print('vocab size (stripped):', len(mem._vocab))
+q=va[0]
+neigh=mem._retrieve(q['input'])
+demo=mem._format(neigh)
+print('\n--- QUERY stripped body ---'); print(repr(mem._strip(q['input'])[:160]))
+print('\n--- DEMO SECTION (first 400 chars) ---'); print(demo[:400])
+print('\nctx_len (dense):', mem.get_context_length(), ' | neighbor labels:', [n['target'] for n in neigh])
+
+# Sanity: cold-start (no examples) must not crash and stripping is a no-op
+cold=DenseSymptomRetrieval(llm=lambda p:"")
+cold.learn_from_batch([{'input':tr[0]['input'],'ground_truth':tr[0]['target']}])
+cold._ensure_index()
+print('\ncold-start (1 ex) affix pre/suf:', len(cold._pre), len(cold._suf), '-> strip no-op:', cold._strip(tr[0]['input'])==tr[0]['input'].strip())
+# state round-trip
+s=mem.get_state(); mem.set_state(s); mem._ensure_index()
+print('state round-trip ok; affix re-detected pre/suf:', len(mem._pre), len(mem._suf))
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/test_dense.py 2>&1 | grep -v "^\s*$" | head -30
+
+description: Prototype dense_symptom mechanism end-to-end
+timeout: 180000
+
+--- output ---
+affix prefix len: 639  suffix len: 52
+vocab size (stripped): 618
+--- QUERY stripped body ---
+"I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever."
+--- DEMO SECTION (first 400 chars) ---
+Q: I've been feeling really sick lately. I've been coughing a lot, and I've been having trouble breathing. I've also been having chills and a fever. I've been feeling really weak and tired. I've also been coughing up a lot of phlegm.
+A: pneumonia
+Q: I've been having trouble breathing, and I've been coughing a lot. I'm also really tired. I've been coughing up a lot of thick, mucusy stuff. It's bee
+ctx_len (dense): 1276  | neighbor labels: ['pneumonia', 'bronchial asthma', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'typhoid', 'pneumonia']
+cold-start (1 ex) affix pre/suf: 0 0 -> strip no-op: True
+state round-trip ok; affix re-detected pre/suf: 639 52

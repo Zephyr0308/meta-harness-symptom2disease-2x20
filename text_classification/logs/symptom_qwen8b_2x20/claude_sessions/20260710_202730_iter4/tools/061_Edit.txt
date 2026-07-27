@@ -1,0 +1,41 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_3.md [ERROR]
+
+replace_all: False
+old_string:
+## Why
+- Hierarchical regressed: the 2nd hop reorganises evidence away from flat
+  nearest-first (the ordering the model exploits) and a two-call pipeline compounds
+  stage-1 recall errors - the same "reorganise/refine hurts" pattern as iters 1-2.
+- Ensemble only tied: the COVER view is lower-precision, and voting pulls answers
+  toward RETRIEVAL CONSENSUS. Cache-reconstructed val (this iter) shows the model
+  beats neighbour plurality 12-4 on their 19 disagreements, so any consensus/vote
+  mechanism has negative headroom - it cannot outvote the stronger model.
+
+## Takeaway
+- The 82% plateau is the strong 8B reasoner's ceiling under flat k-NN; retrieval
+  reorganisation, coarse-to-fine, diversity, and voting are all exhausted (regress
+  or tie). Stop attacking the SELECTION axis (over-explored across iters 1-3).
+- Untapped levers found via cache traces: (a) OUTPUT robustness - ~1/50 val loses to
+  a runaway <think> that emits no final_answer, recoverable by a commit fallback;
+  (b) REPRESENTATION - demos are ~80% shared boilerplate, diluting signal. Target A
+  (output/prompt) and B (representation), not C.
+
+new_string:
+## Why
+- Hierarchical regressed: the 2nd hop reorganises evidence away from flat
+  nearest-first and a two-call pipeline compounds stage-1 recall errors - same
+  "reorganise/refine hurts" pattern as iters 1-2.
+- Ensemble only tied: voting pulls answers toward RETRIEVAL CONSENSUS. Cache-
+  reconstructed val (this iter) shows the model beats neighbour plurality 12-4 on
+  their 19 disagreements, so any consensus/vote mechanism has negative headroom.
+
+## Takeaway
+- 82% is the strong 8B reasoner's ceiling under flat k-NN; reorganisation, coarse-
+  to-fine, diversity and voting are exhausted. Stop attacking SELECTION (C, over-
+  explored iters 1-3). Untapped (from cache traces): (a) OUTPUT robustness - ~1/50
+  loses to a runaway <think> with no final_answer, fixable by a commit fallback;
+  (b) REPRESENTATION - demos are ~80% shared boilerplate. Target A and B, not C.
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

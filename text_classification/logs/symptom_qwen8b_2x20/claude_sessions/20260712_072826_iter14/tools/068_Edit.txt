@@ -1,0 +1,21 @@
+Edit: agents\reasoning_recovery_commit.py
+
+replace_all: False
+old_string:
+            # Parse the model's reasoning differential from the SAME response (no extra
+            # LLM call); fall back to the full response text if the field is empty.
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning if reasoning else response)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+
+new_string:
+            # Parse the model's reasoning differential from the SAME response (no extra
+            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+            # a fully-malformed generation recovers via the frontier's own fallback.
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_recovery_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

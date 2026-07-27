@@ -1,0 +1,26 @@
+Read: agents\contrastive_pair_lessons.py
+
+offset: 201
+limit: 20
+
+--- output ---
+201	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+202	        return not (flat and weak)
+203	
+204	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+205	        parts, total = [], 0
+206	        for ex in neighbors:
+207	            question = ex.get("raw_question", ex["input"])
+208	            part = f"Q: {question}\nA: {ex['target']}"
+209	            if total + len(part) > MAX_CHARS:
+210	                break
+211	            parts.append(part)
+212	            total += len(part) + 2
+213	        return "\n\n".join(parts)
+214	
+215	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+216	    @staticmethod
+217	    def _norm(s: str) -> str:
+218	        s = str(s).lower().strip()
+219	        s = re.sub(r"\s+", " ", s)
+220	        return re.sub(r"[.!?]+$", "", s)

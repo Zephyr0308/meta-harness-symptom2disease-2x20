@@ -1,0 +1,83 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/stub_val.py <<'PY'
+import sys, types
+# --- stub heavy third-party deps so the package import chain works under bare python ---
+lit = types.ModuleType("litellm")
+lit.completion = lambda *a, **k: None
+lit.completion_cost = lambda *a, **k: 0.0
+lit.token_counter = lambda *a, **k: 0
+sys.modules["litellm"] = lit
+
+oh = types.ModuleType("openai_harmony")
+oh.HarmonyEncodingName = type("H", (), {"HARMONY_GPT_OSS": "x"})
+oh.Role = type("R", (), {"ASSISTANT": "assistant"})
+oh.load_harmony_encoding = lambda *a, **k: None
+sys.modules["openai_harmony"] = oh
+
+ten = types.ModuleType("tenacity")
+def _identity_decorator(*a, **k):
+    def deco(fn): return fn
+    return deco
+ten.retry = _identity_decorator
+ten.retry_if_exception = lambda *a, **k: None
+ten.stop_after_attempt = lambda *a, **k: None
+ten.wait_exponential = lambda *a, **k: None
+ten.wait_random = lambda *a, **k: None
+sys.modules["tenacity"] = ten
+
+sys.path.insert(0, "..")
+
+def run(modname, clsname):
+    mod = __import__(f"text_classification.agents.{modname}", fromlist=[clsname])
+    cls = getattr(mod, clsname)
+    calls = {"n": 0}
+    def fake_llm(p):
+        calls["n"] += 1
+        return '{"reasoning": "throbbing headache with aura, likely migraine not hypertension", "final_answer": "migraine"}'
+    m = cls(fake_llm)
+    ans, meta = m.predict("Possible: migraine, hypertension. Symptoms: throbbing headache, nausea.")
+    assert isinstance(ans, str) and ans, "cold-start empty"
+    data = [("throbbing headache nausea light aura pounding","migraine"),
+            ("high blood pressure dizziness chest tightness","hypertension"),
+            ("pounding headache aura vomiting nausea","migraine"),
+            ("elevated bp dizzy headache pressure reading","hypertension"),
+            ("severe throbbing one-sided headache photophobia","migraine"),
+            ("blood pressure elevated dizzy chest","hypertension")]
+    batch = [{"input":f"Possible: migraine, hypertension. Symptoms: {inp}","prediction":gt,"ground_truth":gt,"was_correct":True} for inp,gt in data]
+    m.learn_from_batch(batch)
+    ans, meta = m.predict("Symptoms: throbbing one-sided headache with aura and photophobia")
+    st = m.get_state(); m.set_state(st)
+    ans2, meta2 = m.predict("Symptoms: throbbing one-sided headache with aura and photophobia")
+    print(f"[{modname}] OK  llm_calls_per_predict~={calls['n']//3}  ans={ans!r}  res={meta['resolution']}  route={meta['route']}  state_roundtrip={'ok' if ans2==ans else 'MISMATCH'}")
+    return m
+
+m = run("global_content_fallback", "GlobalContentFallback")
+print("content_rank sample:", m._content_rank("throbbing headache aura nausea photophobia")[:3])
+print("PASS-C1")
+PY
+python /tmp/stub_val.py
+
+description: Validate Candidate 1 with all stubs
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\stub_val.py", line 52, in <module>
+    m = run("global_content_fallback", "GlobalContentFallback")
+  File "<LOCAL_USER>\AppData\Local\Temp\stub_val.py", line 29, in run
+    mod = __import__(f"text_classification.agents.{modname}", fromlist=[clsname])
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\llm.py", line 134, in <module>
+    class ProviderLLM:
+    ...<154 lines>...
+            return [[content] for content in results]
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\llm.py", line 200, in ProviderLLM
+    wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+TypeError: unsupported operand type(s) for +: 'NoneType' and 'NoneType'

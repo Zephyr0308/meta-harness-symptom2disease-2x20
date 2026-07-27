@@ -1,0 +1,124 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto/recall_test.py << 'PYEOF'
+"""Can query-side expansion rescue the recall failures? Proxy: does the true class
+become retrievable if the query vocabulary is enriched (HyDE/query2doc simulation)?"""
+import json, math, re
+from collections import Counter
+import numpy as np
+
+def load_jsonl(p): return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+train = load_jsonl("data/symptom_diagnosis/train.jsonl")
+val = load_jsonl("data/symptom_diagnosis/val.jsonl")
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+# Build TF-IDF over RAW QUESTIONS (payload only, boilerplate-free) to test the ceiling of query-side matching
+texts = [e["question"] for e in train]
+labels = [e["answer"] for e in train]
+toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks)
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(mat[r]);
+    if nn>0: mat[r]/=nn
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(v); return v/nn if nn>0 else v
+def topk_labels(query, k=8):
+    sims=mat@vec(query); order=np.argsort(-sims)[:k]
+    return [labels[i] for i in order], [round(float(sims[i]),3) for i in order]
+
+# the 3 recall-failure queries (GT not in top-8 over FULL input). Re-derive on payload-only.
+recall_fails = [
+ ("drug reaction","I have been taking this medication for a while and I have gained a lot of weight. I have also been craving different foods and have been eating more than usual. I have also been feeling very tired and weak."),
+]
+# pull actual recall-fail questions from recon
+recon=[r for r in json.load(open("_proto/recon_val.json")) if not r.get("missing")]
+rf=[r for r in recon if not r["ok"] and r["gt"] not in r["nb"]]
+print("=== Recall-failure cases: is GT retrievable with payload-only TF-IDF (raw question)? ===")
+for r in rf:
+    q=r["q"]; gt=r["gt"]
+    labs,sims=topk_labels(q,8)
+    # rank of first GT among ALL train sorted by sim
+    allsims=mat@vec(q); order=np.argsort(-allsims)
+    gt_rank=next((i for i,idx in enumerate(order) if labels[idx]==gt), None)
+    print(f"\nGT={gt!r}")
+    print(f"  payload-only top8 labels: {labs}")
+    print(f"  GT rank in full ranking (payload-only): {gt_rank} (0=nearest)  gt_in_top8={gt in labs}")
+    # simulate perfect expansion: append disease name tokens to query
+    labs2,sims2=topk_labels(q+" "+gt+" "+gt, 8)
+    print(f"  +GT-name expansion top8: {labs2}  gt_in_top8={gt in labs2}")
+
+# How many train cases per class (recall ceiling)
+print("\n=== train class counts (for reference) ===")
+print(dict(Counter(labels)))
+
+# Overall: does payload-only retrieval change recall@8 across all 50 val?
+print("\n=== recall@8 over all 50 val: full-input vs payload-only ===")
+def input_prompt(q):
+    return ("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n"+q+"\n\nPlease provide your reasoning and final diagnosis.")
+# full-input index
+ftexts=[input_prompt(e["question"]) for e in train]
+ftoks=[tok(t) for t in ftexts]; fdf=Counter()
+for t in ftoks:
+    for w in set(t): fdf[w]+=1
+fidf={w: math.log((n+1)/(c+1))+1.0 for w,c in fdf.items()}
+fvocab={w:i for i,w in enumerate(fidf)}
+fmat=np.zeros((n,len(fvocab)),dtype=np.float32)
+for r,t in enumerate(ftoks):
+    for w,c in Counter(t).items(): fmat[r,fvocab[w]]=(1.0+math.log(c))*fidf[w]
+    nn=np.linalg.norm(fmat[r]);
+    if nn>0: fmat[r]/=nn
+def fvec(text):
+    v=np.zeros(len(fvocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=fvocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*fidf[w]
+    nn=np.linalg.norm(v); return v/nn if nn>0 else v
+rec_full=rec_pay=0
+for e in val:
+    gt=e["answer"]
+    fs=fmat@fvec(input_prompt(e["question"])); ford=np.argsort(-fs)[:8]
+    if gt in [labels[i] for i in ford]: rec_full+=1
+    ps=mat@vec(e["question"]); pord=np.argsort(-ps)[:8]
+    if gt in [labels[i] for i in pord]: rec_pay+=1
+print(f"recall@8 full-input: {rec_full}/50   payload-only: {rec_pay}/50")
+PYEOF
+python _proto/recall_test.py
+
+description: Test recall ceiling and query expansion headroom
+
+--- output ---
+=== Recall-failure cases: is GT retrievable with payload-only TF-IDF (raw question)? ===
+
+GT='drug reaction'
+  payload-only top8 labels: ['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'impetigo', 'jaundice', 'bronchial asthma', 'jaundice', 'peptic ulcer disease']
+  GT rank in full ranking (payload-only): 11 (0=nearest)  gt_in_top8=False
+  +GT-name expansion top8: ['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'impetigo', 'jaundice', 'bronchial asthma', 'jaundice', 'peptic ulcer disease']  gt_in_top8=False
+
+GT='drug reaction'
+  payload-only top8 labels: ['peptic ulcer disease', 'jaundice', 'pneumonia', 'malaria', 'typhoid', 'malaria', 'hypertension', 'bronchial asthma']
+  GT rank in full ranking (payload-only): 73 (0=nearest)  gt_in_top8=False
+  +GT-name expansion top8: ['peptic ulcer disease', 'jaundice', 'pneumonia', 'malaria', 'typhoid', 'malaria', 'hypertension', 'bronchial asthma']  gt_in_top8=False
+
+GT='chicken pox'
+  payload-only top8 labels: ['common cold', 'common cold', 'hypertension', 'common cold', 'peptic ulcer disease', 'hypertension', 'hypertension', 'arthritis']
+  GT rank in full ranking (payload-only): 18 (0=nearest)  gt_in_top8=False
+  +GT-name expansion top8: ['common cold', 'common cold', 'hypertension', 'common cold', 'peptic ulcer disease', 'hypertension', 'hypertension', 'arthritis']  gt_in_top8=False
+
+=== train class counts (for reference) ===
+{'gastroesophageal reflux disease': 9, 'diabetes': 10, 'typhoid': 9, 'cervical spondylosis': 9, 'hypertension': 9, 'malaria': 9, 'pneumonia': 9, 'psoriasis': 9, 'peptic ulcer disease': 9, 'dengue': 10, 'chicken pox': 10, 'allergy': 10, 'drug reaction': 9, 'bronchial asthma': 9, 'jaundice': 7, 'urinary tract infection': 9, 'common cold': 9, 'migraine': 7, 'varicose veins': 9, 'impetigo': 10, 'fungal infection': 9, 'arthritis': 10}
+
+=== recall@8 over all 50 val: full-input vs payload-only ===
+recall@8 full-input: 47/50   payload-only: 46/50

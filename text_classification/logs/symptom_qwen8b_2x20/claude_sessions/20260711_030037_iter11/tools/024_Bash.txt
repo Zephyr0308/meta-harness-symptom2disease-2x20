@@ -1,0 +1,68 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '640,700p' inner_loop.py
+
+
+--- output ---
+        val_examples = []
+        print(f"Train: {len(train_examples)}, Test: {len(test_examples)}", flush=True)
+
+    from .llm import LLM
+
+    # Resolve model/api_base: CLI args > first entry in config models list
+    if args.model:
+        model = args.model
+    elif cfg.get("models"):
+        model = cfg["models"][0]["model"]
+    else:
+        raise ValueError(
+            "No model specified. Use --model or set 'models' in config.yaml"
+        )
+    # Cloud models (gemini/, openrouter/) don't use api_base
+    _is_cloud = model.startswith(("gemini/", "openrouter/"))
+    if args.api_base:
+        api_base = args.api_base
+    elif _is_cloud:
+        api_base = None
+    elif cfg.get("models"):
+        api_base = cfg["models"][0].get("api_base")
+    else:
+        api_base = None
+    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+    memory = load_memory_system(path=args.memory, llm=llm)
+    memory_name = Path(args.memory).stem
+
+    il = cfg["inner_loop"]
+    eval_interval = (
+        il["eval_interval"] if il["eval_interval"] > 0 else len(train_examples) + 1
+    )
+    checkpoint_steps = set(range(0, len(train_examples) + 1, eval_interval))
+    checkpoint_steps.add(len(train_examples) - 1)
+    logger = JSONLLogger(args.log, checkpoint_steps=checkpoint_steps)
+    logger.log(
+        "meta",
+        dataset=args.dataset,
+        memory=memory_name,
+        model=model,
+        seed=args.seed,
+        mode=args.mode,
+        num_epochs=args.num_epochs if args.mode == "offline" else None,
+        max_workers=args.max_workers,
+        start_time=datetime.now().isoformat(),
+    )
+
+    train_correct = 0
+    run_start = time.time()
+
+    if args.load_memory:
+        # Skip training — load saved memory state
+        state = Path(args.load_memory).read_text()
+        memory.set_state(state)
+        print(f"Loaded memory state from {args.load_memory}", flush=True)
+        train_acc = 0.0
+    else:
+        # Training loop
+        mode_str = f"mode={args.mode}" + (
+            f" epochs={args.num_epochs}" if args.mode == "offline" else ""
+        )

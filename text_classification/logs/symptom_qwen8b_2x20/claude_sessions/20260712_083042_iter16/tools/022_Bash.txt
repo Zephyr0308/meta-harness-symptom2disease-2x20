@@ -1,0 +1,71 @@
+Bash
+
+command:
+cat > "$TEMP/proto3.py" << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+EX = json.load(open(MEM, encoding="utf-8"))["examples"]
+N=len(EX); TOK=re.compile(r"[a-z0-9]+")
+def tok(t): return TOK.findall(t.lower())
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+def build(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(mat[r]);
+        if nr>0: mat[r]/=nr
+    return mat
+Wmat=build(inputs); K=8
+def sims(mat,i):
+    s=mat@mat[i]; s[i]=-1e9; return s
+# --- Reliability gate tail characterization (flat<=0.25 AND weak<0.62) ---
+flat_frac=0.25; sim_floor=0.62
+tail=0; tail_true_recall=0; reliable=0; reliable_true=0
+for i in range(N):
+    s=sims(Wmat,i); order=np.argsort(-s)[:K]; nl=[labels[int(j)] for j in order]
+    top_frac=max(Counter(nl).values())/len(nl); topsim=float(s[int(order[0])])
+    is_tail = (top_frac<=flat_frac) and (topsim<sim_floor)
+    if is_tail:
+        tail+=1; tail_true_recall+= (labels[i] in nl)
+    else:
+        reliable+=1; reliable_true+=(labels[i] in nl)
+print(f"TAIL fires {tail}/{N} ({tail/N:.1%}). true-in-top8 on tail={tail_true_recall}/{tail}")
+print(f"RELIABLE {reliable}/{N}. true-in-top8 on reliable={reliable_true}/{reliable} ({reliable_true/reliable:.3f})")
+
+# --- Demo compression: how much boilerplate repetition ---
+def common_prefix(strs):
+    s1=min(strs);s2=max(strs);i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+pre=common_prefix(inputs); suf=common_prefix([s[::-1] for s in inputs])[::-1]
+print(f"\ncommon prefix len={len(pre)} suffix len={len(suf)} of avg input {np.mean([len(i) for i in inputs]):.0f}")
+print("PREFIX:", repr(pre[:200]))
+print("SUFFIX:", repr(suf[:120]))
+payloads=[i[len(pre):len(i)-len(suf)] for i in inputs]
+print("payload example:", repr(payloads[0]))
+# current demo rendering: Q: <full input>\nA: <label>. 8 demos:
+full_demo_chars = sum(len(inputs[j])+len(labels[j])+6 for j in range(K))
+comp_demo_chars = sum(len(payloads[j])+len(labels[j])+30 for j in range(K))
+print(f"\ncurrent 8-demo chars ~{full_demo_chars}  compressed(payload-only) ~{comp_demo_chars}  reduction {1-comp_demo_chars/full_demo_chars:.0%}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python "$TEMP/proto3.py"
+
+description: Characterize reliability-gate tail and demo compression potential
+
+--- output ---
+TAIL fires 37/200 (18.5%). true-in-top8 on tail=27/37
+RELIABLE 163/200. true-in-top8 on reliable=151/163 (0.926)
+
+common prefix len=639 suffix len=52 of avg input 841
+PREFIX: "You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cerv"
+SUFFIX: '\n\nPlease provide your reasoning and final diagnosis.'
+payload example: "I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain."
+
+current 8-demo chars ~6782  compressed(payload-only) ~1446  reduction 79%

@@ -1,0 +1,81 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\proto_retr.py" << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+def build(texts, drop_df_ratio=None):
+    toks=[tok(t) for t in texts]; n=len(toks)
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    keep=lambda w: (drop_df_ratio is None) or (df[w] < drop_df_ratio*n)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items() if keep(w)}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            j=vocab.get(w)
+            if j is not None: mat[r,j]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return mat, vocab, idf
+
+texts=[e["input"] for e in EX]; labels=[e["target"] for e in EX]; n=len(EX)
+
+def run(drop_df_ratio, K=8, Cs=(3,4,5,6)):
+    mat,vocab,idf=build(texts, drop_df_ratio)
+    sims_full = mat @ mat.T
+    np.fill_diagonal(sims_full, -1e9)  # leave-one-out
+    nn1_correct=0; recallK=0; plurK=0; homog=0
+    covrec={c:0 for c in Cs}
+    for i in range(n):
+        sims=sims_full[i]
+        order=np.argsort(-sims)
+        topk=order[:K]
+        klabels=[labels[j] for j in topk]
+        # 1-NN
+        if labels[topk[0]]==labels[i]: nn1_correct+=1
+        # recall@k
+        if labels[i] in klabels: recallK+=1
+        # plurality@k
+        plur=Counter(klabels).most_common(1)[0][0]
+        if plur==labels[i]: plurK+=1
+        # homogeneity: top class occupies >=6/8
+        if Counter(klabels).most_common(1)[0][1] >= 6: homog+=1
+        # class-coverage: rank classes by best-member sim
+        best_by_class={}
+        for j in order:
+            lab=labels[j]
+            if lab not in best_by_class: best_by_class[lab]=sims[j]
+        ranked=[lab for lab,_ in sorted(best_by_class.items(), key=lambda x:-x[1])]
+        for C in Cs:
+            if labels[i] in ranked[:C]: covrec[C]+=1
+    tag = f"drop_df>={drop_df_ratio}" if drop_df_ratio else "full-input"
+    print(f"[{tag}] 1NN_acc={nn1_correct/n:.3f}  recall@{K}={recallK/n:.3f}  plurality@{K}={plurK/n:.3f}  homogeneous(>=6/8)={homog/n:.3f}")
+    print("        class-coverage recall@C:", {C: round(covrec[C]/n,3) for C in Cs})
+
+print("=== leave-one-out retrieval proxy (200 labeled examples, 22 classes) ===")
+for r in [None, 0.9, 0.5, 0.3]:
+    run(r)
+PYEOF
+python "<LOCAL_USER>\AppData\Local\Temp\proto_retr.py"
+
+description: Run leave-one-out retrieval proxy experiment
+
+--- output ---
+=== leave-one-out retrieval proxy (200 labeled examples, 22 classes) ===
+[full-input] 1NN_acc=0.700  recall@8=0.890  plurality@8=0.650  homogeneous(>=6/8)=0.190
+        class-coverage recall@C: {3: 0.84, 4: 0.86, 5: 0.88, 6: 0.885}
+[drop_df>=0.9] 1NN_acc=0.735  recall@8=0.910  plurality@8=0.690  homogeneous(>=6/8)=0.260
+        class-coverage recall@C: {3: 0.86, 4: 0.885, 5: 0.905, 6: 0.915}
+[drop_df>=0.5] 1NN_acc=0.740  recall@8=0.910  plurality@8=0.695  homogeneous(>=6/8)=0.245
+        class-coverage recall@C: {3: 0.865, 4: 0.87, 5: 0.9, 6: 0.91}
+[drop_df>=0.3] 1NN_acc=0.730  recall@8=0.925  plurality@8=0.700  homogeneous(>=6/8)=0.260
+        class-coverage recall@C: {3: 0.865, 4: 0.9, 5: 0.915, 6: 0.935}

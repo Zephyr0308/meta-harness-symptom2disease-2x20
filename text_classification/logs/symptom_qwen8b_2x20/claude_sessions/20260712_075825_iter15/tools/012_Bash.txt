@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== line types in log.jsonl ==="; python -c "
+import json
+types={}
+lines=open('content_offmanifold_commit/qwen3-8b/log.jsonl',encoding='utf-8').read().splitlines()
+for ln in lines:
+    d=json.loads(ln)
+    types[d.get('type')]=types.get(d.get('type'),0)+1
+print(types)
+# print keys of a prediction-type line
+for ln in lines:
+    d=json.loads(ln)
+    if d.get('type') and d.get('type')!='run_start' and 'prediction' in d or 'final_answer' in d or 'pred' in d:
+        print('PRED KEYS:', list(d.keys())); break
+"
+
+description: Identify log line types and prediction schema
+
+--- output ---
+=== line types in log.jsonl ===
+{'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}

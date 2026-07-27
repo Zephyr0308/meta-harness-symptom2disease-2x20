@@ -1,0 +1,17 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_11.md [ERROR]
+
+replace_all: False
+old_string:
+Dataset: Symptom2Disease (22-class). Frontier entering iter11: retrieval_reliability_router /
+pairwise_runoff_commit 90.0% (TF-IDF k-NN k=8 -> reliability gate routes demos vs demo-free +
+snap/corroboration commit). Iter10 established: retrieval-representation changes are 0/6; the
+bottleneck is the model's label-vs-prior conflict, not neighbour recall.
+
+new_string:
+Dataset: Symptom2Disease (22-class). Frontier entering iter11: retrieval_reliability_router /
+pairwise_runoff_commit 90.0% (k-NN k=8 -> reliability gate routes demos vs demo-free + commit).
+Iter10 established: retrieval-representation changes 0/6; bottleneck is label-vs-prior, not recall.
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

@@ -1,0 +1,15 @@
+Bash [ERROR]
+
+command:
+cd /tmp/proto && sed -i 's#/c<LOCAL_USER>' recon.py && python recon.py
+
+description: Fix paths and rerun reconstruction
+
+--- output ---
+Exit code 1
+CACHE HITS: 50/50  miss=0
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto\recon.py", line 131, in <module>
+    json.dump(recs, open("/tmp/proto/recs.json","w"))
+                    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/proto/recs.json'

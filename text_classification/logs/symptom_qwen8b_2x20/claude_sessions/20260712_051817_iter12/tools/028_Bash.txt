@@ -1,0 +1,8 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python -c "from text_classification.agents.symptom_profile_commit import SymptomProfileCommit; print('import OK')" 2>&1 | tail -5
+
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

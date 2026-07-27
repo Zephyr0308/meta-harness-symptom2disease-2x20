@@ -1,0 +1,39 @@
+Edit: agents\consensus_primed_commit.py
+
+replace_all: False
+old_string:
+        neighbors = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors), input=input
+        )
+        response = self.call_llm(prompt)
+        raw = extract_json_field(response, "final_answer")
+        final, mode = self._resolve(raw, neighbors)
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+        neighbors = self._retrieve(input)
+        consensus = self._consensus_block(neighbors)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors),
+            consensus_section=(consensus + "\n" if consensus else ""),
+            input=input,
+        )
+        response = self.call_llm(prompt)
+        raw = extract_json_field(response, "final_answer")
+        final, mode = self._resolve(raw, neighbors)
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "num_retrieved": len(neighbors),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\consensus_primed_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,26 @@
+Edit: agents\corroboration_gated_commit.py
+
+replace_all: False
+old_string:
+        # substring containment either direction ("asthma" <-> "bronchial asthma",
+        # or a label embedded inside a tagged / verbose answer)
+        subs = [
+            canon
+            for nlab, canon in self._label_norm.items()
+            if nlab and (nlab in key or key in nlab)
+        ]
+        if not subs:  # acronym match ("uti" -> "urinary tract infection")
+
+new_string:
+        # substring containment either direction (short form <-> full label, or a
+        # label embedded inside a tagged / verbose answer)
+        subs = [
+            canon
+            for nlab, canon in self._label_norm.items()
+            if nlab and (nlab in key or key in nlab)
+        ]
+        if not subs:  # acronym match (initials of a multi-word label)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\corroboration_gated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

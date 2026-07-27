@@ -1,0 +1,17 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_14.md
+
+replace_all: False
+old_string:
+- Untapped levers for TEST generalisation: (1) retrieval RECALL (base word-TFIDF recall@8~0.89;
+  discriminative rankers hit 0.95 in LOO but each single view regressed val ~-2..-6) and (2) the
+  no-demo tail. Next: switch axis to SELECTION/robust retrieval, keeping generation byte-identical
+  where reliable so val holds at 96 while test recall improves.
+
+new_string:
+- Untapped TEST levers: retrieval RECALL (base word-TFIDF recall@8~0.89; discriminative rankers
+  hit 0.95 LOO but each single view regressed val ~-2..-6) and the no-demo tail. Next: switch to
+  robust SELECTION, holding generation byte-identical where reliable so val stays 96, test rises.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_14.md has been updated successfully. (file state is current in your context — no need to Read it back)

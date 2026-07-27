@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd /tmp/proto; python - << 'PYEOF'
+import re
+s=open("p4_secondop.py",encoding="utf-8").read()
+s=s.replace(
+'''    rival,rsup,asup=R._find_rival(D,nb)''',
+'''    cnt=Counter(norm(n["target"]) for n in nb); an=norm(D); asup=cnt.get(an,0)
+    rival=None; rsup=0
+    for n in nb:
+        ln=norm(n["target"])
+        if ln!=an and cnt[ln]>rsup: rival,rsup=n["target"],cnt[ln]''')
+open("p4_secondop.py","w",encoding="utf-8").write(s)
+print("patched")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe -u /tmp/proto/p4_secondop.py > /tmp/proto/p4.out 2>/tmp/proto/p4.err; echo "exit=$?"; cat /tmp/proto/p4.out; echo "--- err ---"; tail -4 /tmp/proto/p4.err
+
+description: Patch rival computation inline and re-run second-opinion prototype
+run_in_background: True
+
+--- output ---
+Command running in background with ID: bifbos8da. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bifbos8da.output. You will be notified when it completes. To check interim output, use Read on that file path.

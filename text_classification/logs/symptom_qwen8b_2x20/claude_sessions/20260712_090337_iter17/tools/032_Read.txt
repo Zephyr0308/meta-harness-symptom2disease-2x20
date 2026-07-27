@@ -1,0 +1,55 @@
+Read: agents\centroid_prototype_commit.py
+
+limit: 50
+
+--- output ---
+1	"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+2	
+3	Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+4	keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+5	reliability gate that drops demonstrations on the low-signal tail, the standard demo
+6	prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+7	Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+8	on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+9	unchanged (same single LLM call).
+10	
+11	Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+12	THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+13	outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+14	an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+15	a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+16	with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+17	model's reasoning field typically NAMES the intended answer - a far better signal than
+18	a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+19	(its self-generated differential) and consults that set precisely on those degraded
+20	branches, disjoint from the confident content-flip path:
+21	
+22	  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+23	    names one or more, commit the named label with the most neighbourhood support (the
+24	    model's own stated answer) instead of the nearest-precedent plurality.
+25	  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+26	    prefer a candidate the reasoning actually named over blind retrieval order.
+27	  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+28	    the reasoning names THAT label and no other (the model is unambiguous), rather than
+29	    overriding a correct rare-class answer that the small store simply failed to retrieve.
+30	
+31	The confident model-mode path and all content gates are untouched, so proven fixes are
+32	preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+33	already unsure about. No extra LLM calls - the reasoning is read from the same response.
+34	General: labels are matched by their learned surface forms, nothing dataset-specific.
+35	"""
+36	
+37	import json
+38	import math
+39	import re
+40	import threading
+41	from collections import Counter
+42	from typing import Any
+43	
+44	import numpy as np
+45	
+46	from ..llm import LLMCallable
+47	from ..memory_system import MemorySystem, extract_json_field
+48	
+49	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+50	solved cases retrieved from past experience - the closest matches appear first. \

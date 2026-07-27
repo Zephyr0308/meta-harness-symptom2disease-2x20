@@ -1,0 +1,48 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data dir ===" && ls data/ 2>/dev/null && echo "=== data loader signature ===" && grep -rn "def load\|Symptom2Disease\|num_val\|def get_split\|def.*split" data/*.py 2>/dev/null | head -20; echo "=== cache dir ==="; ls ~/.cache/text-classification/litellm 2>/dev/null | head -3; echo "cache file count:"; ls ~/.cache/text-classification/litellm 2>/dev/null | wc -l
+
+description: Locate dataset loader and LLM cache
+
+--- output ---
+=== data dir ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+=== data loader signature ===
+data/api.py:57:def load_dataset_for_eval(
+data/api.py:76:def load_dataset_splits(
+data/api.py:107:def load_dataset_splits_3way(
+data/api.py:110:    num_val: int = 35,
+data/api.py:122:            or num_val > len(val_examples)
+data/api.py:131:            val_examples[:num_val],
+data/api.py:142:            or num_val > len(val_examples)
+data/api.py:148:            _balanced_subsample(val_examples, num_val, seed=shuffle_seed),
+data/constants.py:5:MCE_TASKS = ["FiNER", "USPTO", "Symptom2Disease", "LawBench", "AEGIS"]
+data/constants.py:10:    "Symptom2Disease": {"train": 200, "val": 50, "test": 212},
+data/evaluators.py:166:    if task == "Symptom2Disease":
+data/loaders.py:35:def _get_mce_split_path(task_dir: str, split: str) -> str:
+data/loaders.py:43:def load_mce_dataset(
+data/loaders.py:51:        "Symptom2Disease": _load_symptom2disease,
+data/loaders.py:58:def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:87:def _load_uspto(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:162:def _load_lawbench(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:189:def _load_aegis(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:220:def _hf_train_val_split(data: list, split: str) -> list:
+=== cache dir ===
+0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json
+0010c89b1eacc34d2cb78ac2245e467e3eaf84eedb9fabe4b71662b0a7ac1359.json
+00184f5620942fbb3071808733ce5b1c254f02f7f9846fbdd548c103b9e8ee10.json
+cache file count:
+9987

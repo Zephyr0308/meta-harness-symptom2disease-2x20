@@ -1,0 +1,62 @@
+Bash
+
+command:
+cat > /tmp/proto/reason_signal.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+
+train,val=recon.make_splits()
+F=fr.Frontier(train)
+
+def mentioned_labels(reasoning):
+    rl=reasoning.lower()
+    # match multiword labels; order by length to prefer specific
+    found=[]
+    for lab in sorted(F._label_norm, key=len, reverse=True):
+        if lab in rl: found.append(F._label_norm[lab])
+    return list(dict.fromkeys(found))
+
+n_model=0; truth_in_ment=0; ment_sizes=[]; committed_in_ment=0
+model_wrong=0; wrong_truth_in_ment=0; wrong_truth_supported=0
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]
+    nb,sims=F.retrieve(inp)
+    rel=F.reliable(nb,sims)
+    prompt=fr.build_prompt(nb,inp) if rel else fr.build_nodemo(inp)
+    content=recon.get_cached(prompt)
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    # committed (pre-gate) label
+    if rel: committed,mode=F.resolve(raw,nb)
+    else: committed=F.resolve_no_demo(raw,nb); mode="nodemo"
+    ment=mentioned_labels(reasoning)
+    supp=set(fr.norm(n["target"]) for n in nb)
+    ment_sizes.append(len(ment))
+    if fr.norm(committed) in {fr.norm(m) for m in ment}: committed_in_ment+=1
+    if fr.norm(tgt) in {fr.norm(m) for m in ment}: truth_in_ment+=1
+    cw = fr.norm(committed)!=fr.norm(tgt)
+    if cw:
+        model_wrong+=1
+        if fr.norm(tgt) in {fr.norm(m) for m in ment}: wrong_truth_in_ment+=1
+        if fr.norm(tgt) in supp: wrong_truth_supported+=1
+
+N=len(val)
+print(f"val cases: {N}")
+print(f"mean #labels mentioned in reasoning: {sum(ment_sizes)/N:.2f}  dist={Counter(ment_sizes)}")
+print(f"committed answer appears in reasoning: {committed_in_ment}/{N}")
+print(f"truth appears in reasoning mentions: {truth_in_ment}/{N}")
+print(f"--- among {model_wrong} committed-wrong (pre-final-gate) cases:")
+print(f"    truth in reasoning mentions: {wrong_truth_in_ment}/{model_wrong}")
+print(f"    truth in neighbourhood-supported: {wrong_truth_supported}/{model_wrong}")
+PYEOF
+cd /tmp/proto && python reason_signal.py
+
+description: Measure reasoning-mention signal quality on val
+
+--- output ---
+val cases: 50
+mean #labels mentioned in reasoning: 1.92  dist=Counter({1: 22, 2: 13, 3: 11, 6: 1, 4: 1, 5: 1, 0: 1})
+committed answer appears in reasoning: 49/50
+truth appears in reasoning mentions: 46/50
+--- among 5 committed-wrong (pre-final-gate) cases:
+    truth in reasoning mentions: 2/5
+    truth in neighbourhood-supported: 4/5

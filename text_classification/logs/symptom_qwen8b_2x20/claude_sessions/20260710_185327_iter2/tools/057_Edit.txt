@@ -1,0 +1,18 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+        # Field guide (built once, lazily, on the first prediction).
+        self._build_lock = threading.Lock()
+        self._built = False
+        self._sigs: dict[str, str] = {}
+
+new_string:
+        # Field guide (built lazily on first prediction; rebuilt if pool grows).
+        self._build_lock = threading.Lock()
+        self._built_n = -1  # #examples the guide was last built from
+        self._sigs: dict[str, str] = {}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

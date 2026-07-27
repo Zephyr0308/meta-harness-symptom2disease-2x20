@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\.." && PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "
+from text_classification.agents.similarity_retrieval import PROMPT_TEMPLATE as A
+from text_classification.agents.guarded_commit_retrieval import PROMPT_TEMPLATE as B
+print('guarded prompt == frontier prompt (cache-identical outputs):', A==B)
+from text_classification.inner_loop import load_memory_system
+from text_classification.llm import make_stub_llm
+for name in ('guarded_commit_retrieval','dense_symptom_retrieval'):
+    m=load_memory_system(f'agents/{name}.py', make_stub_llm())
+    print('loader resolves', name, '->', type(m).__name__)
+"
+
+description: Verify prompt parity and loader resolution
+
+--- output ---
+guarded prompt == frontier prompt (cache-identical outputs): True
+loader resolves guarded_commit_retrieval -> GuardedCommitRetrieval
+loader resolves dense_symptom_retrieval -> DenseSymptomRetrieval
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

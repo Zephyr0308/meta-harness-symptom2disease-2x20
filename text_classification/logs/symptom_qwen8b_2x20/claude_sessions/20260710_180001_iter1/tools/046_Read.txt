@@ -1,0 +1,10 @@
+Read: agents\prototype_shortlist.py
+
+offset: 130
+limit: 4
+
+--- output ---
+130	            ex = self._protos[i]
+131	            case = ex.get("raw_question", ex["input"])[:EXEMPLAR_CHARS]
+132	            lines.append(f"{rank}. {self._classes[i]} — representative case: {case}")
+133	        return "\n".join(lines) if lines else "(no prior cases yet)"

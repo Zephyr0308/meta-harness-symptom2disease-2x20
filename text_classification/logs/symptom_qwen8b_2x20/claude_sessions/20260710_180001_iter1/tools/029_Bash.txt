@@ -1,0 +1,80 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/proto_retrieval.py << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+
+def load(split):
+    rows=[]
+    with open(f"data/symptom_diagnosis/{split}.jsonl", encoding="utf-8") as f:
+        for line in f:
+            d=json.loads(line); rows.append((d["question"], d["answer"]))
+    return rows
+
+train=load("train")[:200]; val=load("val")[:50]
+print("train",len(train),"val",len(val))
+
+TOK=re.compile(r"[a-z]+")
+def toks(s): return TOK.findall(s.lower())
+
+# Build IDF over training corpus (raw questions)
+df=Counter()
+train_toks=[toks(q) for q,_ in train]
+for t in train_toks:
+    for w in set(t): df[w]+=1
+N=len(train)
+idf={w: math.log((N+1)/(c+1))+1 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+
+def vec(tokens):
+    tf=Counter(tokens); v=np.zeros(len(vocab))
+    for w,c in tf.items():
+        if w in vocab: v[vocab[w]]=(1+math.log(c))*idf[w]
+    n=np.linalg.norm(v)
+    return v/n if n>0 else v
+
+train_vecs=np.array([vec(t) for t in train_toks])
+train_labels=[a for _,a in train]
+
+def retrieve(q,K):
+    qv=vec(toks(q))
+    sims=train_vecs@qv
+    idx=np.argsort(-sims)[:K]
+    return [(train_labels[i], round(float(sims[i]),3)) for i in idx]
+
+# Proxy metric: does majority vote of top-K neighbors match true label?
+for K in [3,5,8,10]:
+    top1=maj=0
+    for q,gold in val:
+        nbrs=retrieve(q,K)
+        labs=[l for l,_ in nbrs]
+        if labs[0]==gold: top1+=1
+        if Counter(labs).most_common(1)[0][0]==gold: maj+=1
+    print(f"K={K}: top1-neighbor-acc={top1/len(val):.2%}  majority-vote-acc={maj/len(val):.2%}")
+
+print("\n--- example retrieval ---")
+q,gold=val[0]
+print("QUERY:",q[:120]); print("GOLD:",gold)
+for l,s in retrieve(q,5): print(f"  {s}  {l}")
+PYEOF
+python /tmp/proto_retrieval.py 2>&1 | head -40
+
+description: Prototype TF-IDF similarity retrieval on real data
+
+--- output ---
+train 200 val 50
+K=3: top1-neighbor-acc=70.00%  majority-vote-acc=68.00%
+K=5: top1-neighbor-acc=70.00%  majority-vote-acc=72.00%
+K=8: top1-neighbor-acc=70.00%  majority-vote-acc=68.00%
+K=10: top1-neighbor-acc=70.00%  majority-vote-acc=68.00%
+
+--- example retrieval ---
+QUERY: I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy
+GOLD: cervical spondylosis
+  0.455  cervical spondylosis
+  0.447  cervical spondylosis
+  0.44  pneumonia
+  0.435  cervical spondylosis
+  0.423  cervical spondylosis

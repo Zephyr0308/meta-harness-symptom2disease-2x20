@@ -1,0 +1,76 @@
+Read: agents\calibrated_content_override.py
+
+offset: 96
+limit: 70
+
+--- output ---
+96	class ReasoningRecoveryCommit(MemorySystem):
+97	    """Router frontier + reasoning-trace recovery on the degraded-generation branches."""
+98	
+99	    def __init__(
+100	        self,
+101	        llm: LLMCallable,
+102	        k: int = 8,
+103	        flat_frac: float = 0.25,
+104	        sim_floor: float = 0.62,
+105	        gate_min_support: int = 2,
+106	        gate_margin: int = 2,
+107	        gate_cap_a: int = 1,
+108	        profile_topn: int = 10,
+109	        nb_alpha: float = 1.0,
+110	        nb_min_abs: float = 3.0,
+111	        nb_per_token_margin: float = 0.15,
+112	    ):
+113	        super().__init__(llm)
+114	        self.k = k
+115	        # Holistic Naive-Bayes content-posterior gate (the new mechanism).
+116	        # nb_alpha: Laplace smoothing for P(term present | class).
+117	        # nb_min_abs: minimum absolute log-likelihood advantage of rival R over the
+118	        #   committed answer A before a flip is allowed.
+119	        # nb_per_token_margin: the same advantage, divided by the number of query
+120	        #   content tokens, must also clear this floor - makes the gate length-robust so
+121	        #   verbose queries cannot accumulate a spurious margin. Both guards + the
+122	        #   support(R)>=support(A) requirement give 0 leave-one-out regressions.
+123	        self.nb_alpha = nb_alpha
+124	        self.nb_min_abs = nb_min_abs
+125	        self.nb_per_token_margin = nb_per_token_margin
+126	        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+127	        # consensus) if the most common label covers <= this fraction of the k
+128	        # neighbours (0.25 == "no class appears more than twice out of eight").
+129	        # sim_floor: the top cosine similarity is a "weak match" below this value.
+130	        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+131	        # band; the conjunction restricts firing to the genuine low-signal tail.
+132	        self.flat_frac = flat_frac
+133	        self.sim_floor = sim_floor
+134	        # Discriminative-vocabulary commit gate (the new mechanism).
+135	        # gate_min_support: rival B must be backed by >= this many of the k neighbours.
+136	        # gate_margin: query must contain >= this many MORE of B's distinctive terms
+137	        #   than A's before we flip A->B.
+138	        # gate_cap_a: the flip is allowed only if the query matches at most this many of
+139	        #   A's own distinctive terms (A's hallmark vocabulary is essentially absent).
+140	        # profile_topn: size of each per-pair distinctive-term list.
+141	        self.gate_min_support = gate_min_support
+142	        self.gate_margin = gate_margin
+143	        self.gate_cap_a = gate_cap_a
+144	        self.profile_topn = profile_topn
+145	        self.examples: list[dict[str, str]] = []
+146	        # Learned label vocabulary (general; populated from ground-truth).
+147	        self._labels: list[str] = []
+148	        self._label_norm: dict[str, str] = {}
+149	        # Derived index (rebuilt lazily when the example set changes).
+150	        self._lock = threading.Lock()
+151	        self._index_n = -1
+152	        self._vocab: dict[str, int] = {}
+153	        self._idf: dict[str, float] = {}
+154	        self._mat: np.ndarray | None = None
+155	        # Per-class token document-frequency + pairwise-profile cache for the gate.
+156	        self._class_df: dict[str, Counter] = {}
+157	        self._class_n: dict[str, int] = {}
+158	        self._profile_cache: dict[tuple[str, str], list[str]] = {}
+159	        self._profile_n = -1
+160	
+161	    # --- TF-IDF vector space -------------------------------------------------
+162	    def _tok(self, text: str) -> list[str]:
+163	        return TOKEN_RE.findall(text.lower())
+164	
+165	    def _build_index(self) -> None:

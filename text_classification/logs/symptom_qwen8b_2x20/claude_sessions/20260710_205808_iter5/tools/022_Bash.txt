@@ -1,0 +1,203 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\_proto_retrieval.py" <<'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+MEM = "logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json"
+ex = json.load(open(MEM, encoding="utf-8"))["examples"]
+inputs = [e["input"] for e in ex]
+labels = [e["target"] for e in ex]
+N = len(ex)
+K = 8
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+# ---------- strip common affix to isolate payload (for char-ngram + info) ----
+def lcp(strs):
+    s1, s2 = min(strs), max(strs)
+    for i, c in enumerate(s1):
+        if c != s2[i]: return s1[:i]
+    return s1
+pre = lcp(inputs); suf = lcp([s[::-1] for s in inputs])[::-1]
+payloads = [s[len(pre):len(s)-len(suf)] for s in inputs]
+print(f"N={N} prefix={len(pre)} suffix={len(suf)} payload_mean={np.mean([len(p) for p in payloads]):.0f}")
+
+# ================= BASE: word TF-IDF cosine (exactly similarity_retrieval) ====
+def build_word_tfidf(texts):
+    toks = [tok(t) for t in texts]
+    df = Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return mat, vocab, idf
+def vec_word(text, vocab, idf):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nrm=np.linalg.norm(v)
+    return v/nrm if nrm>0 else v
+
+# ================= BM25 Okapi =================================================
+def build_bm25(texts, k1=1.5, b=0.75):
+    toks=[tok(t) for t in texts]
+    n=len(toks)
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    idf={w: math.log(1+(n-c+0.5)/(c+0.5)) for w,c in df.items()}
+    dl=np.array([len(t) for t in toks],dtype=np.float32)
+    avgdl=dl.mean()
+    tf=[Counter(t) for t in toks]
+    return {"idf":idf,"dl":dl,"avgdl":avgdl,"tf":tf,"k1":k1,"b":b,"n":n}
+def bm25_scores(query, idx):  # score of query against every doc
+    q=tok(query); k1=idx["k1"]; b=idx["b"]; avgdl=idx["avgdl"]
+    scores=np.zeros(idx["n"],dtype=np.float32)
+    for w in set(q):
+        if w not in idx["idf"]: continue
+        iw=idx["idf"][w]
+        for d in range(idx["n"]):
+            f=idx["tf"][d].get(w,0)
+            if f==0: continue
+            denom=f + k1*(1-b + b*idx["dl"][d]/avgdl)
+            scores[d]+= iw * (f*(k1+1))/denom
+    return scores
+
+# ================= char n-gram TF-IDF cosine (on payload) =====================
+def char_ngrams(text, lo=3, hi=5):
+    s=re.sub(r"\s+"," ", text.lower()).strip()
+    grams=[]
+    for n in range(lo,hi+1):
+        grams += [s[i:i+n] for i in range(len(s)-n+1)]
+    return grams
+def build_char_tfidf(texts, lo=3, hi=5):
+    toks=[char_ngrams(t,lo,hi) for t in texts]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    rows=[]
+    for t in toks:
+        v=np.zeros(len(vocab),dtype=np.float32)
+        for w,c in Counter(t).items():
+            v[vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(v)
+        if nrm>0: v/=nrm
+        rows.append(v)
+    return np.array(rows), vocab, idf, (lo,hi)
+def vec_char(text, vocab, idf, rng):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(char_ngrams(text,*rng)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nrm=np.linalg.norm(v)
+    return v/nrm if nrm>0 else v
+
+def rank_from_scores(scores, exclude):
+    order=np.argsort(-scores)
+    return [int(i) for i in order if i!=exclude]
+
+def rrf(rank_lists, k=60):
+    agg=defaultdict(float)
+    for rl in rank_lists:
+        for rank,doc in enumerate(rl):
+            agg[doc]+=1.0/(k+rank+1)
+    return [d for d,_ in sorted(agg.items(), key=lambda x:-x[1])]
+
+# =============== evaluate a ranker by leave-one-out ==========================
+def evaluate(name, topk_fn):
+    top1=rec=plur=0
+    for i in range(N):
+        neigh=topk_fn(i)[:K]
+        nl=[labels[j] for j in neigh]
+        if nl and nl[0]==labels[i]: top1+=1
+        if labels[i] in nl: rec+=1
+        if nl:
+            c=Counter(nl); mx=max(c.values())
+            # nearest-first tie-break
+            for l in nl:
+                if c[l]==mx:
+                    if l==labels[i]: plur+=1
+                    break
+    print(f"{name:26s} top1={top1/N:.3f}  recall@{K}={rec/N:.3f}  plurality@{K}={plur/N:.3f}")
+    return top1/N, rec/N
+
+# --- BASE word cosine (full input, matches similarity_retrieval) ---
+Wmat,Wv,Wi = build_word_tfidf(inputs)
+def word_full(i):
+    return rank_from_scores(Wmat @ vec_word(inputs[i],Wv,Wi), i)
+evaluate("word-cosine(full,BASE)", word_full)
+
+# --- word cosine on payload only (boilerplate stripped) ---
+Wmp,Wvp,Wip = build_word_tfidf(payloads)
+def word_pay(i):
+    return rank_from_scores(Wmp @ vec_word(payloads[i],Wvp,Wip), i)
+evaluate("word-cosine(payload)", word_pay)
+
+# --- BM25 full input ---
+B = build_bm25(inputs)
+def bm25_full(i):
+    return rank_from_scores(bm25_scores(inputs[i], B), i)
+evaluate("bm25(full)", bm25_full)
+
+# --- BM25 payload ---
+Bp = build_bm25(payloads)
+def bm25_pay(i):
+    return rank_from_scores(bm25_scores(payloads[i], Bp), i)
+evaluate("bm25(payload)", bm25_pay)
+
+# --- char-ngram payload ---
+Cmat,Cv,Ci,Crng = build_char_tfidf(payloads,3,5)
+def char_pay(i):
+    return rank_from_scores(Cmat @ vec_char(payloads[i],Cv,Ci,Crng), i)
+evaluate("char3-5(payload)", char_pay)
+
+# --- RRF fusion word(full) + char(payload) ---
+def fusion(i):
+    r1=rank_from_scores(Wmat @ vec_word(inputs[i],Wv,Wi), i)
+    r2=rank_from_scores(Cmat @ vec_char(payloads[i],Cv,Ci,Crng), i)
+    return rrf([r1,r2])
+evaluate("RRF word(full)+char(pay)", fusion)
+
+# --- RRF fusion word(payload) + char(payload) ---
+def fusion2(i):
+    r1=rank_from_scores(Wmp @ vec_word(payloads[i],Wvp,Wip), i)
+    r2=rank_from_scores(Cmat @ vec_char(payloads[i],Cv,Ci,Crng), i)
+    return rrf([r1,r2])
+evaluate("RRF word(pay)+char(pay)", fusion2)
+
+# --- RRF fusion bm25(full) + char(payload) ---
+def fusion3(i):
+    r1=rank_from_scores(bm25_scores(inputs[i], B), i)
+    r2=rank_from_scores(Cmat @ vec_char(payloads[i],Cv,Ci,Crng), i)
+    return rrf([r1,r2])
+evaluate("RRF bm25(full)+char(pay)", fusion3)
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python _proto_retrieval.py
+
+description: Run leave-one-out retrieval comparison across mechanisms
+
+--- output ---
+N=200 prefix=639 suffix=52 payload_mean=150
+word-cosine(full,BASE)     top1=0.700  recall@8=0.890  plurality@8=0.650
+word-cosine(payload)       top1=0.730  recall@8=0.895  plurality@8=0.685
+bm25(full)                 top1=0.735  recall@8=0.905  plurality@8=0.645
+bm25(payload)              top1=0.760  recall@8=0.905  plurality@8=0.695
+char3-5(payload)           top1=0.765  recall@8=0.915  plurality@8=0.705
+RRF word(full)+char(pay)   top1=0.715  recall@8=0.905  plurality@8=0.680
+RRF word(pay)+char(pay)    top1=0.745  recall@8=0.905  plurality@8=0.675
+RRF bm25(full)+char(pay)   top1=0.760  recall@8=0.920  plurality@8=0.695

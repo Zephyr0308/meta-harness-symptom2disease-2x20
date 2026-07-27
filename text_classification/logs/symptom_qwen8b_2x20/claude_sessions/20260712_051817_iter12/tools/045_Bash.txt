@@ -1,0 +1,46 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "Symptom2Disease\|def.*eval\|exact\|normalize\|lower\|strip\|==" data/evaluators.py | head -30; echo "=== how benchmark/inner_loop picks evaluator ==="; grep -n "evaluator\|check_answer\|get_evaluator\|Symptom" data/api.py | head
+
+
+--- output ---
+16:    text = response_text.strip()
+22:            stripped = line.strip()
+23:            if stripped.startswith("```json"):
+26:            if stripped.startswith("```") and in_json:
+37:                    text = text[4:].strip()
+58:def eval_finer(prediction: str, target: str) -> bool:
+59:    return extract_final_answer(prediction).lower().strip() == target.lower().strip()
+62:def eval_uspto(prediction: str, target: str) -> dict:
+65:            part.strip().lower() for part in smiles.strip().split(".") if part.strip()
+76:    return {"correct": pred_set == target_set, "jaccard_similarity": jaccard}
+79:def eval_symptom2disease(prediction: str, target: str) -> bool:
+83:        text = match.group(1).strip()
+89:            text = match.group(1).strip()
+91:    def normalize(value: str) -> str:
+92:        value = value.lower().strip()
+96:    return normalize(text) == normalize(target)
+99:def eval_lawbench(prediction: str, target: str) -> dict:
+101:        text = extract_final_answer(text).strip()
+104:            text = match.group(1).strip()
+107:        text = re.sub(r"<eoa>.*", "", text).strip()
+110:                return {part.strip() for part in text.split(sep) if part.strip()}
+122:        "correct": pred_charges == true_charges,
+132:def eval_aegis(prediction: str, target: str) -> bool:
+133:    pred = extract_final_answer(prediction).lower()
+139:        pred = pred.strip()
+140:    return pred == target.lower().strip()
+143:def eval_classification(prediction: str, target: str) -> bool:
+144:    def normalize(text: str) -> str:
+145:        text = extract_final_answer(text).lower().strip()
+150:    return normalize(prediction) == normalize(target)
+=== how benchmark/inner_loop picks evaluator ===
+10:from .evaluators import get_evaluator
+73:    return examples, get_evaluator(task)
+82:    evaluator = get_evaluator(task)
+91:        return train_examples[:num_train], test_examples[:num_test], evaluator
+101:            evaluator,
+114:    evaluator = get_evaluator(task)
+133:            evaluator,
+150:            evaluator,

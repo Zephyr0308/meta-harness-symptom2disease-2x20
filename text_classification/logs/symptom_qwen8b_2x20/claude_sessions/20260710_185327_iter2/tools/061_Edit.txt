@@ -1,0 +1,30 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+        # If signatures were persisted, restore the guide and skip the rebuild.
+        if self._sigs:
+            self._compute_common_affixes()
+            self._guide = "\n".join(
+                f"- {lab}: {self._sigs[lab]}" for lab in sorted(self._sigs)
+            )
+            self._built = True
+        else:
+            self._built = False
+            self._guide = ""
+
+new_string:
+        # If signatures were persisted, restore the guide and skip the rebuild.
+        if self._sigs:
+            self._compute_common_affixes()
+            self._guide = "\n".join(
+                f"- {lab}: {self._sigs[lab]}" for lab in sorted(self._sigs)
+            )
+            self._built_n = len(self.examples)
+        else:
+            self._built_n = -1
+            self._guide = ""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

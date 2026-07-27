@@ -1,0 +1,26 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== find uv ==="; which uv uv.exe 2>/dev/null; ls ~/.local/bin/uv* 2>/dev/null; ls ~/.cargo/bin/uv* 2>/dev/null; echo "=== find python ==="; which python python3 py 2>/dev/null; echo "=== venvs ==="; ls -d .venv */.venv 2>/dev/null; ls ../../.venv 2>/dev/null && echo "root venv exists"; echo "=== pyproject ==="; ls pyproject.toml ../../pyproject.toml 2>/dev/null; echo "=== parent dirs ==="; ls ../.. | head -40
+
+description: Locate uv or python environment
+
+--- output ---
+=== find uv ===
+=== find python ===
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+=== venvs ===
+=== pyproject ===
+pyproject.toml
+=== parent dirs ===
+CITATION.cff
+LICENSE
+ONBOARDING.md
+README.md
+assets
+meta-harness-s2d-rerun11
+meta-harness-s2d20
+reference_examples
+s2d20venv

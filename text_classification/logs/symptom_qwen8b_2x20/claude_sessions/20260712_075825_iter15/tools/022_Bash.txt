@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; which python python3 2>/dev/null; echo "---"; ls .venv/Scripts 2>/dev/null | head; echo "--- try python numpy ---"; python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -3; echo "--- uv locations ---"; ls ~/.local/bin 2>/dev/null | grep -i uv; find / -name "uv.exe" 2>/dev/null | head -3
+
+description: Locate python and uv
+
+--- output ---
+Command running in background with ID: bw9radykx. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\0abfe7aa-d61e-4ce0-9b5f-1eb647b6076e\tasks\bw9radykx.output. You will be notified when it completes. To check interim output, use Read on that file path.

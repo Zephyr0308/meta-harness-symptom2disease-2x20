@@ -1,0 +1,119 @@
+Edit: agents\symptom_profile_commit.py
+
+replace_all: False
+old_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+new_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    # --- discriminative-vocabulary commit gate (the new mechanism) -----------
+    @staticmethod
+    def _content_tokens(text: str) -> set[str]:
+        """Content words (alpha, len>2, non-stopword). Corpus-constant boilerplate is
+        kept but cancels out later because it is equally frequent across all classes."""
+        return {w for w in WORD_RE.findall(text.lower()) if len(w) > 2 and w not in STOP}
+
+    def _ensure_profiles(self) -> None:
+        """(Re)build per-class token document-frequencies from stored inputs."""
+        with self._lock:
+            if self._profile_n == len(self.examples):
+                return
+            df: dict[str, Counter] = {}
+            n: dict[str, int] = {}
+            for e in self.examples:
+                lab = self._norm(e["target"])
+                # profiles are keyed on the raw payload when available, else full input
+                src = e.get("raw_question", e["input"])
+                df.setdefault(lab, Counter())
+                n[lab] = n.get(lab, 0) + 1
+                for w in self._content_tokens(src):
+                    df[lab][w] += 1
+            self._class_df = df
+            self._class_n = n
+            self._profile_cache = {}
+            self._profile_n = len(self.examples)
+
+    def _distinctive(self, x: str, y: str) -> list[str]:
+        """Top terms that distinguish class x FROM class y, by doc-frequency log-odds
+        over stored cases. Terms shared equally by both (incl. task boilerplate) score
+        ~0 and are excluded. Requires >=2 x-cases contain the term (not a singleton)."""
+        key = (x, y)
+        cached = self._profile_cache.get(key)
+        if cached is not None:
+            return cached
+        dfx = self._class_df.get(x, Counter())
+        dfy = self._class_df.get(y, Counter())
+        nx = self._class_n.get(x, 0)
+        ny = self._class_n.get(y, 0)
+        scored: list[tuple[float, str]] = []
+        for w, cx in dfx.items():
+            if cx < 2:
+                continue
+            px = (cx + 0.5) / (nx + 1)
+            py = (dfy.get(w, 0) + 0.5) / (ny + 1)
+            lo = math.log(px / py)
+            if lo > 0.5:  # clearly favours x over y
+                scored.append((lo, w))
+        scored.sort(reverse=True)
+        prof = [w for _, w in scored[: self.profile_topn]]
+        self._profile_cache[key] = prof
+        return prof
+
+    def _profile_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Flip the committed answer A to the strongest rival B iff the query's own
+        symptom vocabulary points to B (>= margin more distinctive B-terms than A-terms)
+        and barely matches A (<= cap A-terms). B must have real neighbourhood support."""
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        # strongest rival by support, nearest-first tie-break
+        rival = None
+        rival_sup = 0
+        for n in neighbors:
+            ln = self._norm(n["target"])
+            if ln != a and cnt[ln] > rival_sup:
+                rival, rival_sup = ln, cnt[ln]
+        if rival is None or rival_sup < self.gate_min_support:
+            return answer, None
+        qt = self._content_tokens(query)
+        prof_a = self._distinctive(a, rival)
+        prof_b = self._distinctive(rival, a)
+        hits_a = sum(1 for w in prof_a if w in qt)
+        hits_b = sum(1 for w in prof_b if w in qt)
+        if hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin:
+            flipped = self._label_norm.get(rival, rival)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "rival_support": rival_sup,
+                "hits_a": hits_a,
+                "hits_b": hits_b,
+            }
+        return answer, None
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\symptom_profile_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

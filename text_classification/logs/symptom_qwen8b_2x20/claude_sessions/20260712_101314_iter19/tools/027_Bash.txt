@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python -c "from text_classification.agents.reasoning_recovery_commit import ReasoningRecoveryCommit; print('import OK')" 2>&1 | tail -15
+
+description: Test package import path
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

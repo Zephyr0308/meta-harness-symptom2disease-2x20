@@ -1,0 +1,17 @@
+Bash
+
+command:
+ls -la "<LOCAL_REPO>/reference_examples/text_classification/agents/"; echo "===SYMPTOM LOGS==="; find "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease" -type f 2>/dev/null
+
+description: List agents and symptom logs
+
+--- output ---
+total 30
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:32 .
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:41 ..
+-rw-r--r-- 1 fader 197609  235 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:32 __pycache__
+-rw-r--r-- 1 fader 197609  345 Jul  9 14:25 fewshot_all.py
+-rw-r--r-- 1 fader 197609 4291 Jul  9 14:25 fewshot_memory.py
+-rw-r--r-- 1 fader 197609 1163 Jul  9 14:25 no_memory.py
+===SYMPTOM LOGS===

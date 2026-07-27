@@ -1,0 +1,28 @@
+Read: logs\symptom_qwen8b_2x20\frontier_val.json
+
+
+--- output ---
+1	{
+2	  "Symptom2Disease": {
+3	    "best_system": "retrieval_reliability_router",
+4	    "accuracy": 90.0,
+5	    "ctx_len": 6030
+6	  },
+7	  "_pareto": [
+8	    {
+9	      "system": "retrieval_reliability_router",
+10	      "val_accuracy": 90.0,
+11	      "ctx_len": 6030
+12	    },
+13	    {
+14	      "system": "dense_symptom_retrieval",
+15	      "val_accuracy": 80.0,
+16	      "ctx_len": 1882
+17	    },
+18	    {
+19	      "system": "no_memory",
+20	      "val_accuracy": 60.0,
+21	      "ctx_len": 191
+22	    }
+23	  ]
+24	}

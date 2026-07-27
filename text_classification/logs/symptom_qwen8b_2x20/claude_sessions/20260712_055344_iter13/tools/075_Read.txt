@@ -1,0 +1,68 @@
+Read: agents\agreement_gated_arbitration.py
+
+offset: 490
+limit: 62
+
+--- output ---
+490	                pass  # unusable second view -> keep the frontier's demo answer
+491	            elif self._norm(know_final) == self._norm(final):
+492	                mode = "agree"  # two independent sources concur -> high-confidence commit
+493	            elif mode == "model":
+494	                # Arbitrate only a plain on-manifold model answer; leave the trusted
+495	                # commit-layer repairs (veto/hedge/fallback/profile-flip) untouched.
+496	                arbitrated, arb_info = self._arbiter(final, know_final, neighbors, input)
+497	                if arb_info is not None:
+498	                    final = arbitrated
+499	                    mode = "arb-flip"
+500	        else:
+501	            # Unreliable neighbourhood -> single knowledge-only generation (unchanged).
+502	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+503	            response = self.call_llm(prompt)
+504	            raw = extract_json_field(response, "final_answer")
+505	            final = self._resolve_no_demo(raw, neighbors)
+506	            mode = "no-demo"
+507	            route = "no_demos"
+508	        return final, {
+509	            "full_response": response,
+510	            "raw_answer": raw,
+511	            "resolution": mode,
+512	            "route": route,
+513	            "profile_gate": gate_info,
+514	            "arbiter": arb_info,
+515	            "knowledge_answer": know_final,
+516	            "top_sim": round(sims[0], 4) if sims else None,
+517	            "num_retrieved": len(neighbors),
+518	        }
+519	
+520	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+521	        for r in batch_results:
+522	            ex = {"input": r["input"], "target": r["ground_truth"]}
+523	            if "raw_question" in r:
+524	                ex["raw_question"] = r["raw_question"]
+525	            self.examples.append(ex)
+526	            lab = r["ground_truth"]
+527	            nlab = self._norm(lab)
+528	            if nlab not in self._label_norm:
+529	                self._labels.append(lab)
+530	                self._label_norm[nlab] = lab
+531	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+532	
+533	    def get_context_length(self) -> int:
+534	        return len(self._format(self.examples[: self.k]))
+535	
+536	    def get_state(self) -> str:
+537	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+538	
+539	    def set_state(self, state: str) -> None:
+540	        data = json.loads(state)
+541	        self.examples = data.get("examples", [])
+542	        self.k = data.get("k", self.k)
+543	        self._labels = []
+544	        self._label_norm = {}
+545	        for e in self.examples:
+546	            lab = e["target"]
+547	            nlab = self._norm(lab)
+548	            if nlab not in self._label_norm:
+549	                self._labels.append(lab)
+550	                self._label_norm[nlab] = lab
+551	        self._mat = None

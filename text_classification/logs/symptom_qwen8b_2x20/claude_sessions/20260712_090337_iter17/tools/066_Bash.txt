@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; python -m py_compile agents/centroid_prototype_commit.py agents/multiview_rescue_commit.py && echo "PY_COMPILE OK"; echo "--- stale base class names? ---"; grep -n "ReasoningRecoveryCommit\|CrossViewCorroboration" agents/centroid_prototype_commit.py agents/multiview_rescue_commit.py || echo "none"; echo "--- cleanup prototypes ---"; rm -rf /tmp/proto17 && echo "removed /tmp/proto17"
+
+description: Compile-check both files, verify no stale names, clean up
+
+--- output ---
+PY_COMPILE OK
+--- stale base class names? ---
+none
+--- cleanup prototypes ---
+removed /tmp/proto17

@@ -1,0 +1,20 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\hdtest.py" << 'PYEOF'
+x = """hello
+{{"a": "b"}}
+it's a test with an apostrophe
+"""
+PYEOF
+echo "exit=$?"; echo "----"; cat "<LOCAL_USER>\AppData\Local\Temp\hdtest.py"
+
+description: Test heredoc with triple-quotes, braces, and apostrophe
+
+--- output ---
+exit=0
+----
+x = """hello
+{{"a": "b"}}
+it's a test with an apostrophe
+"""

@@ -1,0 +1,154 @@
+Edit: agents\discriminative_term_retrieval.py
+
+replace_all: False
+old_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+new_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _concentration(self, toks: list[list[str]]) -> dict[str, float]:
+        """Per-term class-discriminativeness in [0,1] from the learned labels.
+
+        For each term, take the label distribution of the cases that CONTAIN it and
+        return 1 - normalised_entropy. A term spread evenly over every class (the
+        option list / generic narrative) -> ~0; a term concentrated in one class (a
+        hallmark symptom) -> ~1. Fully general: uses only (token, label) co-occurrence.
+        """
+        labels = [e["target"] for e in self.examples]
+        classes = sorted(set(labels))
+        n_cls = len(classes)
+        if n_cls <= 1:
+            return {w: 1.0 for w in self._vocab}
+        log_c = math.log(n_cls)
+        # term -> Counter(label -> #cases containing term with that label)
+        by_term: dict[str, Counter] = {w: Counter() for w in self._vocab}
+        for t, lab in zip(toks, labels):
+            for w in set(t):
+                by_term[w][lab] += 1
+        conc: dict[str, float] = {}
+        for w, cl in by_term.items():
+            tot = sum(cl.values())
+            if tot == 0:
+                conc[w] = 0.0
+                continue
+            h = 0.0
+            for c in cl.values():
+                p = c / tot
+                h -= p * math.log(p)
+            conc[w] = 1.0 - (h / log_c if log_c > 0 else 0.0)
+        return conc
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        # Baseline (unsupervised) TF-IDF matrix -> used ONLY by the reliability gate.
+        self._mat = self._build_matrix(toks, self._idf)
+        # Discriminative weights = idf * (floor + concentration) -> demos + corroborate.
+        conc = self._concentration(toks)
+        self._disc_w = {
+            w: self._idf[w] * (self.disc_floor + conc.get(w, 0.0)) for w in self._vocab
+        }
+        self._mat_disc = self._build_matrix(toks, self._disc_w)
+        self._index_n = n
+
+    def _build_matrix(self, toks: list[list[str]], weight: dict[str, float]) -> np.ndarray:
+        mat = np.zeros((len(toks), len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * weight[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        return mat
+
+    def _vectorize(self, text: str, weight: dict[str, float]) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * weight[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        """Baseline unsupervised TF-IDF neighbours + sims -> drives the gate only."""
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query, self._idf)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    def _retrieve_disc(self, query: str) -> list[dict[str, str]]:
+        """Class-discriminative neighbours -> the demos shown + corroboration set."""
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat_disc @ self._vectorize(query, self._disc_w)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_term_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

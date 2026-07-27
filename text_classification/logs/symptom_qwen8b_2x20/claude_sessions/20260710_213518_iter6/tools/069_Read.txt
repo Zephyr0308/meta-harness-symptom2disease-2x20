@@ -1,0 +1,12 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_5.md
+
+offset: 1
+limit: 6
+
+--- output ---
+1	# Iteration 5 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter5: guarded_commit_retrieval
+4	84.0% (word TF-IDF cosine k-NN, k=8, flat nearest-first full-text demos + a guarded
+5	output-commitment layer). Iter4 predicted retrieval SCORING was the next lever
+6	(offline LOO nearest-neighbour label acc 0.70->0.76).

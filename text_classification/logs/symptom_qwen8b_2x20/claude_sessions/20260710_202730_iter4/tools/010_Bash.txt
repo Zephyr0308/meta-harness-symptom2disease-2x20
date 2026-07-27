@@ -1,0 +1,63 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== LOGS TREE ===" && find logs/symptom_qwen8b_2x20 -maxdepth 4 -type d 2>/dev/null && echo "" && echo "=== LOG.JSONL FILES ===" && find logs -name "log.jsonl" 2>/dev/null && echo "" && echo "=== VAL.JSON FILES ===" && find logs -name "val.json" 2>/dev/null
+
+description: Explore logs directory structure
+
+--- output ---
+=== LOGS TREE ===
+logs/symptom_qwen8b_2x20
+logs/symptom_qwen8b_2x20/.launcher
+logs/symptom_qwen8b_2x20/claude_sessions
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174114_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_192655_iter3
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_192655_iter3/tools
+logs/symptom_qwen8b_2x20/reports
+logs/symptom_qwen8b_2x20/Symptom2Disease
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b
+
+=== LOG.JSONL FILES ===
+logs/smoke/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl
+
+=== VAL.JSON FILES ===
+logs/smoke/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/val.json

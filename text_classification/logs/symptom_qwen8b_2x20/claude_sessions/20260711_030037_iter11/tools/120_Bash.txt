@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && echo "=== remaining 'symptom' mentions in symptom_profile_commit.py ===" && grep -n -i "symptom" symptom_profile_commit.py
+
+
+--- output ---
+=== remaining 'symptom' mentions in symptom_profile_commit.py ===
+1:"""Symptom-Profile Commit - a discriminative-feature commit gate on the router frontier.
+96:class SymptomProfileCommit(MemorySystem):

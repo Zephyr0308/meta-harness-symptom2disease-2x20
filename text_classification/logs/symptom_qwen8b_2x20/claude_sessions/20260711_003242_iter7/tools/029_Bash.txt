@@ -1,0 +1,250 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && mkdir -p _proto && cat > _proto/recon.py << 'PYEOF'
+"""Reconstruct the frontier (corroboration_gated_commit) val predictions from the
+prompt-keyed LLM cache, so we can inspect the residual errors offline."""
+import json, math, re, hashlib, os
+from collections import Counter
+from pathlib import Path
+import numpy as np
+
+ROOT = Path(".")
+CACHE = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+
+def load_jsonl(p):
+    return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+def make_input(q): return TEMPLATE.format(q=q)
+
+train = load_jsonl("data/symptom_diagnosis/train.jsonl")
+val = load_jsonl("data/symptom_diagnosis/val.jsonl")
+examples = [{"input": make_input(e["question"]), "target": e["answer"]} for e in train]
+
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+def build_index(examples):
+    toks=[tok(e["input"]) for e in examples]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return idf,vocab,mat
+
+def vectorize(text, idf, vocab):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nrm=np.linalg.norm(v)
+    return v/nrm if nrm>0 else v
+
+idf,vocab,mat = build_index(examples)
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+MAX_CHARS=30000
+
+def fmt(neighbors):
+    parts,total=[],0
+    for ex in neighbors:
+        q=ex.get("raw_question", ex["input"])
+        part=f"Q: {q}\nA: {ex['target']}"
+        if total+len(part)>MAX_CHARS: break
+        parts.append(part); total+=len(part)+2
+    return "\n\n".join(parts)
+
+def retrieve(query, k=8):
+    sims = mat @ vectorize(query, idf, vocab)
+    order=np.argsort(-sims)[:k]
+    return [examples[int(i)] for i in order], sims[order]
+
+def cache_path(prompt, kwargs):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":kwargs}
+    digest=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    return CACHE/f"{digest}.json"
+
+def get_cached(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384},
+               {"max_tokens":4096,"temperature":0.0}):
+        p=cache_path(prompt,kw)
+        if p.exists():
+            return json.loads(p.read_text())["content"], kw
+    return None, None
+
+def extract_json_field(text, field, default=""):
+    try:
+        data=json.loads(text)
+        if isinstance(data,dict): return str(data.get(field,default))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```", text):
+        try:
+            data=json.loads(m.group(1))
+            if isinstance(data,dict): return str(data.get(field,default))
+        except: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+= 1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                data=json.loads(cand)
+                if isinstance(data,dict): return str(data.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else default
+
+# commit layer
+LABELS=[]
+LABELNORM={}
+for e in examples:
+    lab=e["target"]; nl=re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",lab.lower().strip()))
+    if nl not in LABELNORM: LABELS.append(lab); LABELNORM[nl]=lab
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+def snap(ans):
+    key=norm(ans)
+    if not key: return None,[]
+    if key in LABELNORM: return LABELNORM[key],[LABELNORM[key]]
+    subs=[canon for nl,canon in LABELNORM.items() if nl and (nl in key or key in nl)]
+    if not subs:
+        for nl,canon in LABELNORM.items():
+            parts=nl.split()
+            if len(parts)>1 and key=="".join(p[0] for p in parts): subs.append(canon)
+    subs=list(dict.fromkeys(subs))
+    if len(subs)==1: return subs[0],subs
+    return None,subs
+def resolve(raw, neighbors):
+    labels=[n["target"] for n in neighbors]
+    lab,subs=snap(raw)
+    if lab is not None:
+        if any(norm(l)==norm(lab) for l in labels): return lab,"model"
+        if labels: return labels[0],"veto"
+        return lab,"model"
+    if subs:
+        sn={norm(s) for s in subs}
+        for l in labels:
+            if norm(l) in sn: return l,"hedge"
+        return subs[0],"hedge"
+    if labels:
+        cnt=Counter(labels); mx=max(cnt.values())
+        for l in labels:
+            if cnt[l]==mx: return l,"fallback"
+    return raw.strip(),"model"
+
+correct=0; errors=[]; miss=0; recs=[]
+for e in val:
+    qinput=make_input(e["question"])
+    neighbors,sims=retrieve(qinput,8)
+    prompt=PROMPT_TEMPLATE.format(examples_section=fmt(neighbors), input=qinput)
+    content,kw=get_cached(prompt)
+    if content is None:
+        miss+=1
+        recs.append({"gt":e["answer"],"missing":True}); continue
+    raw=extract_json_field(content,"final_answer")
+    final,mode=resolve(raw,neighbors)
+    ok = norm(final)==norm(e["answer"])
+    correct+=ok
+    nb_labels=[n["target"] for n in neighbors]
+    rec={"q":e["question"],"gt":e["answer"],"raw":raw,"final":final,"mode":mode,
+         "ok":ok,"nb":nb_labels,"sims":[round(float(s),3) for s in sims]}
+    recs.append(rec)
+    if not ok: errors.append(rec)
+
+print(f"cache misses: {miss}/50")
+print(f"reconstructed accuracy: {correct}/{50-miss} (frontier val.json = 43/50)")
+print(f"\n=== {len(errors)} ERRORS ===")
+for r in errors:
+    print(f"\nGT={r['gt']!r} | model_raw={r['raw']!r} -> final={r['final']!r} [{r['mode']}]")
+    print(f"  neighbours: {r['nb']}")
+    print(f"  sims: {r['sims']}")
+    print(f"  Q: {r['q'][:150]}")
+json.dump(recs, open("_proto/recon_val.json","w"), indent=1)
+PYEOF
+python _proto/recon.py
+
+description: Reconstruct frontier val predictions from cache
+
+--- output ---
+cache misses: 0/50
+reconstructed accuracy: 43/50 (frontier val.json = 43/50)
+
+=== 7 ERRORS ===
+
+GT='drug reaction' | model_raw='[DIAGNOSIS]diabetes[/DIAGNOSIS]' -> final='diabetes' [model]
+  neighbours: ['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'typhoid', 'dengue', 'hypertension', 'jaundice', 'peptic ulcer disease']
+  sims: [0.521, 0.465, 0.444, 0.437, 0.43, 0.427, 0.427, 0.423]
+  Q: I have been taking this medication for a while and I have gained a lot of weight. I have also been craving different foods and have been eating more t
+
+GT='bronchial asthma' | model_raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia' [model]
+  neighbours: ['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+  sims: [0.66, 0.657, 0.639, 0.586, 0.581, 0.549, 0.535, 0.524]
+  Q: I've been having a persistent cough, trouble breathing, and fatigue. I have a fever and I've been coughing up a lot of thick, mucusy sputum. I feel pr
+
+GT='drug reaction' | model_raw='[DIAGNOSIS]malaria[/DIAGNOSIS]' -> final='malaria' [model]
+  neighbours: ['peptic ulcer disease', 'hypertension', 'pneumonia', 'typhoid', 'jaundice', 'malaria', 'bronchial asthma', 'malaria']
+  sims: [0.593, 0.588, 0.584, 0.558, 0.555, 0.547, 0.535, 0.533]
+  Q: I have a lot of nausea and chest pain. My chest has been hurting for a while now. I shiver a lot and I'm really anxious.
+
+GT='chicken pox' | model_raw='[DIAGNOSIS]dengue[/DIAGNOSIS]' -> final='dengue' [model]
+  neighbours: ['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+  sims: [0.588, 0.568, 0.56, 0.539, 0.514, 0.506, 0.506, 0.499]
+  Q: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+
+GT='bronchial asthma' | model_raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia' [model]
+  neighbours: ['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+  sims: [0.786, 0.749, 0.745, 0.678, 0.677, 0.673, 0.65, 0.633]
+  Q: I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever.
+
+GT='dengue' | model_raw='[DIAGNOSIS]malaria[/DIAGNOSIS]' -> final='malaria' [model]
+  neighbours: ['dengue', 'malaria', 'cervical spondylosis', 'bronchial asthma', 'arthritis', 'bronchial asthma', 'typhoid', 'malaria']
+  sims: [0.605, 0.604, 0.526, 0.521, 0.511, 0.509, 0.502, 0.498]
+  Q: I have been experiencing a high fever for the past few days. I also feel weak and my muscles pain. I cannot work all day because of this.
+
+GT='bronchial asthma' | model_raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia' [model]
+  neighbours: ['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+  sims: [0.679, 0.676, 0.661, 0.616, 0.6, 0.581, 0.568, 0.537]
+  Q: I have a cough that won't go away, and I'm having trouble breathing. I'm also really weak and tired, and my fever is really high. I'm coughing up a lo

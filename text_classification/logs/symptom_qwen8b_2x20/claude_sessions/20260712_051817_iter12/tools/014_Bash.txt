@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\symptom_profile_commit\qwen3-8b" && python -c "
+import json
+with open('log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')=='val_epoch':
+            print('VAL_EPOCH KEYS:', list(d.keys()))
+            preds=d.get('predictions') or d.get('results') or d.get('items')
+            print('has predictions key?', 'predictions' in d, 'results?', 'results' in d)
+            for k,v in d.items():
+                if isinstance(v,list):
+                    print('LIST FIELD:',k,'len',len(v))
+                    print('  sample item keys:', list(v[0].keys()) if v and isinstance(v[0],dict) else v[0])
+"
+
+
+--- output ---
+VAL_EPOCH KEYS: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+has predictions key? False results? False

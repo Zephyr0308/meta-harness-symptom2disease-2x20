@@ -1,0 +1,76 @@
+Read: inner_loop.py
+
+offset: 340
+limit: 70
+
+--- output ---
+340	            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+341	                futures = {
+342	                    exe.submit(predict_one, i, ex): i for i, ex in enumerate(batch)
+343	                }
+344	                for future in as_completed(futures):
+345	                    pred_results.append(future.result())
+346	            pred_results.sort(key=lambda x: x[0])
+347	
+348	        # Build batch_results for learn_from_batch
+349	        batch_results = []
+350	        for idx, ex, pred, meta, prompt_info, _predict_s in pred_results:
+351	            global_idx = step_offset + batch_start + idx
+352	            inp, tgt = ex["input"], ex["target"]
+353	            raw = check_answer(pred, tgt, **_get_eval_kwargs(ex))
+354	            ok, metrics = _unpack_eval_result(raw)
+355	            correct += int(ok)
+356	
+357	            result = {
+358	                "input": inp,
+359	                "prediction": pred,
+360	                "ground_truth": tgt,
+361	                "was_correct": ok,
+362	                "metadata": meta,
+363	            }
+364	            if metrics:
+365	                result["metrics"] = metrics
+366	            # Forward extra fields (e.g. raw_question) for memory systems
+367	            for k, v in ex.items():
+368	                if k not in ("input", "target") and k not in result:
+369	                    result[k] = v
+370	            batch_results.append(result)
+371	
+372	            # Log individual step
+373	            if logger:
+374	                logger.log(
+375	                    "step",
+376	                    step=global_idx,
+377	                    input_preview=inp[:200],
+378	                    pred=pred,
+379	                    tgt=tgt,
+380	                    ok=ok,
+381	                    prompt_len=prompt_info["prompt_len"],
+382	                    prompt_hash=prompt_info["prompt_hash"],
+383	                )
+384	
+385	            if trajectory is not None:
+386	                trajectory.append(
+387	                    {
+388	                        "step": global_idx,
+389	                        "input": inp,
+390	                        "prediction": pred,
+391	                        "target": tgt,
+392	                        "was_correct": ok,
+393	                        "metrics": metrics,
+394	                        "metadata": meta,
+395	                    }
+396	                )
+397	
+398	        # PHASE 2: LEARN FROM BATCH
+399	        t0 = time.time()
+400	        memory.learn_from_batch(batch_results)
+401	        learn_ms = int((time.time() - t0) * 1000)
+402	
+403	        if logger:
+404	            batch_idx = batch_start // batch_size
+405	            logger.log(
+406	                "learn_batch",
+407	                batch_idx=batch_idx,
+408	                batch_size=len(batch_results),
+409	                learn_ms=learn_ms,

@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== leak recheck (expect CLEAN) ===" && grep -in "symptom\|disease\|diagnos\|asthma\|pneumonia\|malaria\|dengue\|typhoid\|allergy\|psoriasis\|migraine\|arthritis\|jaundice\|hypertension\|impetigo" agents/content_offmanifold_commit.py agents/distilled_keyword_commit.py | grep -vi "diagnostician" || echo "CLEAN"
+echo "=== harness loader + official validate ==="
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"
+"$PYBIN" -c "
+from text_classification.inner_loop import load_memory_system
+for name in ('content_offmanifold_commit','distilled_keyword_commit'):
+    m=load_memory_system(f'agents/{name}.py', lambda p:'{\"final_answer\":\"x\"}')
+    print(f'{name}: loaded class = {type(m).__name__}')
+" 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+echo "--- validate cmd (both) ---"
+"$PYBIN" -c "from text_classification.agents.content_offmanifold_commit import *; print('OK')" 2>&1 | tail -1
+"$PYBIN" -c "from text_classification.agents.distilled_keyword_commit import *; print('OK')" 2>&1 | tail -1
+
+
+--- output ---
+=== leak recheck (expect CLEAN) ===
+agents/content_offmanifold_commit.py:3:Builds on the symptom-profile / router frontier and keeps ALL of it byte-for-byte:
+agents/distilled_keyword_commit.py:3:Builds on the symptom-profile / router frontier and keeps ALL of its prediction
+=== harness loader + official validate ===
+content_offmanifold_commit: loaded class = ContentOffManifoldCommit
+distilled_keyword_commit: loaded class = DistilledKeywordCommit
+--- validate cmd (both) ---
+OK
+OK

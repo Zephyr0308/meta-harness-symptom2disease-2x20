@@ -1,0 +1,22 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+# Learn-time prompt that distils a contrastive discriminator from real confirmed cases.
+LESSON_TEMPLATE = """You are building a concise diagnostic tip sheet from CONFIRMED past cases.
+Two categories are easily confused. Using ONLY the confirmed cases below, write ONE short
+rule (max 2 sentences) for telling them apart: name the features that appear in "{x}" cases
+but not "{y}" cases, and vice-versa. Do not use outside knowledge; describe only what these
+cases show.
+
+new_string:
+# Learn-time prompt that distils a contrastive discriminator from real confirmed cases.
+LESSON_TEMPLATE = """You are writing a concise reference note comparing two easily-confused
+categories, using CONFIRMED past cases. Using ONLY the confirmed cases below, write ONE short
+rule (max 2 sentences) for telling them apart: name the features that appear in "{x}" cases
+but not "{y}" cases, and vice-versa. Do not use outside knowledge; describe only what these
+cases show.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

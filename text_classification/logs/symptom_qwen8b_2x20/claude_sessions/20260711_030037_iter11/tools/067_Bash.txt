@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/feature_gate.py 2>&1 | grep -E "FLIP|DIAGNOSTIC|GT " 
+
+
+--- output ---
+=== DIAGNOSTIC: all A!=B cases, raw profile matches ===
+GT              A(model)        B(rival)            mA    mB  cntB  ideal
+bronchial asthmapneumonia       bronchial asthma  0.10  0.30     4  FLIP hits A=1 B=3  <<<
+bronchial asthmapneumonia       bronchial asthma  0.00  0.10     4  FLIP hits A=0 B=1  <<<
+bronchial asthmapneumonia       bronchial asthma  0.00  0.20     4  FLIP hits A=0 B=2  <<<
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

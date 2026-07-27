@@ -1,0 +1,79 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; cat > /tmp/validate.py << 'PYEOF'
+import sys, types, json, importlib.util, os
+ROOT=r"<LOCAL_REPO>\reference_examples"
+PKG="text_classification"
+
+# 1) stub package + stub .llm (avoid litellm), keep real memory_system
+pkg=types.ModuleType(PKG); pkg.__path__=[os.path.join(ROOT,PKG)]; sys.modules[PKG]=pkg
+llm=types.ModuleType(PKG+".llm")
+class LLMCallable:  # minimal protocol placeholder
+    def __call__(self, prompt, **kw): return ""
+llm.LLMCallable=LLMCallable; sys.modules[PKG+".llm"]=llm
+# real memory_system (imports .llm -> our stub)
+spec=importlib.util.spec_from_file_location(PKG+".memory_system", os.path.join(ROOT,PKG,"memory_system.py"))
+ms=importlib.util.module_from_spec(spec); sys.modules[PKG+".memory_system"]=ms; spec.loader.exec_module(ms)
+# stub agents package (so relative import parent exists) WITHOUT running its __init__
+ag=types.ModuleType(PKG+".agents"); ag.__path__=[os.path.join(ROOT,PKG,"agents")]; sys.modules[PKG+".agents"]=ag
+
+def load(modname):
+    spec=importlib.util.spec_from_file_location(PKG+".agents."+modname, os.path.join(ROOT,PKG,"agents",modname+".py"))
+    m=importlib.util.module_from_spec(spec); sys.modules[PKG+".agents."+modname]=m; spec.loader.exec_module(m)
+    return m
+
+# fake LLM that echoes a plausible label so we can drive predict()
+class FakeLLM:
+    def __init__(self): self.calls=0
+    def __call__(self, prompt, **kw):
+        self.calls+=1
+        # pretend the model reads the nearest demo's answer if present
+        import re
+        m=re.findall(r"A: ([a-z ]+)", prompt)
+        ans=m[0].strip() if m else "malaria"
+        return json.dumps({"reasoning":"...","final_answer":ans})
+
+# real memory examples to drive learning
+mem=json.load(open(os.path.join(ROOT,PKG,"logs","symptom_qwen8b_2x20","Symptom2Disease","retrieval_reliability_router","qwen3-8b","memory.json")))
+examples=mem["examples"]
+
+for modname, cls in [("discriminative_term_retrieval","DiscriminativeTermRetrieval"),
+                     ("discriminative_overlap_retrieval","DiscriminativeOverlapRetrieval")]:
+    print(f"\n===== {modname}.{cls} =====")
+    M=load(modname); C=getattr(M,cls)
+    sysm=C(FakeLLM())
+    # cold start (no learning)
+    out,meta=sysm.predict(examples[0]["input"])
+    print(f"  cold-start predict -> {out!r} route={meta.get('route')} (must not crash)")
+    # learn 60 then predict
+    batch=[{"input":e["input"],"ground_truth":e["target"]} for e in examples[:120]]
+    sysm.learn_from_batch(batch)
+    out,meta=sysm.predict(examples[130]["input"])
+    print(f"  warm predict -> {out!r} route={meta.get('route')} nret={meta.get('num_retrieved')} top_sim={meta.get('top_sim')}")
+    # state round-trip
+    st=sysm.get_state(); sysm2=C(FakeLLM()); sysm2.set_state(st)
+    out2,_=sysm2.predict(examples[130]["input"])
+    print(f"  state round-trip predict -> {out2!r} (match={out2==out})")
+    print(f"  ctx_len={sysm.get_context_length()} llm_calls={sysm._llm.calls if hasattr(sysm,'_llm') else 'n/a'}")
+    print("  OK")
+PYEOF
+python /tmp/validate.py 2>&1 | tail -30
+
+description: Functionally validate both candidates with stub harness
+
+--- output ---
+===== discriminative_term_retrieval.DiscriminativeTermRetrieval =====
+  cold-start predict -> 'malaria' route=no_demos (must not crash)
+  warm predict -> 'gastroesophageal reflux disease' route=demos nret=8 top_sim=0.7338
+  state round-trip predict -> 'gastroesophageal reflux disease' (match=True)
+  ctx_len=6804 llm_calls=2
+  OK
+
+===== discriminative_overlap_retrieval.DiscriminativeOverlapRetrieval =====
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\validate.py", line 40, in <module>
+    M=load(modname); C=getattr(M,cls)
+                       ~~~~~~~^^^^^^^
+AttributeError: module 'text_classification.agents.discriminative_overlap_retrieval' has no attribute 'DiscriminativeOverlapRetrieval'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

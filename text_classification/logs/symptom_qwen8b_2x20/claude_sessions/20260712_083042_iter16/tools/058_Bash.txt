@@ -1,0 +1,65 @@
+Bash
+
+command:
+cat > "$TEMP/smoke2.py" << 'PYEOF'
+import sys, types, json
+def _mk(n,a):
+    m=types.ModuleType(n); [setattr(m,k,v) for k,v in a.items()]; sys.modules[n]=m
+_mk("litellm",{"completion":lambda *a,**k:None,"completion_cost":lambda *a,**k:0.0,"token_counter":lambda *a,**k:0})
+_mk("openai_harmony",{"HarmonyEncodingName":type("E",(),{}),"Role":type("R",(),{}),"load_harmony_encoding":lambda *a,**k:None})
+class _W:
+    def __add__(s,o): return s
+    def __radd__(s,o): return s
+_mk("tenacity",{"retry":lambda *a,**k:(lambda f:f),"retry_if_exception":lambda *a,**k:None,
+                "stop_after_attempt":lambda *a,**k:_W(),"wait_exponential":lambda *a,**k:_W(),"wait_random":lambda *a,**k:_W()})
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.soft_consensus_commit import SoftConsensusCommit
+from text_classification.agents.payload_focus_demos import PayloadFocusDemos
+
+MEM=r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+store=json.load(open(MEM,encoding="utf-8"))["examples"]
+
+# ---- soft_consensus: exercise gates directly with an on-manifold answer ----
+sc=SoftConsensusCommit(lambda p: json.dumps({"reasoning":"x","final_answer":"dengue"}))
+sc.learn_from_batch([{"input":e["input"],"prediction":"","ground_truth":e["target"],"was_correct":True,"metadata":{}} for e in store])
+q=store[3]["input"]  # a real query
+nb,sims=sc._retrieve(q)
+mass,supported=sc._consensus(q,nb,sims)
+print("consensus top-5 mass:", sorted(mass.items(),key=lambda kv:-kv[1])[:5])
+print("supported set size:", len(supported), "| word-nbr labels:", [n['target'] for n in nb][:4],"...")
+a_on = nb[0]["target"]  # an on-manifold answer (nearest neighbour label)
+pf_final, info = sc._profile_gate(a_on, nb, q, mass, supported)
+print(f"profile_gate({a_on!r}) -> {pf_final!r} info={info}")
+po_final, info2 = sc._posterior_gate(a_on, nb, q, mass, supported)
+print(f"posterior_gate({a_on!r}) -> {po_final!r} info={info2}")
+# verify byte-identical demo format vs frontier (full input, Q:/A:)
+demo=sc._format(nb)
+print("soft_consensus demo has option list (byte-identical to frontier):", "Possible diagnoses include" in demo)
+
+# ---- payload_focus: verify QUERY keeps option list, DEMOS don't repeat it ----
+pf=PayloadFocusDemos(None)
+pf.learn_from_batch([{"input":e["input"],"prediction":"","ground_truth":e["target"],"was_correct":True,"metadata":{}} for e in store])
+nb2,_=pf._retrieve(q)
+prompt=__import__("text_classification.agents.payload_focus_demos",fromlist=["PROMPT_TEMPLATE"]).PROMPT_TEMPLATE.format(examples_section=pf._format(nb2), input=q)
+print("\npayload_focus prompt: option-list count in FULL prompt =", prompt.count("Possible diagnoses include"), "(expect 1: query only)")
+print("payload_focus affix: prefix_len=",len(pf._pre),"suffix_len=",len(pf._suf))
+# distinct labels covered in compressed demos
+import re
+demo2=pf._format(nb2)
+print("compressed demo block chars:", len(demo2))
+PYEOF
+cd "<LOCAL_REPO>\reference_examples" && python "$TEMP/smoke2.py"
+
+description: Verify gate internals and prompt structure for both candidates
+
+--- output ---
+consensus top-5 mass: [('fungal infection', 6.447309195995331), ('chicken pox', 0.9114499688148499), ('psoriasis', 0.4273066520690918)]
+supported set size: 3 | word-nbr labels: ['fungal infection', 'fungal infection', 'fungal infection', 'fungal infection'] ...
+profile_gate('fungal infection') -> 'fungal infection' info=None
+posterior_gate('fungal infection') -> 'fungal infection' info=None
+soft_consensus demo has option list (byte-identical to frontier): True
+
+payload_focus prompt: option-list count in FULL prompt = 1 (expect 1: query only)
+payload_focus affix: prefix_len= 639 suffix_len= 53
+compressed demo block chars: 1509
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

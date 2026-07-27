@@ -1,0 +1,14 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+            # Reciprocal-NN corroboration set for the off-manifold rescue (no LLM call).
+            rescue = self._reciprocal_backs(input)
+
+new_string:
+            # Discriminative-classifier corroboration set for the off-manifold rescue.
+            rescue = self._disc_backs(input)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

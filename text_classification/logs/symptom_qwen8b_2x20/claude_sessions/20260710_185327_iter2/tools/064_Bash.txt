@@ -1,0 +1,31 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== agents/__init__.py ===" && cat agents/__init__.py; echo ""; echo "=== how benchmark discovers proposed agents ==="; grep -n "glob\|iterdir\|agents\|proposed\|\.py\|discover" benchmark.py | grep -i "agent\|glob\|discover\|proposed\|\.py" | head -20
+
+description: Check agent discovery mechanism
+
+--- output ---
+=== agents/__init__.py ===
+"""Built-in agents and runtime-generated candidate agents."""
+
+from .fewshot_all import FewShotAll
+from .fewshot_memory import FewShotMemory
+from .no_memory import NoMemory
+
+__all__ = ["NoMemory", "FewShotMemory", "FewShotAll"]
+
+=== how benchmark discovers proposed agents ===
+33:PROPOSED_NAMES = _CONFIG["memory_systems"]["proposed"]
+34:MEMORY_SYSTEMS = [(n, f"agents/{n}.py") for n in BASELINE_NAMES] + [
+35:    (n, f"agents/{n}.py") for n in PROPOSED_NAMES
+47:def discover_all_memory_systems() -> list[tuple[str, str]]:
+48:    """Auto-discover all memory system .py files on disk."""
+51:    for f in sorted((base / "agents").glob("*.py")):
+55:        systems.append((name, f"agents/{name}.py"))
+227:    for filepath in base_dir.rglob(filename):
+423:        proposed_rows = sorted(
+432:            proposed_rows = [r for r in proposed_rows if r[1] in pareto_set]
+433:        for r in proposed_rows:
+852:    # Auto-discover all memory systems on disk
+853:    memory_systems = discover_all_memory_systems()

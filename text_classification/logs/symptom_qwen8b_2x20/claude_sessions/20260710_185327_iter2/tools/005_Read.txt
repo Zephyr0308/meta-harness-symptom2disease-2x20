@@ -1,0 +1,175 @@
+Read: agents\prototype_shortlist.py
+
+
+--- output ---
+1	"""Prototype-Shortlist Memory - class-centroid ranking + hypothesis verification.
+2	
+3	Instead of a flat list of demonstrations, this system compresses each answer class
+4	into a *prototype*: the TF-IDF centroid of its labeled examples plus the single most
+5	representative example of that class. At inference it ranks classes by the query's
+6	similarity to each centroid, presents the top-ranked classes as an ordered list of
+7	"leading hypotheses" (each with its representative case), and asks the model to
+8	verify and choose. The full answer space (already described in the problem) is kept
+9	available, so the ranking acts as a soft prior rather than a hard filter - focusing
+10	attention without capping recall.
+11	
+12	Novel mechanism vs base: the MEMORY STRUCTURE (per-class prototypes rather than a
+13	flat example pool) and the PROMPT ARCHITECTURE (a ranked hypothesis list to verify,
+14	not a set of demonstrations to imitate).
+15	"""
+16	
+17	import json
+18	import math
+19	import re
+20	import threading
+21	from collections import Counter, defaultdict
+22	from typing import Any
+23	
+24	import numpy as np
+25	
+26	from ..llm import LLMCallable
+27	from ..memory_system import MemorySystem, extract_json_field
+28	
+29	PROMPT_TEMPLATE = """You are solving a problem. Below is a ranked list of the most \
+30	likely answer categories, inferred from the most similar solved cases. Each shows a \
+31	representative past case for that category.
+32	
+33	**Problem:**
+34	{input}
+35	
+36	**Leading candidates (most similar first):**
+37	{shortlist}
+38	
+39	**Instructions:**
+40	- Treat the ranking as a prior, not a rule. Check the problem against each candidate's representative case.
+41	- Pick the single best answer. If none of the leading candidates truly fit, choose the more appropriate option from the full set described in the problem.
+42	- "final_answer" must be a concise answer only (no explanation, no extra words).
+43	
+44	{{"reasoning": "[compare the candidates and justify the choice]", "final_answer": "[chosen answer]"}}"""
+45	
+46	EXEMPLAR_CHARS = 220
+47	TOKEN_RE = re.compile(r"[a-z0-9]+")
+48	
+49	
+50	class PrototypeShortlist(MemorySystem):
+51	    """Ranks answer classes by centroid similarity, then verifies via the LLM."""
+52	
+53	    def __init__(self, llm: LLMCallable, m: int = 6):
+54	        super().__init__(llm)
+55	        self.m = m
+56	        self.examples: list[dict[str, str]] = []
+57	        # Derived index (rebuilt lazily when the example set changes).
+58	        self._lock = threading.Lock()
+59	        self._index_n = -1
+60	        self._vocab: dict[str, int] = {}
+61	        self._idf: dict[str, float] = {}
+62	        self._classes: list[str] = []
+63	        self._cent: np.ndarray | None = None
+64	        self._protos: list[dict[str, str]] = []
+65	
+66	    # --- TF-IDF vector space -------------------------------------------------
+67	    def _tok(self, text: str) -> list[str]:
+68	        return TOKEN_RE.findall(text.lower())
+69	
+70	    def _vectorize(self, text: str) -> np.ndarray:
+71	        v = np.zeros(len(self._vocab), dtype=np.float32)
+72	        for w, c in Counter(self._tok(text)).items():
+73	            j = self._vocab.get(w)
+74	            if j is not None:
+75	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+76	        norm = np.linalg.norm(v)
+77	        return v / norm if norm > 0 else v
+78	
+79	    def _build_index(self) -> None:
+80	        toks = [self._tok(e["input"]) for e in self.examples]
+81	        df: Counter = Counter()
+82	        for t in toks:
+83	            for w in set(t):
+84	                df[w] += 1
+85	        n = len(toks)
+86	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+87	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+88	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+89	        for r, t in enumerate(toks):
+90	            for w, c in Counter(t).items():
+91	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+92	            norm = np.linalg.norm(mat[r])
+93	            if norm > 0:
+94	                mat[r] /= norm
+95	        # Group example rows by class, build centroid + most-prototypical exemplar.
+96	        by_class: dict[str, list[int]] = defaultdict(list)
+97	        for i, ex in enumerate(self.examples):
+98	            by_class[ex["target"]].append(i)
+99	        classes, centroids, protos = [], [], []
+100	        for label in sorted(by_class):
+101	            idxs = by_class[label]
+102	            centroid = mat[idxs].mean(axis=0)
+103	            cnorm = np.linalg.norm(centroid)
+104	            if cnorm > 0:
+105	                centroid = centroid / cnorm
+106	            best = idxs[int(np.argmax(mat[idxs] @ centroid))]
+107	            classes.append(label)
+108	            centroids.append(centroid)
+109	            protos.append(self.examples[best])
+110	        self._classes = classes
+111	        self._cent = np.array(centroids, dtype=np.float32) if centroids else None
+112	        self._protos = protos
+113	        self._index_n = n
+114	
+115	    def _ensure_index(self) -> None:
+116	        with self._lock:
+117	            if self._cent is None or self._index_n != len(self.examples):
+118	                if self.examples:
+119	                    self._build_index()
+120	
+121	    def _rank(self, query: str) -> list[int]:
+122	        if self._cent is None:
+123	            return []
+124	        sims = self._cent @ self._vectorize(query)
+125	        return [int(i) for i in np.argsort(-sims)[: self.m]]
+126	
+127	    def _format_shortlist(self, order: list[int]) -> str:
+128	        lines = []
+129	        for rank, i in enumerate(order, 1):
+130	            ex = self._protos[i]
+131	            case = ex.get("raw_question", ex["input"])[:EXEMPLAR_CHARS]
+132	            lines.append(f"{rank}. {self._classes[i]}: representative case: {case}")
+133	        return "\n".join(lines) if lines else "(no prior cases yet)"
+134	
+135	    # --- MemorySystem API ----------------------------------------------------
+136	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+137	        self._ensure_index()
+138	        order = self._rank(input)
+139	        prompt = PROMPT_TEMPLATE.format(
+140	            input=input, shortlist=self._format_shortlist(order)
+141	        )
+142	        response = self.call_llm(prompt)
+143	        answer = extract_json_field(response, "final_answer")
+144	        return answer, {
+145	            "full_response": response,
+146	            "num_classes": len(self._classes),
+147	            "shortlist": [self._classes[i] for i in order],
+148	        }
+149	
+150	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+151	        for r in batch_results:
+152	            ex = {"input": r["input"], "target": r["ground_truth"]}
+153	            if "raw_question" in r:
+154	                ex["raw_question"] = r["raw_question"]
+155	            self.examples.append(ex)
+156	        # Prototypes are rebuilt lazily on next predict (count mismatch triggers it).
+157	
+158	    def get_context_length(self) -> int:
+159	        self._ensure_index()
+160	        return len(self._format_shortlist(list(range(min(self.m, len(self._classes))))))
+161	
+162	    def get_state(self) -> str:
+163	        return json.dumps({"examples": self.examples, "m": self.m}, indent=2)
+164	
+165	    def set_state(self, state: str) -> None:
+166	        data = json.loads(state)
+167	        self.examples = data.get("examples", [])
+168	        self.m = data.get("m", self.m)
+169	        self._cent = None
+170	        self._index_n = -1
+171	

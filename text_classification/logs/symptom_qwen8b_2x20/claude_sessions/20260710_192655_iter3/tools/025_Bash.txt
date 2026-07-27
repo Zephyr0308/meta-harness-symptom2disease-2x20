@@ -1,0 +1,58 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n "def offline\|predict\|learn_from_batch\|for .*batch\|def run\|eval_interval\|num_epochs" inner_loop.py | head -50
+
+description: Inspect inner_loop offline training flow
+
+--- output ---
+63:def compute_micro_f1(predictions: list[dict]) -> float:
+64:    """Compute Micro-F1 from predictions with tp/fp/fn metrics.
+66:    Sums tp/fp/fn across all predictions that have them, computes global F1.
+71:    for p in predictions:
+88:    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+95:    # Compute rich metrics if any prediction has them
+112:    num_epochs: int = 1,
+124:    1. Train phase: batch examples → learn_from_batch, multiple epochs
+126:    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+132:    total_steps = num_epochs * len(examples)
+141:    for epoch in range(num_epochs):
+142:        for batch_start in range(0, len(examples), batch_size):
+145:            # Create batch_results with ground truth as "prediction"
+147:            for ex in batch:
+150:                    "prediction": ex["target"],  # Ground truth visible
+161:            memory.learn_from_batch(batch_results)
+201:    if best_state is not None and best_epoch < num_epochs - 1:
+212:    # Evaluation phase: predict on all examples (no updates)
+220:            "num_epochs": num_epochs,
+223:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+224:        pred, meta = memory.predict(ex["input"])
+232:        futures = {exe.submit(predict_one, i, ex): i for i, ex in enumerate(examples)}
+259:                    "prediction": pred,
+272:        "num_epochs": num_epochs,
+276:def run_inner_loop(
+286:    num_epochs: int = 1,
+293:        memory: Memory system to train. Must have thread-safe predict() if batch_size > 1.
+295:        check_answer: Function (prediction, target, **kwargs) -> bool
+296:        batch_size: Number of examples to predict before updating (1=fully online)
+297:        max_workers: Max parallel workers for batch predictions
+302:            - online: predict first, then update with feedback (single pass)
+304:        num_epochs: Number of epochs for offline mode (ignored in online mode)
+313:            num_epochs=num_epochs,
+322:    # Online mode (default): predict batch → learn from batch
+326:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+328:        pred, meta = memory.predict(ex["input"])
+332:    for batch_start in range(0, len(examples), batch_size):
+337:            pred_results = [predict_one(0, batch[0])]
+342:                    exe.submit(predict_one, i, ex): i for i, ex in enumerate(batch)
+348:        # Build batch_results for learn_from_batch
+350:        for idx, ex, pred, meta, prompt_info, _predict_s in pred_results:
+359:                "prediction": pred,
+390:                        "prediction": pred,
+400:        memory.learn_from_batch(batch_results)
+435:            "predictions": [],
+439:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+440:        pred, _ = memory.predict(ex["input"])
+449:            "prediction": pred,
+462:        futures = {exe.submit(predict_one, i, ex): i for i, ex in enumerate(examples)}
+474:        "predictions": results,

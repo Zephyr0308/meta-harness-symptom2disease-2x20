@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== parent dir ===" && ls .. && echo "=== pyproject? ===" && ls ../pyproject.toml pyproject.toml 2>/dev/null; echo "=== quick import test ===" && cd .. && python -c "
+import sys
+from text_classification.data.api import load_dataset_splits_3way
+tr,va,te,ev=load_dataset_splits_3way('Symptom2Disease',num_train=200,num_val=50,num_test=212,shuffle_seed=42)
+print('train',len(tr),'val',len(va),'test',len(te))
+from collections import Counter
+print('val label dist:',dict(Counter(x['target'] for x in va)))
+print('val[0] target:',va[0]['target'])
+print('train[0] target:',tr[0]['target'])
+" 2>&1 | head -30
+
+description: Verify package imports and load val split
+
+--- output ---
+=== parent dir ===
+terminal_bench_2
+text_classification
+=== pyproject? ===
+pyproject.toml
+=== quick import test ===
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    from text_classification.data.api import load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\__init__.py", line 3, in <module>
+    from .api import load_dataset_for_eval, load_dataset_splits, load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\api.py", line 11, in <module>
+    from .loaders import load_mce_dataset, load_transfer_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\loaders.py", line 8, in <module>
+    from datasets import load_dataset
+ModuleNotFoundError: No module named 'datasets'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

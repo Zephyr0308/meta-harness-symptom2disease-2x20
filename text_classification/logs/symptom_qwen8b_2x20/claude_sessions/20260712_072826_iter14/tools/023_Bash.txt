@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && uv run python -c "
+from text_classification.data.api import load_dataset_splits_3way
+tr,va,te,ev=load_dataset_splits_3way('Symptom2Disease',num_train=200,num_val=50,num_test=212,shuffle_seed=42)
+print('train',len(tr),'val',len(va),'test',len(te))
+from collections import Counter
+print('val label dist:',dict(Counter(x['target'] for x in va)))
+" 2>&1 | tail -20
+
+description: Load val split via uv run
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

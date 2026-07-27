@@ -1,0 +1,28 @@
+Read: ..\..\..\..\.claude\projects\C--Users-fader-Desktop-111\memory\qwen-local-1024-token-output-cap.md
+
+
+--- output ---
+1	---
+2	name: qwen-local-1024-token-output-cap
+3	description: Local Qwen in text_classification harness caps output at 1024 tokens; verbose per-candidate prompts collapse
+4	metadata: 
+5	  node_type: memory
+6	  type: project
+7	  originSessionId: 2d48f567-a1d3-4ce4-8d4a-a4fd76503ca2
+8	---
+9	
+10	In the `text_classification` meta-harness, `llm.py` forces `max_tokens=1024` for any
+11	non-gpt-oss model served via `api_base` (the local Qwen3-8B), and appends `/no_think`.
+12	
+13	**Why:** a memory system whose prompt asks the model to reason at length BEFORE emitting
+14	`final_answer` (e.g. per-candidate differentials over ~10 candidates) gets truncated
+15	before the JSON closes. `extract_json_field(resp, "final_answer")` then falls back to
+16	returning the whole raw text, which the task evaluator scores as wrong. This is what
+17	sank `abductive_profile_match` (76% → 26%, −50).
+18	
+19	**How to apply:** keep decision prompts compact — short reasoning, few candidates in the
+20	final head-to-head, and put `final_answer` early/reachable within ~1024 output tokens.
+21	Temperature is 0.0, so same-prompt self-consistency voting adds no diversity (explains
+22	why vote/arbitrate systems all tie). See the s2d evolution reports for the broader
+23	plateau analysis.
+24	

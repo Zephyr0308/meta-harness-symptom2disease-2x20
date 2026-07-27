@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && rm -rf _proto && echo "proto cleaned" && ls _proto 2>/dev/null || echo "confirmed gone"
+
+description: Delete prototype scripts
+
+--- output ---
+proto cleaned
+confirmed gone

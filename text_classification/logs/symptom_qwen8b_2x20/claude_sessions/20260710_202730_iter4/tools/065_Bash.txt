@@ -1,0 +1,26 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== class defs ===" && grep -n "^class \|MemorySystem)" agents/guarded_commit_retrieval.py agents/dense_symptom_retrieval.py && echo "" && echo "=== leftover 'SimilarityRetrieval' refs? ===" && grep -c "SimilarityRetrieval" agents/guarded_commit_retrieval.py agents/dense_symptom_retrieval.py && echo "" && echo "=== byte-check prompt identical to frontier (guarded) ===" && PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; cd .. && "$PY" -c "
+from text_classification.agents.similarity_retrieval import PROMPT_TEMPLATE as A
+from text_classification.agents.guarded_commit_retrieval import PROMPT_TEMPLATE as B
+print('guarded prompt == frontier prompt:', A==B)
+from text_classification.inner_loop import load_memory_system
+from text_classification.llm import make_stub_llm
+for name in ('guarded_commit_retrieval','dense_symptom_retrieval'):
+    m=load_memory_system(f'agents/{name}.py', make_stub_llm())
+    print('loader resolves', name, '->', type(m).__name__)
+"
+
+description: Verify class defs, no stale refs, prompt parity, and loader resolution
+
+--- output ---
+Exit code 127
+=== class defs ===
+agents/guarded_commit_retrieval.py:56:class GuardedCommitRetrieval(MemorySystem):
+agents/dense_symptom_retrieval.py:59:class DenseSymptomRetrieval(MemorySystem):
+
+=== leftover 'SimilarityRetrieval' refs? ===
+agents/guarded_commit_retrieval.py:0
+agents/dense_symptom_retrieval.py:0
+/usr/bin/bash: line 1: : command not found

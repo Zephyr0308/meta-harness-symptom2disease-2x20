@@ -1,0 +1,121 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+new_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    @staticmethod
+    def _common_affix(strs: list[str]) -> tuple[str, str]:
+        """Longest common prefix and suffix across all inputs = generic boilerplate."""
+        lo, hi = min(strs), max(strs)
+        i = 0
+        while i < len(lo) and lo[i] == hi[i]:
+            i += 1
+        pre = lo[:i]
+        rlo, rhi = lo[::-1], hi[::-1]
+        j = 0
+        while j < len(rlo) and rlo[j] == rhi[j]:
+            j += 1
+        return pre, (lo[len(lo) - j :] if j else "")
+
+    def _payload(self, text: str) -> str:
+        """Strip the generic task boilerplate, leaving the case-unique payload."""
+        p = text
+        if self._pre and p.startswith(self._pre):
+            p = p[len(self._pre) :]
+        if self._suf and p.endswith(self._suf):
+            p = p[: len(p) - len(self._suf)]
+        return p.strip() or text
+
+    def _pvectorize(self, text: str) -> np.ndarray:
+        """Vectorise the boilerplate-stripped payload in the payload TF-IDF space."""
+        v = np.zeros(len(self._pvocab), dtype=np.float32)
+        for w, c in Counter(self._tok(self._payload(text))).items():
+            j = self._pvocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._pidf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        # --- PAYLOAD space + per-class PROTOTYPE (centroid) matrix (new mechanism) ---
+        # Independent of the word retrieval space: built over the case-unique payload so
+        # each class prototype captures its hallmark vocabulary, not the shared scaffold.
+        self._pre, self._suf = self._common_affix(texts) if n > 1 else ("", "")
+        ptoks = [self._tok(self._payload(t)) for t in texts]
+        pdf: Counter = Counter()
+        for t in ptoks:
+            for w in set(t):
+                pdf[w] += 1
+        self._pidf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in pdf.items()}
+        self._pvocab = {w: i for i, w in enumerate(self._pidf)}
+        pmat = np.zeros((n, len(self._pvocab)), dtype=np.float32)
+        for r, t in enumerate(ptoks):
+            for w, c in Counter(t).items():
+                pmat[r, self._pvocab[w]] = (1.0 + math.log(c)) * self._pidf[w]
+            norm = np.linalg.norm(pmat[r])
+            if norm > 0:
+                pmat[r] /= norm
+        # Rocchio prototype per class = L2-normalised mean of its members' payload vectors.
+        sums: dict[str, np.ndarray] = {}
+        for r in range(n):
+            lab = self._norm(self.examples[r]["target"])
+            if lab not in sums:
+                sums[lab] = np.zeros(len(self._pvocab), dtype=np.float32)
+            sums[lab] += pmat[r]
+        self._cen_labels = sorted(sums)
+        cen = np.zeros((len(self._cen_labels), len(self._pvocab)), dtype=np.float32)
+        for r, lab in enumerate(self._cen_labels):
+            v = sums[lab]
+            norm = np.linalg.norm(v)
+            cen[r] = v / norm if norm > 0 else v
+        self._cen_mat = cen
+        self._index_n = n
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

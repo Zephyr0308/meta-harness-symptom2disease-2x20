@@ -1,0 +1,99 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\proto_select.py" << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e["input"] for e in EX]; labels=[e["target"] for e in EX]; n=len(EX)
+
+def build(drop_df_ratio=0.5):
+    toks=[tok(t) for t in texts]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items() if c < drop_df_ratio*n}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            j=vocab.get(w)
+            if j is not None: mat[r,j]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return mat
+MAT=build(0.5)
+S = MAT@MAT.T; np.fill_diagonal(S,-1e9)
+D = MAT@MAT.T  # doc-doc sim (with self=1, fine for MMR penalty among selected)
+
+def flat_topk(i,K):
+    return list(np.argsort(-S[i])[:K])
+
+def mmr(i,K,lam):
+    order=list(np.argsort(-S[i]))
+    sel=[]; cand=order[:60]
+    while len(sel)<K and cand:
+        best=None;bestscore=-1e9
+        for j in cand:
+            div = max([D[j,s] for s in sel], default=0.0)
+            sc = lam*S[i,j] - (1-lam)*div
+            if sc>bestscore: bestscore=sc; best=j
+        sel.append(best); cand.remove(best)
+    return sel
+
+def coverage(i,K,m):
+    # rank classes by best-member sim, take top C=K//m classes, m members each
+    order=list(np.argsort(-S[i]))
+    by_class=defaultdict(list)
+    for j in order:
+        if len(by_class[labels[j]])<m: by_class[labels[j]].append(j)
+    ranked=sorted(by_class.items(), key=lambda kv:-S[i,kv[1][0]])
+    sel=[]
+    for lab,js in ranked:
+        sel.extend(js)
+        if len(sel)>=K: break
+    return sel[:K]
+
+def measure(name, fn, K):
+    rec=0; nclass=0; plur=0
+    for i in range(n):
+        sel=fn(i)
+        labs=[labels[j] for j in sel]
+        if labels[i] in labs: rec+=1
+        nclass += len(set(labs))
+        p=Counter(labs).most_common(1)[0][0]
+        if p==labels[i]: plur+=1
+    print(f"  {name:28s} recall={rec/n:.3f}  avg_distinct_classes={nclass/n:.2f}  plurality={plur/n:.3f}")
+
+for K in (8,10):
+    print(f"=== K={K} (boilerplate-dropped vector space) ===")
+    measure("flat top-k", lambda i:flat_topk(i,K), K)
+    measure("MMR lam=0.7", lambda i:mmr(i,K,0.7), K)
+    measure("MMR lam=0.5", lambda i:mmr(i,K,0.5), K)
+    measure("MMR lam=0.3", lambda i:mmr(i,K,0.3), K)
+    measure("coverage 2/class", lambda i:coverage(i,K,2), K)
+    measure("coverage 1/class", lambda i:coverage(i,K,1), K)
+PYEOF
+python "<LOCAL_USER>\AppData\Local\Temp\proto_select.py"
+
+description: Compare selection algorithms on recall/diversity/plurality
+
+--- output ---
+=== K=8 (boilerplate-dropped vector space) ===
+  flat top-k                   recall=0.910  avg_distinct_classes=4.03  plurality=0.695
+  MMR lam=0.7                  recall=0.930  avg_distinct_classes=5.18  plurality=0.765
+  MMR lam=0.5                  recall=0.945  avg_distinct_classes=6.44  plurality=0.650
+  MMR lam=0.3                  recall=0.915  avg_distinct_classes=7.06  plurality=0.570
+  coverage 2/class             recall=0.870  avg_distinct_classes=4.00  plurality=0.740
+  coverage 1/class             recall=0.945  avg_distinct_classes=8.00  plurality=0.740
+=== K=10 (boilerplate-dropped vector space) ===
+  flat top-k                   recall=0.920  avg_distinct_classes=4.93  plurality=0.660
+  MMR lam=0.7                  recall=0.945  avg_distinct_classes=6.41  plurality=0.765
+  MMR lam=0.5                  recall=0.965  avg_distinct_classes=7.88  plurality=0.645
+  MMR lam=0.3                  recall=0.950  avg_distinct_classes=8.57  plurality=0.490
+  coverage 2/class             recall=0.900  avg_distinct_classes=5.00  plurality=0.740
+  coverage 1/class             recall=0.955  avg_distinct_classes=10.00  plurality=0.740

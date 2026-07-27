@@ -1,0 +1,76 @@
+Bash
+
+command:
+cat > /tmp/sim_c2.py << 'PYEOF'
+import json, sys, re
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json")); items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+kwraw=json.load(open("/tmp/c2_keywords.json"))
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles()
+N=sysm._norm
+# keyword table keyed by frozenset of normalized labels
+KW={}
+for _,(nx,ny,xk,yk) in kwraw.items():
+    KW[frozenset((N(nx),N(ny)))]={N(nx):[w.lower() for w in xk], N(ny):[w.lower() for w in yk]}
+
+def kw_hits(keywords, q):
+    ql=q.lower(); qtok=set(re.findall(r"[a-z]+",ql)); h=0
+    for kwd in keywords:
+        toks=re.findall(r"[a-z]+",kwd.lower())
+        toks=[t for t in toks if len(t)>2]
+        if not toks: continue
+        if kwd.lower() in ql or all(t in qtok for t in toks): h+=1
+    return h
+
+def frontier_final(r):
+    it=items[r["q"]]; neigh=it["neigh"]
+    if not r["reliable"]: return sysm._resolve_no_demo(r["raw_nodemo"],neigh)
+    final,mode=sysm._resolve(r["raw_demo"],neigh)
+    if mode=="model":
+        _,gi=sysm._profile_gate(final,neigh,it["input"])
+        if gi is not None: final=gi["to"]
+    return final
+
+def kw_gate(A,neigh,q,min_support=2,margin=2,capA=1):
+    a=N(A); cnt=Counter(N(n["target"]) for n in neigh)
+    rival=None;sB=0
+    for n in neigh:
+        ln=N(n["target"])
+        if ln!=a and cnt[ln]>sB: rival,sB=ln,cnt[ln]
+    if rival is None or sB<min_support: return A,None
+    key=frozenset((a,rival))
+    if key not in KW: return A,None
+    hA=kw_hits(KW[key].get(a,[]),q); hR=kw_hits(KW[key].get(rival,[]),q)
+    if hA<=capA and (hR-hA)>=margin:
+        return sysm._label_norm.get(rival,rival),(a,rival,hA,hR)
+    return A,None
+
+for margin in (1,2):
+    fb=cb=0; fires=[]
+    for r in recon:
+        ff=frontier_final(r); fb+=(N(ff)==N(r["gt"]))
+        it=items[r["q"]]; neigh=it["neigh"]
+        if r["reliable"]:
+            final,mode=sysm._resolve(r["raw_demo"],neigh)
+            if mode=="model":
+                cf,info=kw_gate(final,neigh,r["q"],margin=margin)
+                if info: fires.append((r["gt"],final,cf,info,N(cf)==N(r["gt"]),N(ff)==N(r["gt"])))
+            else: cf=ff
+        else: cf=ff
+        cb+=(N(cf)==N(r["gt"]))
+    print(f"\n=== KW-GATE margin>={margin}: FRONTIER {fb}/50  CAND2 {cb}/50  delta={(cb-fb)*2} ===")
+    for gt,a,cf,info,fixok,ffok in fires:
+        tag="FIX" if (fixok and not ffok) else ("BREAK" if (ffok and not fixok) else "neutral")
+        print(f"   gt={gt:<16} {a} -> {cf}   hA/hR={info[2]}/{info[3]}  [{tag}]")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/sim_c2.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== KW-GATE margin>=1: FRONTIER 47/50  CAND2 45/50  delta=-4 ===
+
+=== KW-GATE margin>=2: FRONTIER 47/50  CAND2 45/50  delta=-4 ===

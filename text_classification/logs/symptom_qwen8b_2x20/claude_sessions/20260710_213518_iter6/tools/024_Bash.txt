@@ -1,0 +1,24 @@
+Bash [ERROR]
+
+command:
+CACHE="/c<LOCAL_USER>/.cache/text-classification/litellm"; python -c "
+import json, glob, os
+files=sorted(glob.glob('$CACHE/*.json'))
+print('n files', len(files))
+d=json.load(open(files[0],encoding='utf-8'))
+print('KEYS:', list(d.keys()))
+c=d.get('content','')
+print('content len', len(c))
+print('content[:1200]:'); print(c[:1200])
+"
+
+description: Read a cache file content properly
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 5, in <module>
+    d=json.load(open(files[0],encoding='utf-8'))
+                     ~~~~~^^^
+IndexError: list index out of range
+n files 0

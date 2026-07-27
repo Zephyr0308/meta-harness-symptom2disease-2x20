@@ -1,0 +1,59 @@
+Read: agents\multiview_rescue_commit.py
+
+offset: 734
+limit: 60
+
+--- output ---
+734	            raw = extract_json_field(response, "final_answer")
+735	            reasoning = extract_json_field(response, "reasoning")
+736	            mentioned = self._mentioned(reasoning)
+737	            final = self._resolve_no_demo(raw, neighbors, mentioned)
+738	            mode = "no-demo"
+739	            route = "no_demos"
+740	        return final, {
+741	            "full_response": response,
+742	            "raw_answer": raw,
+743	            "resolution": mode,
+744	            "route": route,
+745	            "profile_gate": gate_info,
+746	            "top_sim": round(sims[0], 4) if sims else None,
+747	            "num_retrieved": len(neighbors),
+748	            "cross_view": mode in ("cross-view", "veto") and bool(char_labels),
+749	        }
+750	
+751	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+752	        for r in batch_results:
+753	            ex = {"input": r["input"], "target": r["ground_truth"]}
+754	            if "raw_question" in r:
+755	                ex["raw_question"] = r["raw_question"]
+756	            self.examples.append(ex)
+757	            lab = r["ground_truth"]
+758	            nlab = self._norm(lab)
+759	            if nlab not in self._label_norm:
+760	                self._labels.append(lab)
+761	                self._label_norm[nlab] = lab
+762	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+763	
+764	    def get_context_length(self) -> int:
+765	        return len(self._format(self.examples[: self.k]))
+766	
+767	    def get_state(self) -> str:
+768	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+769	
+770	    def set_state(self, state: str) -> None:
+771	        data = json.loads(state)
+772	        self.examples = data.get("examples", [])
+773	        self.k = data.get("k", self.k)
+774	        self._labels = []
+775	        self._label_norm = {}
+776	        for e in self.examples:
+777	            lab = e["target"]
+778	            nlab = self._norm(lab)
+779	            if nlab not in self._label_norm:
+780	                self._labels.append(lab)
+781	                self._label_norm[nlab] = lab
+782	        self._mat = None
+783	        self._index_n = -1
+784	        self._profile_cache = {}
+785	        self._profile_n = -1
+786	

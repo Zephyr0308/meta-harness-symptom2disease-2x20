@@ -1,0 +1,54 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification/data/symptom_diagnosis" && ls -la && echo "=== how loaders builds splits (grep) ===" && grep -n -i "symptom\|num_val\|num_train\|seed\|shuffle\|split" ../loaders.py | head -40
+
+
+--- output ---
+total 104
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 ..
+-rw-r--r-- 1 fader 197609 41230 Jul  9 14:25 test.jsonl
+-rw-r--r-- 1 fader 197609 38778 Jul  9 14:25 train.jsonl
+-rw-r--r-- 1 fader 197609  9796 Jul  9 14:25 val.jsonl
+=== how loaders builds splits (grep) ===
+35:def _get_mce_split_path(task_dir: str, split: str) -> str:
+36:    if split in ["val", "validation", "valid"]:
+40:    return str(Path(MCE_DATA_PATH) / task_dir / f"{split}.jsonl")
+44:    task: str, split: str = "test", limit: int | None = None
+51:        "Symptom2Disease": _load_symptom2disease,
+55:    return loaders[task](split, limit)
+58:def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+59:    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+87:def _load_uspto(split: str = "test", limit: int | None = None) -> list[dict]:
+88:    data = _load_jsonl(_get_mce_split_path("uspto", split), limit)
+132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+133:    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+136:        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+140:Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+147:## Patient Symptoms
+162:def _load_lawbench(split: str = "test", limit: int | None = None) -> list[dict]:
+163:    data = _load_jsonl(_get_mce_split_path("crime_prediction", split), limit)
+177:            answer = answer.split("罪名:")[-1].strip()
+189:def _load_aegis(split: str = "test", limit: int | None = None) -> list[dict]:
+190:    data = _load_jsonl(_get_mce_split_path("aegis2", split), limit)
+220:def _hf_train_val_split(data: list, split: str) -> list:
+222:    return data[boundary:] if split in ("val", "validation") else data[:boundary]
+251:    task: str, split: str = "test", limit: int | None = None
+267:    return loaders[task](split, limit)
+270:def _load_ag_news(split: str = "test", limit: int | None = None) -> list[dict]:
+274:        if split == "test"
+275:        else _hf_train_val_split(list(ds["train"]), split)
+299:def _load_goemotions(split: str = "test", limit: int | None = None) -> list[dict]:
+301:    hf_split = "validation" if split in ("val", "validation") else split
+302:    data = [example for example in ds[hf_split] if len(example["labels"]) == 1]
+327:def _load_banking77(split: str = "test", limit: int | None = None) -> list[dict]:
+331:        if split == "test"
+332:        else _hf_train_val_split(list(ds["train"]), split)
+360:    split: str = "test", limit: int | None = None
+363:    if split == "test":
+365:    elif split in ("val", "validation"):
+397:def _load_scicite(split: str = "test", limit: int | None = None) -> list[dict]:
+399:    hf_split = "validation" if split in ("val", "validation") else split
+400:    data = list(ds[hf_split])
+429:def _load_tweeteval_hate(split: str = "test", limit: int | None = None) -> list[dict]:

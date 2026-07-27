@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== inner_loop batch_results construction ===" && grep -n "raw_question\|ground_truth\|was_correct\|batch_results\|metadata\|raw_input\|append" inner_loop.py | head -40
+
+description: Find batch_results construction in inner loop
+
+--- output ---
+=== inner_loop batch_results construction ===
+44:    """Extract evaluation kwargs from example, handling raw_input -> input_nums mapping."""
+46:    if "raw_input" in ex:
+47:        kwargs["input_nums"] = ex["raw_input"]
+56:    - dict: {"was_correct": bool, "metrics": {...}}
+59:        return raw["was_correct"], raw.get("metrics", {})
+89:    correct = sum(1 for p in preds if p["was_correct"])
+145:            # Create batch_results with ground truth as "prediction"
+146:            batch_results = []
+151:                    "ground_truth": ex["target"],
+152:                    "was_correct": True,
+154:                # Forward extra fields (e.g. raw_question) for memory systems
+158:                batch_results.append(r)
+161:            memory.learn_from_batch(batch_results)
+255:            trajectory.append(
+261:                    "was_correct": ok,
+263:                    "metadata": meta,
+294:        examples: List of examples with {input, target} (and optional raw_input)
+345:                    pred_results.append(future.result())
+348:        # Build batch_results for learn_from_batch
+349:        batch_results = []
+360:                "ground_truth": tgt,
+361:                "was_correct": ok,
+362:                "metadata": meta,
+366:            # Forward extra fields (e.g. raw_question) for memory systems
+370:            batch_results.append(result)
+386:                trajectory.append(
+392:                        "was_correct": ok,
+394:                        "metadata": meta,
+400:        memory.learn_from_batch(batch_results)
+408:                batch_size=len(batch_results),
+451:            "was_correct": ok,
+467:    correct = sum(1 for r in results if r["was_correct"])
+812:    # Build common metadata for output JSON

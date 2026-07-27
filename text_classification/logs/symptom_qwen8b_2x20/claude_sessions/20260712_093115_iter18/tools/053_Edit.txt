@@ -1,0 +1,23 @@
+Edit: agents\calibrated_content_override.py
+
+replace_all: False
+old_string:
+            self._class_df = df
+            self._class_n = n
+            self._profile_cache = {}
+            self._profile_n = len(self.examples)
+
+new_string:
+            self._class_df = df
+            self._class_n = n
+            # Global (corpus-wide) content doc-frequency for one-vs-rest "rest" stats.
+            gdf: Counter = Counter()
+            for lab, c in df.items():
+                gdf.update(c)
+            self._global_df = gdf
+            self._profile_cache = {}
+            self._profile_n = len(self.examples)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\calibrated_content_override.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd /tmp/proto && sed -i 's#recs.append({"gt":v\["answer"\],"resp":content,"neigh":\[x\["target"\] for x in neigh\],#sims_top=sorted(sims.tolist(),reverse=True)[:8]\n        recs.append({"gt":v["answer"],"resp":content,"neigh":[x["target"] for x in neigh],"sims":sims_top,#' recon.py && python recon.py && python -c "
+import json
+r=json.load(open('recs.json'))
+print('rec keys:', list(r[0].keys()))
+print('sample sims:', [round(s,3) for s in r[0]['sims']])
+print('n recs', len(r))
+"
+
+description: Add similarity scores to reconstructed records
+
+--- output ---
+CACHE HITS: 50/50  miss=0
+rec keys: ['gt', 'resp', 'neigh', 'sims', 'q']
+sample sims: [0.67, 0.656, 0.621, 0.605, 0.593, 0.592, 0.585, 0.571]
+n recs 50

@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== search for cache files ===" && find . -name "*.json" -path "*cache*" 2>/dev/null | head; find . -iname "*cache*" 2>/dev/null | grep -v pycache | head -20; echo "=== claude_probe ===" && ls logs/symptom_qwen8b_2x20/claude_probe/ 2>/dev/null | head; echo "=== memory.json sample ===" && python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json'))
+print('top keys:', list(d.keys()) if isinstance(d,dict) else type(d))
+ex=d['examples'] if isinstance(d,dict) and 'examples' in d else d
+print('num examples:', len(ex))
+print('example[0] keys:', list(ex[0].keys()))
+print('input[:300]:', ex[0]['input'][:300])
+print('target:', ex[0]['target'])
+print('has raw_question:', 'raw_question' in ex[0])
+"
+
+description: Search for LLM cache and inspect memory.json
+
+--- output ---
+=== search for cache files ===
+=== claude_probe ===
+20260712_042532_probe_sonnet
+20260712_042534_probe_opus
+20260712_042551_probe_nokey_sonnet
+20260712_042552_probe_nokey_opus
+20260712_043743_probe_after_proxy_opus
+20260712_043834_probe_explicit_proxy_opus
+=== memory.json sample ===
+top keys: ['examples', 'k']
+num examples: 200
+example[0] keys: ['input', 'target']
+input[:300]: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal inf
+target: typhoid
+has raw_question: False

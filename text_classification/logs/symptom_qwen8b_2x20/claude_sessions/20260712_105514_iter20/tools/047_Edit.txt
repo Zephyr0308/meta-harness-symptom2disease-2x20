@@ -1,0 +1,20 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels reciprocally corroborated by the
+        mutual-NN graph) are consulted ONLY on the degraded / off-manifold branches the
+        frontier resolves with retrieval-only heuristics.
+        """
+
+new_string:
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels the discriminative classifier ranks in
+        its top-`disc_top` for the query) are consulted ONLY on the degraded / off-manifold
+        branches the frontier resolves with retrieval-only heuristics.
+        """
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,48 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '1,40p' llm.py
+
+description: Inspect llm.py imports and LLMCallable definition
+
+--- output ---
+"""LLM abstraction for memory systems.
+
+Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Protocol
+
+from litellm import completion as litellm_completion
+from litellm import completion_cost, token_counter
+from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+    wait_random,
+)
+
+logger = logging.getLogger(__name__)
+
+CACHE_DIR = Path(
+    os.path.expanduser(
+        os.environ.get(
+            "TEXT_CLASSIFICATION_LLM_CACHE_DIR",
+            "~/.cache/text-classification/litellm",
+        )
+    )
+)
+CACHE_VERSION = 1
+KNOWN_PROVIDER_PREFIXES = (
+    "anthropic/",
+    "azure/",
+    "bedrock/",

@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && timeout 120 uv run python -c "
+import time
+from text_classification.llm import LLM
+llm=LLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1', temperature=0.0, max_workers=4)
+t=time.time()
+r=llm('Answer with one word only. What is the capital of France?')
+print('latency_s:', round(time.time()-t,1))
+print('resp_tail:', repr(r[-150:]))
+" 2>&1 | grep -vi "warn" | tail -8
+
+description: Test single LLM call latency via uv
+
+--- output ---
+timeout: failed to run command 'uv': No such file or directory

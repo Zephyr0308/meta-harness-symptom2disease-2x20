@@ -1,0 +1,25 @@
+Bash
+
+command:
+ls -la "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/" 2>/dev/null; echo "---REPORTS---"; ls -la "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/reports/" 2>/dev/null; echo "---LOGS ROOT---"; ls -la "<LOCAL_REPO>/reference_examples/text_classification/logs/"
+
+description: List run directory contents
+
+--- output ---
+total 12
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:41 .
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:44 ..
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 .launcher
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 Symptom2Disease
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:43 claude_sessions
+---REPORTS---
+---LOGS ROOT---
+total 16
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:44 .
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:41 ..
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:31 dryrun
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:44 round_control
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:32 smoke
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:41 symptom_qwen8b_2x20
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:43 wrapper_smoke
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:44 wrapper_smoke_utf8

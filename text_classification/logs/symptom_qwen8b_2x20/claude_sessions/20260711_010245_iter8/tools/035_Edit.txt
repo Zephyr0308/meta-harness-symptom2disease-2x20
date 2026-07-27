@@ -1,0 +1,42 @@
+Edit: agents\pairwise_runoff_commit.py
+
+replace_all: False
+old_string:
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+class PairwiseRunoffCommit(MemorySystem):
+    """Router frontier + a focused binary runoff when retrieval contests the model."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        runoff_per_class: int = 3,
+        rival_min_support: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Runoff settings (the new mechanism). runoff_per_class: how many nearest
+        # exemplars of each of the two rival classes to show in the focused re-ask.
+        # rival_min_support: a rival is "serious" only if at least this many of the k
+        # neighbours carry its label (so we never run a runoff against a lone outlier).
+        self.runoff_per_class = runoff_per_class
+        self.rival_min_support = rival_min_support
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\pairwise_runoff_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

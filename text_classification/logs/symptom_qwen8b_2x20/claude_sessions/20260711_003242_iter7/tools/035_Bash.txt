@@ -1,0 +1,156 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto/router_full.py << 'PYEOF'
+"""Recompute router with the FULL corroboration commit layer as the use-demos branch,
+snap-to-vocab as the drop-demos branch. Scan thresholds for robustness."""
+import json, re, hashlib, os, math
+from collections import Counter
+from pathlib import Path
+import numpy as np
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+def load_jsonl(p): return [json.loads(l) for l in open(p,encoding="utf-8") if l.strip()]
+train=load_jsonl("data/symptom_diagnosis/train.jsonl"); val=load_jsonl("data/symptom_diagnosis/val.jsonl")
+TEMPLATE=("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n{q}\n\nPlease provide your reasoning and final diagnosis.")
+def make_input(q): return TEMPLATE.format(q=q)
+examples=[{"input":make_input(e["question"]),"target":e["answer"]} for e in train]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in examples]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(mat[r])
+    if nn>0: mat[r]/=nn
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(v); return v/nn if nn>0 else v
+def retrieve(q,k=8):
+    s=mat@vec(q); o=np.argsort(-s)[:k]; return [examples[i] for i in o],[float(s[i]) for i in o]
+def cpath(prompt,kw):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":kw}
+    return CACHE/(hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()+".json")
+def cached(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384}):
+        p=cpath(prompt,kw)
+        if p.exists(): return json.loads(p.read_text())["content"]
+    return None
+def ejf(text,field="final_answer",default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except: pass
+    for s in range(len(text)):
+        if text[s]!="{": continue
+        depth,pos,ins=1,s+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[s:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text); return m[-1] if m else default
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+LSET=list(dict.fromkeys([e["target"] for e in examples])); LNORM={norm(l):l for l in LSET}
+def snap_full(ans):
+    key=norm(ans)
+    if not key: return None,[]
+    if key in LNORM: return LNORM[key],[LNORM[key]]
+    subs=[c for nl,c in LNORM.items() if nl and (nl in key or key in nl)]
+    if not subs:
+        for nl,c in LNORM.items():
+            p=nl.split()
+            if len(p)>1 and key=="".join(x[0] for x in p): subs.append(c)
+    subs=list(dict.fromkeys(subs))
+    if len(subs)==1: return subs[0],subs
+    return None,subs
+def resolve(raw,nb):
+    labels=[x["target"] for x in nb]; lab,subs=snap_full(raw)
+    if lab is not None:
+        if any(norm(l)==norm(lab) for l in labels): return lab
+        if labels: return labels[0]
+        return lab
+    if subs:
+        sn={norm(s) for s in subs}
+        for l in labels:
+            if norm(l) in sn: return l
+        return subs[0]
+    if labels:
+        cnt=Counter(labels); mx=max(cnt.values())
+        for l in labels:
+            if cnt[l]==mx: return l
+    return raw.strip()
+def snap_plain(ans):
+    lab,subs=snap_full(ans)
+    if lab is not None: return lab
+    if subs: return subs[0]
+    return ans.strip()
+PT=("Solve the problem below. The examples are the most relevant solved cases retrieved from past experience - the closest matches appear first. Use them as evidence.\n\n{examples_section}\n\n**Problem:**\n{input}\n\n**Instructions:**\n- Compare the problem to the retrieved cases and follow the pattern of the closest matches.\n- Think briefly, then commit to one answer.\n- \"final_answer\" must be a concise answer only (no explanation, no extra words).\n\n{{\"reasoning\": \"[your reasoning]\", \"final_answer\": \"[your answer]\"}}")
+def fmt(nb): return "\n\n".join(f"Q: {ex['input']}\nA: {ex['target']}" for ex in nb)
+NOMEM=("Answer the following question.\n\n{input}\n\n**Answer in this exact JSON format:**\n{{\n  \"reasoning\": \"[Your chain of thought / reasoning process]\",\n  \"final_answer\": \"[Your concise final answer here]\"\n}}\n")
+rows=[]
+for e in val:
+    qi=make_input(e["question"]); nb,sims=retrieve(qi,8)
+    fc=cached(PT.format(examples_section=fmt(nb),input=qi))
+    nc=cached(NOMEM.format(input=qi))
+    fr=resolve(ejf(fc),nb) if fc else None
+    nm=snap_plain(ejf(nc)) if nc else None
+    labels=[x["target"] for x in nb]; cnt=Counter(labels)
+    rows.append({"gt":e["answer"],"fr_ok":norm(fr)==norm(e["answer"]),
+                 "nm_ok":norm(nm)==norm(e["answer"]),
+                 "max_sim":sims[0],"plur":cnt.most_common(1)[0][1],"n_distinct":len(cnt)})
+base=sum(r["fr_ok"] for r in rows); nmb=sum(r["nm_ok"] for r in rows)
+oracle=sum(max(r["fr_ok"],r["nm_ok"]) for r in rows)
+print(f"FULL-commit frontier={base}/50  no_memory={nmb}/50  oracle={oracle}/50")
+def ev(pred):
+    acc=sum((r["nm_ok"] if pred(r) else r["fr_ok"]) for r in rows)
+    fired=sum(pred(r) for r in rows)
+    g=sum(1 for r in rows if pred(r) and r["nm_ok"] and not r["fr_ok"])
+    l=sum(1 for r in rows if pred(r) and not r["nm_ok"] and r["fr_ok"])
+    return acc,fired,g,l
+print("\n=== threshold robustness for (plur<=P & max_sim<S) ===")
+for P in [2,3]:
+  for S in [0.58,0.60,0.62,0.64,0.66]:
+    acc,fired,g,l=ev(lambda r,P=P,S=S:r["plur"]<=P and r["max_sim"]<S)
+    print(f"  plur<={P} & max_sim<{S}: acc={acc}/50 fired={fired} gain={g} loss={l}")
+print("\n=== plur<=2 alone across sim (why plur<=2 matters) ===")
+for S in [0.60,0.62,0.64,0.70,1.0]:
+    acc,fired,g,l=ev(lambda r,S=S:r["plur"]<=2 and r["max_sim"]<S)
+    print(f"  plur<=2 & max_sim<{S}: acc={acc}/50 fired={fired} gain={g} loss={l}")
+PYEOF
+python _proto/router_full.py
+
+description: Router with full commit layer and threshold robustness scan
+
+--- output ---
+FULL-commit frontier=43/50  no_memory=30/50  oracle=46/50
+
+=== threshold robustness for (plur<=P & max_sim<S) ===
+  plur<=2 & max_sim<0.58: acc=44/50 fired=4 gain=1 loss=0
+  plur<=2 & max_sim<0.6: acc=45/50 fired=6 gain=2 loss=0
+  plur<=2 & max_sim<0.62: acc=45/50 fired=9 gain=3 loss=1
+  plur<=2 & max_sim<0.64: acc=45/50 fired=10 gain=3 loss=1
+  plur<=2 & max_sim<0.66: acc=45/50 fired=10 gain=3 loss=1
+  plur<=3 & max_sim<0.58: acc=42/50 fired=8 gain=1 loss=2
+  plur<=3 & max_sim<0.6: acc=42/50 fired=11 gain=2 loss=3
+  plur<=3 & max_sim<0.62: acc=42/50 fired=14 gain=3 loss=4
+  plur<=3 & max_sim<0.64: acc=42/50 fired=15 gain=3 loss=4
+  plur<=3 & max_sim<0.66: acc=41/50 fired=18 gain=3 loss=5
+
+=== plur<=2 alone across sim (why plur<=2 matters) ===
+  plur<=2 & max_sim<0.6: acc=45/50 fired=6 gain=2 loss=0
+  plur<=2 & max_sim<0.62: acc=45/50 fired=9 gain=3 loss=1
+  plur<=2 & max_sim<0.64: acc=45/50 fired=10 gain=3 loss=1
+  plur<=2 & max_sim<0.7: acc=45/50 fired=11 gain=3 loss=1
+  plur<=2 & max_sim<1.0: acc=43/50 fired=14 gain=3 loss=3

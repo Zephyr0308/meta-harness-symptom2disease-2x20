@@ -1,0 +1,100 @@
+Bash [ERROR]
+
+command:
+cat > "$TEMP/smoke.py" << 'PYEOF'
+import sys, types, json
+
+# --- stub heavy deps so llm.py imports without the real packages ---
+def _mk(name, attrs):
+    m = types.ModuleType(name)
+    for k,v in attrs.items(): setattr(m,k,v)
+    sys.modules[name]=m
+    return m
+_mk("litellm", {"completion": lambda *a,**k: None,
+                "completion_cost": lambda *a,**k: 0.0,
+                "token_counter": lambda *a,**k: 0})
+_mk("openai_harmony", {"HarmonyEncodingName": type("E",(),{}),
+                       "Role": type("R",(),{}),
+                       "load_harmony_encoding": lambda *a,**k: None})
+def _retry(*a,**k):
+    def deco(f): return f
+    return deco
+_mk("tenacity", {"retry": _retry, "retry_if_exception": lambda *a,**k: None,
+                 "stop_after_attempt": lambda *a,**k: None,
+                 "wait_exponential": lambda *a,**k: None,
+                 "wait_random": lambda *a,**k: None})
+
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+
+from text_classification.agents.payload_focus_demos import PayloadFocusDemos
+from text_classification.agents.soft_consensus_commit import SoftConsensusCommit
+print("IMPORT OK: both classes")
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+store = json.load(open(MEM, encoding="utf-8"))["examples"]
+train, held = store[:190], store[190:]  # last 10 as queries
+
+captured = {}
+def make_llm(tag):
+    def llm(prompt):
+        captured[tag] = prompt  # capture last prompt for inspection
+        # return a plausible on-manifold answer (echo a label we know)
+        return json.dumps({"reasoning": "Looks like typical dengue presentation.",
+                           "final_answer": "dengue"})
+    return llm
+
+for name, Cls in [("payload_focus_demos", PayloadFocusDemos),
+                  ("soft_consensus_commit", SoftConsensusCommit)]:
+    print(f"\n=== {name} ===")
+    m = Cls(make_llm(name))
+    # cold start (no learning) must work
+    ans0, meta0 = m.predict(held[0]["input"])
+    print(f"  cold-start predict -> {ans0!r}  route={meta0.get('route')}")
+    # learn the store, then predict a held-out query
+    m.learn_from_batch([{"input": e["input"], "prediction": "", "ground_truth": e["target"],
+                         "was_correct": True, "metadata": {}} for e in train])
+    ans, meta = m.predict(held[0]["input"])
+    print(f"  warm predict -> {ans!r}  route={meta.get('route')} resolution={meta.get('resolution')}")
+    print(f"  ctx_len(get_context_length) = {m.get_context_length()}")
+    # state roundtrip
+    s = m.get_state(); m2 = Cls(make_llm(name)); m2.set_state(s)
+    ans2, _ = m2.predict(held[1]["input"])
+    print(f"  after set_state predict -> {ans2!r}")
+    # run all held-out to ensure no exceptions across branches
+    for e in held:
+        m.predict(e["input"])
+    print("  ran all held-out queries with no error")
+
+# Inspect payload_focus_demos actual demo rendering (compression check)
+pf = PayloadFocusDemos(make_llm("pf2"))
+pf.learn_from_batch([{"input": e["input"], "prediction":"", "ground_truth": e["target"],
+                      "was_correct": True, "metadata": {}} for e in train])
+nb, _ = pf._retrieve(held[0]["input"])
+demo_text = pf._format(nb)
+print("\n=== payload_focus_demos rendered demos (first 320 chars) ===")
+print(demo_text[:320])
+print(f"... demo block chars={len(demo_text)} (frontier full-input block ~6782)")
+assert "Possible diagnoses include" not in demo_text, "boilerplate leaked into demos!"
+print("ASSERT OK: option-list boilerplate stripped from demos")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples" && python "$TEMP/smoke.py"
+
+description: Run functional smoke test for both candidates
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp/smoke.py", line 25, in <module>
+    from text_classification.agents.payload_focus_demos import PayloadFocusDemos
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 134, in <module>
+    class ProviderLLM:
+    ...<154 lines>...
+            return [[content] for content in results]
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 200, in ProviderLLM
+    wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+TypeError: unsupported operand type(s) for +: 'NoneType' and 'NoneType'

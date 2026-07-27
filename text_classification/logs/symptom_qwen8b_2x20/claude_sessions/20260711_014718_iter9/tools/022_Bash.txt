@@ -1,0 +1,122 @@
+Bash
+
+command:
+mkdir -p /tmp/proto && cat > /tmp/proto/p1_editing.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\pairwise_runoff_commit\qwen3-8b\memory.json"
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+ex = json.load(open(MEM, encoding="utf-8"))["examples"]
+texts = [e["input"] for e in ex]
+labs  = [e["target"] for e in ex]
+N = len(ex)
+
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks = [tok(t) for t in texts]
+df = Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf = {w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab = {w:i for i,w in enumerate(idf)}
+mat = np.zeros((N, len(vocab)), dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items():
+        mat[r, vocab[w]] = (1.0+math.log(c))*idf[w]
+    nrm = np.linalg.norm(mat[r])
+    if nrm>0: mat[r]/=nrm
+S = mat @ mat.T           # 200x200 cosine sims
+np.fill_diagonal(S, -1.0) # exclude self
+
+K = 8
+def topk_idx(row, weights=None, mask=None, k=K):
+    r = row.copy()
+    if weights is not None: r = r * weights
+    if mask is not None: r = np.where(mask, r, -1.0)
+    return np.argsort(-r)[:k]
+
+# ---- baseline LOO stats (validate harness vs known ~0.70 / ~0.89) ----
+def stats(weights=None, mask=None, tag=""):
+    top1=rec=plur=0; tc_support=0; ff_top3=0; reliable=0
+    for i in range(N):
+        nb = topk_idx(S[i], weights, mask)
+        nl = [labs[j] for j in nb]
+        if nl and nl[0]==labs[i]: top1+=1
+        if labs[i] in nl: rec+=1
+        c=Counter(nl); mx=max(c.values())
+        plur_lab=[l for l in nl if c[l]==mx][0]
+        if plur_lab==labs[i]: plur+=1
+        tc_support += nl.count(labs[i])
+        # false-friend in top3: a wrong label appearing in top3 that isn't truth
+        if any(l!=labs[i] for l in nl[:3]): ff_top3+=1
+        top_frac = mx/len(nl)
+        weak = S[i][nb[0]] < 0.62
+        if not (top_frac<=0.25 and weak): reliable+=1
+    print(f"[{tag}] top1={top1/N:.3f} recall@{K}={rec/N:.3f} plurality={plur/N:.3f} "
+          f"avg_tc_support={tc_support/N:.2f}/{K} reliable={reliable}/{N}")
+    return top1/N, rec/N, plur/N, tc_support/N
+
+print("=== BASELINE (validate vs known top1~0.70, recall@8~0.89) ===")
+stats(tag="orig")
+
+# ---- Wilson noise flag: own label disagrees with neighbourhood plurality ----
+noise = np.zeros(N, dtype=bool)
+agree = np.zeros(N, dtype=float)
+for i in range(N):
+    nb = topk_idx(S[i])
+    nl=[labs[j] for j in nb]
+    c=Counter(nl); mx=max(c.values())
+    plur=[l for l in nl if c[l]==mx][0]
+    noise[i] = (plur != labs[i])
+    agree[i] = nl.count(labs[i])/len(nl)
+print(f"\nnoise points (Wilson): {noise.sum()}/{N}   mean agree={agree.mean():.3f}")
+from collections import Counter as C2
+print("noise per class:", dict(C2(labs[i] for i in range(N) if noise[i])))
+
+print("\n=== (a) HARD REMOVE noise points ===")
+mask = ~noise  # retained pool
+stats(mask=mask, tag="hard-remove")
+
+print("\n=== (b) SOFT down-weight noise (penalty factors) ===")
+for pen in (0.5, 0.3, 0.1):
+    w = np.where(noise, pen, 1.0)
+    stats(weights=w, tag=f"noise*={pen}")
+
+print("\n=== (c) CONTINUOUS weight = agreement fraction (soft prototypicality) ===")
+for floor in (0.0, 0.2):
+    w = np.maximum(agree, floor)
+    stats(weights=w, tag=f"agree(floor={floor})")
+
+print("\n=== (d) agreement^gamma ===")
+for g in (0.5, 1.0, 2.0):
+    w = agree**g
+    stats(weights=w, tag=f"agree^{g}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe /tmp/proto/p1_editing.py 2>&1 | tail -40
+
+description: Run memory-editing prototype with LOO analysis
+
+--- output ---
+=== BASELINE (validate vs known top1~0.70, recall@8~0.89) ===
+[orig] top1=0.700 recall@8=0.890 plurality=0.650 avg_tc_support=3.12/8 reliable=163/200
+
+noise points (Wilson): 70/200   mean agree=0.391
+noise per class: {'psoriasis': 4, 'dengue': 9, 'cervical spondylosis': 1, 'migraine': 6, 'varicose veins': 2, 'typhoid': 5, 'drug reaction': 9, 'diabetes': 3, 'peptic ulcer disease': 4, 'impetigo': 3, 'gastroesophageal reflux disease': 7, 'chicken pox': 4, 'allergy': 4, 'common cold': 1, 'urinary tract infection': 5, 'pneumonia': 3}
+
+=== (a) HARD REMOVE noise points ===
+[hard-remove] top1=0.650 recall@8=0.780 plurality=0.540 avg_tc_support=2.90/8 reliable=163/200
+
+=== (b) SOFT down-weight noise (penalty factors) ===
+[noise*=0.5] top1=0.660 recall@8=0.780 plurality=0.550 avg_tc_support=2.92/8 reliable=165/200
+[noise*=0.3] top1=0.650 recall@8=0.780 plurality=0.540 avg_tc_support=2.90/8 reliable=163/200
+[noise*=0.1] top1=0.650 recall@8=0.780 plurality=0.540 avg_tc_support=2.90/8 reliable=163/200
+
+=== (c) CONTINUOUS weight = agreement fraction (soft prototypicality) ===
+[agree(floor=0.0)] top1=0.320 recall@8=0.370 plurality=0.270 avg_tc_support=1.63/8 reliable=186/200
+[agree(floor=0.2)] top1=0.320 recall@8=0.370 plurality=0.270 avg_tc_support=1.63/8 reliable=186/200
+
+=== (d) agreement^gamma ===
+[agree^0.5] top1=0.440 recall@8=0.565 plurality=0.325 avg_tc_support=2.17/8 reliable=188/200
+[agree^1.0] top1=0.320 recall@8=0.370 plurality=0.270 avg_tc_support=1.63/8 reliable=186/200
+[agree^2.0] top1=0.270 recall@8=0.315 plurality=0.250 avg_tc_support=1.24/8 reliable=168/200

@@ -1,0 +1,28 @@
+Read: agents\symptom_profile_commit.py
+
+offset: 196
+limit: 22
+
+--- output ---
+196	    ) -> bool:
+197	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+198	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+199	        if not neighbors:
+200	            return False
+201	        labels = [n["target"] for n in neighbors]
+202	        top_frac = max(Counter(labels).values()) / len(labels)
+203	        flat = top_frac <= self.flat_frac
+204	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+205	        return not (flat and weak)
+206	
+207	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+208	        parts, total = [], 0
+209	        for ex in neighbors:
+210	            question = ex.get("raw_question", ex["input"])
+211	            part = f"Q: {question}\nA: {ex['target']}"
+212	            if total + len(part) > MAX_CHARS:
+213	                break
+214	            parts.append(part)
+215	            total += len(part) + 2
+216	        return "\n\n".join(parts)
+217	

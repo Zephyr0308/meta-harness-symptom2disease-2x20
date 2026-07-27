@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== CHECKPOINT STRUCTURE ===" && cat logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl | python -c "
+import json,sys
+rows=[json.loads(l) for l in sys.stdin]
+cp=[d for d in rows if d.get('type')=='checkpoint']
+for d in cp:
+    print('checkpoint KEYS:', list(d.keys()))
+    for k,v in d.items():
+        print(f'  {k}: {repr(str(v)[:150])}')
+    print()
+" && echo "=== FILES in similarity dir ===" && ls -la logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/
+
+description: Inspect checkpoint entries and list dir files
+
+--- output ---
+=== CHECKPOINT STRUCTURE ===
+checkpoint KEYS: ['type', 't', 'step', 'memory_state']
+  type: 'checkpoint'
+  t: '0.0'
+  step: '0'
+  memory_state: '{\n  "examples": [\n    {\n      "input": "You are an expert medical diagnostician. Based on the patient\'s symptoms, provide a diagnosis.\\n\\nPossible dia'
+
+checkpoint KEYS: ['type', 't', 'step', 'memory_state']
+  type: 'checkpoint'
+  t: '0.24'
+  step: '199'
+  memory_state: '{\n  "examples": [\n    {\n      "input": "You are an expert medical diagnostician. Based on the patient\'s symptoms, provide a diagnosis.\\n\\nPossible dia'
+
+=== FILES in similarity dir ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:29 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:04 ..
+-rw-r--r-- 1 fader 197609 208977 Jul 11 02:29 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:29 memory.json
+-rw-r--r-- 1 fader 197609    446 Jul 11 02:29 val.json

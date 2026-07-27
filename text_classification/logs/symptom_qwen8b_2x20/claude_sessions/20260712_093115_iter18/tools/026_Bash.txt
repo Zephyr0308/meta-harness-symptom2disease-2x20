@@ -1,0 +1,117 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/proto/c1c2.py <<'PY'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+EX=d['examples']; N=len(EX)
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems been because able".split())
+def tok(t): return TOKEN_RE.findall(t.lower())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+texts=[e['input'] for e in EX]; labels=[e['target'] for e in EX]; labset=sorted(set(labels))
+toks=[tok(t) for t in texts]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+def vec(t):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(t)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+MAT=np.vstack([vec(t) for t in texts]); CT=[ctoks(t) for t in texts]
+K=8; FLAT=0.25; SIMF=0.62; ALPHA=1.0
+# precompute per-class content df for global NB (full store)
+def nb_scores(qt, exclude):
+    out={}
+    for lab in labset:
+        idxs=[j for j in range(N) if labels[j]==lab and j!=exclude]
+        nc=len(idxs)
+        dfc=Counter()
+        for j in idxs:
+            for w in CT[j]: dfc[w]+=1
+        denom=nc+2.0*ALPHA
+        out[lab]=sum(math.log((dfc.get(w,0)+ALPHA)/denom) for w in qt) if nc>0 else -1e18
+    return out
+
+print("=== CANDIDATE 1: tail override threshold sweep (LOO) ===")
+tail=[i for i in range(N) if True]
+tailidx=[]
+for i in range(N):
+    sims=MAT@MAT[i]; sims[i]=-1e9
+    order=np.argsort(-sims)[:K]; nl=[labels[j] for j in order]; topsim=float(sims[order[0]])
+    cnt=Counter(nl); mx=max(cnt.values())
+    if (mx/len(nl))<=FLAT and topsim<SIMF: tailidx.append(i)
+# On the tail, evaluate: for each margin floor, among tail cases where NB gap>=floor,
+# NB accuracy (this is the override target quality).
+tail_rows=[]
+for i in tailidx:
+    qt=CT[i]
+    if not qt: 
+        tail_rows.append((0.0,'?',labels[i])); continue
+    sc=sorted(((v,l) for l,v in nb_scores(qt,i).items()), reverse=True)
+    gap=(sc[0][0]-sc[1][0])/max(1,len(qt))
+    tail_rows.append((gap, sc[0][1], labels[i]))
+for floor in (0.05,0.08,0.10,0.12,0.15):
+    fired=[(g,p,t) for g,p,t in tail_rows if g>=floor]
+    if fired:
+        acc=sum(1 for g,p,t in fired if p==t)/len(fired)
+        print(f"  floor={floor:.2f}: NB fires on {len(fired)}/{len(tailidx)} tail cases, NB-target acc={acc:.3f}")
+    else:
+        print(f"  floor={floor:.2f}: 0 fires")
+
+print("\n=== CANDIDATE 2: self-cleaning memory (LOO noise detection) ===")
+# Flag example e as noisy: own label gets 0 support in LOO top-K AND a single rival dominates >=domfrac
+for domn in (5,6,7):
+    flagged=[]
+    for i in range(N):
+        sims=MAT@MAT[i]; sims[i]=-1e9
+        order=np.argsort(-sims)[:K]; nl=[labels[j] for j in order]
+        cnt=Counter(nl); mx=max(cnt.values()); dom=[l for l in nl if cnt[l]==mx][0]
+        own=cnt.get(labels[i],0)
+        if own==0 and mx>=domn and dom!=labels[i]:
+            flagged.append(i)
+    print(f"  dom>={domn}/8 & own=0: {len(flagged)} flagged -> labels {Counter(labels[i] for i in flagged)}")
+
+# Impact test: remove flagged (dom>=6) from retrievable pool; recompute plurality acc over ALL
+flagged=set()
+for i in range(N):
+    sims=MAT@MAT[i]; sims[i]=-1e9
+    order=np.argsort(-sims)[:K]; nl=[labels[j] for j in order]; cnt=Counter(nl); mx=max(cnt.values())
+    dom=[l for l in nl if cnt[l]==mx][0]
+    if cnt.get(labels[i],0)==0 and mx>=6 and dom!=labels[i]: flagged.add(i)
+def plur_acc(exclude_pool):
+    ok=0
+    for i in range(N):
+        sims=MAT@MAT[i]; sims[i]=-1e9
+        for j in exclude_pool: sims[j]=-1e9
+        order=np.argsort(-sims)[:K]; nl=[labels[j] for j in order]
+        cnt=Counter(nl); mx=max(cnt.values()); plur=[l for l in nl if cnt[l]==mx][0]
+        if plur==labels[i]: ok+=1
+    return ok/N
+base=plur_acc(set())
+cleaned=plur_acc(flagged)
+print(f"  plurality acc: base={base:.3f}  after removing {len(flagged)} flagged from pool={cleaned:.3f}")
+PY
+python /tmp/proto/c1c2.py
+
+description: Tune tail override threshold and prototype self-cleaning memory
+
+--- output ---
+=== CANDIDATE 1: tail override threshold sweep (LOO) ===
+  floor=0.05: NB fires on 1/37 tail cases, NB-target acc=1.000
+  floor=0.08: 0 fires
+  floor=0.10: 0 fires
+  floor=0.12: 0 fires
+  floor=0.15: 0 fires
+
+=== CANDIDATE 2: self-cleaning memory (LOO noise detection) ===
+  dom>=5/8 & own=0: 2 flagged -> labels Counter({'typhoid': 1, 'drug reaction': 1})
+  dom>=6/8 & own=0: 1 flagged -> labels Counter({'drug reaction': 1})
+  dom>=7/8 & own=0: 0 flagged -> labels Counter()
+  plurality acc: base=0.650  after removing 1 flagged from pool=0.650

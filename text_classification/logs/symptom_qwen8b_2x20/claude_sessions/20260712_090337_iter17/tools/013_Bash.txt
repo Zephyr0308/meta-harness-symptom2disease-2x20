@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; echo "=== dir contents ==="; ls -la "logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/"; echo "=== val_epoch + done ==="; python -c "
+import json
+p='logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl'
+rows=[json.loads(l) for l in open(p,encoding='utf-8')]
+for r in rows:
+    if r.get('type') in ('val_epoch','done'):
+        print(r.get('type'), {k:v for k,v in r.items() if k not in ('memory_state',)})
+"
+
+description: Check system dir and val/done rows
+
+--- output ---
+=== dir contents ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 12 15:29 .
+drwxr-xr-x 1 fader 197609      0 Jul 12 15:28 ..
+-rw-r--r-- 1 fader 197609 208966 Jul 12 15:29 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 12 15:29 memory.json
+-rw-r--r-- 1 fader 197609    436 Jul 12 15:29 val.json
+=== val_epoch + done ===
+val_epoch {'type': 'val_epoch', 't': 0.3, 'epoch': 0, 'val_acc': 0.96, 'val_correct': 48, 'val_total': 50}
+done {'type': 'done', 't': 0.36, 'train_acc': 0.0, 'train_correct': 0, 'train_total': 200, 'val_acc': 0.96, 'test_acc': None, 'runtime_seconds': 0.36, 'memory_context_chars': 6030, 'llm_calls': 100, 'llm_input_tokens': 0, 'llm_output_tokens': 0}

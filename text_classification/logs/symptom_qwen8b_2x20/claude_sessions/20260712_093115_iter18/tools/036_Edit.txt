@@ -1,0 +1,43 @@
+Edit: agents\global_content_fallback.py
+
+replace_all: False
+old_string:
+        return answer, None
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+new_string:
+        return answer, None
+
+    # --- global content classifier: the new degraded-branch oracle -----------
+    def _content_rank(self, query: str) -> list[str]:
+        """Rank ALL learned classes by the query's global Bernoulli-NB content posterior.
+
+        Reuses the same per-class token doc-frequency model as the (local) posterior gate,
+        but scores EVERY learned class - not only the retrieved neighbourhood - so it can
+        surface a correct class the small local store never retrieved. Returns normalised
+        labels, best first. Empty when there is no content signal or no store yet.
+        """
+        self._ensure_profiles()
+        qt = self._content_tokens(query)
+        if not qt or not self._class_n:
+            return []
+        scores = {lab: self._nb_loglik(qt, lab) for lab in self._class_n}
+        return sorted(scores, key=lambda c: scores[c], reverse=True)
+
+    @staticmethod
+    def _content_best(candidates: list[str], content_order: list[str]) -> str | None:
+        """Pick the candidate (normalised label) with the best global content rank."""
+        pos = {lab: i for i, lab in enumerate(content_order)}
+        ranked = [c for c in candidates if c in pos]
+        if not ranked:
+            return None
+        return min(ranked, key=lambda c: pos[c])
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\global_content_fallback.py has been updated successfully. (file state is current in your context — no need to Read it back)

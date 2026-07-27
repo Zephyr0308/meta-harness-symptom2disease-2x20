@@ -1,0 +1,67 @@
+Edit: agents\bm25_commit_retrieval.py
+
+replace_all: False
+old_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+new_string:
+"""BM25-Commit Retrieval - Okapi BM25 ranking over boilerplate-stripped payloads.
+
+The frontier (guarded_commit_retrieval) ranks stored cases by TF-IDF *cosine* over
+the whole stored input, shows the k nearest as flat demonstrations, and applies a
+retrieval-grounded answer-commitment layer. Offline leave-one-out analysis exposed
+two weaknesses of that ranker:
+  * every stored input wraps a short unique payload in a long corpus-constant task
+    template; the shared tokens still enter the cosine vector and dilute the signal;
+  * cosine over raw counts has no term-frequency saturation and no document-length
+    normalisation, so the ranking is noisier than necessary.
+
+Novel mechanism vs base: the RETRIEVAL SCORING FUNCTION. Ranking uses Okapi BM25 -
+a probabilistic ranker with term-frequency saturation (k1), document-length
+normalisation (b), and an IDF that collapses toward zero for tokens present in
+(almost) every document. Scores are computed over the *payload*: the stored inputs'
+longest common prefix/suffix is detected generically and removed for the vectors
+ONLY. The DEMONSTRATIONS stay byte-for-byte identical to the frontier (full stored
+input, flat nearest-first) and the guarded answer-commitment layer is unchanged, so
+only WHICH neighbours are chosen differs. Fully general: affixes and the label set
+are learned from data; nothing about any dataset is hardcoded.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter, defaultdict
+from typing import Any
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\bm25_commit_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

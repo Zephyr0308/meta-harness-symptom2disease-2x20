@@ -1,0 +1,82 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/recon3.py << 'PYEOF'
+import json, re, sys, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+sys.path.insert(0, str(Path.cwd().parent))
+from text_classification.data import load_dataset_splits_3way
+from text_classification.llm import ProviderLLM
+from text_classification.agents.similarity_retrieval import SimilarityRetrieval, PROMPT_TEMPLATE
+
+def norm(v):
+    v=str(v).lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+def extract_fa(text):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+    except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"', text)
+    return m[-1] if m else text
+
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+tr_labels=[e['target'] for e in tr]
+mem=SimilarityRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{'input':e['input'],'ground_truth':e['target']} for e in tr])
+prov=ProviderLLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1'); KW={'temperature':0.0,'max_tokens':4096}
+def cached(prompt):
+    d=prov._load_cache(prov._cache_path(prompt,None,KW)); return d['content'] if d else None
+CANON=set(norm(l) for l in tr_labels)
+
+def valid_label(fa):
+    return fa in CANON
+
+agree=agree_ok=0
+dis=0; dis_model_ok=0; dis_plur_ok=0; dis_neither=0
+invalid=0; invalid_plur_ok=0
+domdis=0; domdis_model_ok=0; domdis_plur_ok=0
+base_ok=0
+records=[]
+for e in va:
+    neigh=mem._retrieve(e['input'])
+    prompt=PROMPT_TEMPLATE.format(examples_section=mem._format(neigh), input=e['input'])
+    resp=cached(prompt); fa=norm(extract_fa(resp)) if resp else '??'
+    m=re.search(r'\[diagnosis\](.*?)\[/diagnosis\]',fa)
+    if m: fa=norm(m.group(1))
+    true=norm(e['target'])
+    labs=[norm(tr_labels[j]) for j in neigh]
+    cnt=Counter(labs); plur,pc=cnt.most_common(1)[0]
+    runner=cnt.most_common(2)[1][1] if len(cnt)>1 else 0
+    dominant = pc>=4 and pc>=2*runner
+    base_ok += (fa==true)
+    if not valid_label(fa):
+        invalid+=1; invalid_plur_ok += (plur==true)
+    if fa==plur:
+        agree+=1; agree_ok+=(fa==true)
+    else:
+        dis+=1; dis_model_ok+=(fa==true); dis_plur_ok+=(plur==true); dis_neither+=(fa!=true and plur!=true)
+        if dominant:
+            domdis+=1; domdis_model_ok+=(fa==true); domdis_plur_ok+=(plur==true)
+n=len(va)
+print(f'BASELINE model acc: {base_ok}/{n} = {base_ok/n:.3f}')
+print(f'\nAGREE (model==plurality): {agree}  acc={agree_ok}/{agree}={agree_ok/max(agree,1):.2f}')
+print(f'DISAGREE: {dis}  model_correct={dis_model_ok}  plurality_correct={dis_plur_ok}  neither={dis_neither}')
+print(f'  -> among disagreements, overriding to plurality would net: +{dis_plur_ok} -{dis_model_ok} = {dis_plur_ok-dis_model_ok}')
+print(f'DOMINANT-plurality disagreements (pc>=4 & >=2x runner): {domdis}  model_ok={domdis_model_ok}  plur_ok={domdis_plur_ok}')
+print(f'  -> selective override on dominant-disagree nets: +{domdis_plur_ok} -{domdis_model_ok} = {domdis_plur_ok-domdis_model_ok}')
+print(f'\nINVALID/unparseable outputs: {invalid}  (plurality would be correct in {invalid_plur_ok})')
+print(f'  -> fallback-on-invalid nets: +{invalid_plur_ok}')
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon3.py 2>&1 | grep -v "^\s*$" | head -40
+
+description: Quantify model-vs-plurality arbitration reliability on val
+timeout: 180000
+
+--- output ---
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\recon3.py", line 45, in <module>
+    labs=[norm(tr_labels[j]) for j in neigh]
+               ~~~~~~~~~^^^
+TypeError: list indices must be integers or slices, not dict

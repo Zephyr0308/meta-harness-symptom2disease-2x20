@@ -1,0 +1,62 @@
+Edit: agents\reasoning_corroborated_commit.py
+
+replace_all: False
+old_string:
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+            # --- commit gates (only on a genuine on-manifold model answer) -----
+            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) NEW holistic NB content-posterior gate - fires only when the
+                    # pairwise gate declined, so the frontier's repairs are preserved.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+
+new_string:
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+            # --- commit gates (only on a genuine on-manifold model answer) -----
+            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                # Parse the model's reasoning differential (its self-generated shortlist)
+                # from the SAME response - no extra LLM call. Fall back to the full
+                # response text if the JSON reasoning field is empty/unparsable.
+                reasoning = extract_json_field(response, "reasoning")
+                mentioned = self._mentioned(reasoning if reasoning else response)
+                cnt = Counter(self._norm(n["target"]) for n in neighbors)
+                plurality = max(cnt, key=lambda c: cnt[c]) if cnt else None
+                # Frontier proposal: pairwise gate (margin-flip + off-manifold veto),
+                # then the NB posterior gate if the pairwise gate declined.
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is None:
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                if gate_info is not None and (
+                    self._norm(flipped) in mentioned
+                    or self._norm(flipped) == plurality
+                ):
+                    # PRECISION GUARD: accept the flip only if R is independently
+                    # corroborated - reasoned about by the model or retrieval's majority.
+                    final = flipped
+                    mode = "corroborated-flip"
+                else:
+                    # Flip suppressed (or none proposed): keep the model's answer, then
+                    # try the reasoning-triggered off-manifold flip to a model-considered,
+                    # neighbourhood-supported rival that A is lexically off-manifold from.
+                    flipped, gate_info = self._mentioned_offmanifold(
+                        final, neighbors, input, mentioned
+                    )
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "reason-flip"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_corroborated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

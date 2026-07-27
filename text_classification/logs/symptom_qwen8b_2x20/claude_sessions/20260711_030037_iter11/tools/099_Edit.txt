@@ -1,0 +1,18 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+        self._mat = None
+        self._index_n = -1
+
+
+new_string:
+        self._mat = None
+        self._index_n = -1
+        self._lessons = {}
+        self._lessons_built_n = -1
+
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

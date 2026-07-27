@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python -c "from text_classification.agents.similarity_retrieval import SimilarityRetrieval; print('import OK')" 2>&1 | tail -5; echo "---tmpdir---"; python -c "import tempfile; print(tempfile.gettempdir())"
+
+description: Verify uv import path and locate temp dir
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found
+---tmpdir---
+<LOCAL_USER>\AppData\Local\Temp

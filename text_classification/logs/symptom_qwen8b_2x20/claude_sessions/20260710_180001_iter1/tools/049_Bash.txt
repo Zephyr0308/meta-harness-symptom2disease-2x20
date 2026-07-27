@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== non-ASCII check ===" && (grep -nP "[^\x00-\x7F]" agents/similarity_retrieval.py agents/prototype_shortlist.py && echo "FOUND non-ASCII") || echo "clean (ASCII only)"
+
+description: Verify no non-ASCII characters remain
+
+--- output ---
+=== non-ASCII check ===
+clean (ASCII only)

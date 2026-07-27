@@ -1,0 +1,46 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 489
+limit: 40
+
+--- output ---
+489	        when retrieval also backs R and R's log-likelihood advantage over A clears an
+490	        absolute floor AND a per-content-token margin. R is always supported, so the
+491	        answer stays on the label manifold; the double margin keeps it zero-regression.
+492	        """
+493	        if not neighbors:
+494	            return answer, None
+495	        self._ensure_profiles()
+496	        a = self._norm(answer)
+497	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+498	        if a not in cnt:  # only adjudicate genuine on-manifold answers
+499	            return answer, None
+500	        qt = self._content_tokens(query)
+501	        if not qt:
+502	            return answer, None
+503	        sup_a = cnt[a]
+504	        scores = {r: self._nb_loglik(qt, r) for r in cnt}  # over supported classes
+505	        r = max(scores, key=lambda c: scores[c])
+506	        if r == a:
+507	            return answer, None
+508	        adv = scores[r] - scores[a]
+509	        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+510	            flipped = self._label_norm.get(r, r)
+511	            return flipped, {
+512	                "from": answer,
+513	                "to": flipped,
+514	                "nb_adv": round(adv, 2),
+515	                "per_token": round(adv / len(qt), 3),
+516	                "rival_support": cnt[r],
+517	                "answer_support": sup_a,
+518	            }
+519	        return answer, None
+520	
+521	    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+522	    def _mentioned(self, text: str) -> set[str]:
+523	        """Normalised labels the model NAMES in the given text (its reasoning trace).
+524	
+525	        Scans for each learned label's surface form as a substring, longest labels first
+526	        so a specific multi-word label is preferred over any shorter label nested inside
+527	        it. Returns the set of matched canonical labels in normalised form. Purely
+528	        surface-form matching over the learned vocabulary - no dataset knowledge.

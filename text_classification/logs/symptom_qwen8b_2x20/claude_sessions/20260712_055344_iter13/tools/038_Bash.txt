@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/agents" && cp content_offmanifold_commit.py content_posterior_commit.py && cp content_offmanifold_commit.py agreement_gated_arbitration.py && echo "copied" && ls -la content_posterior_commit.py agreement_gated_arbitration.py
+
+description: Copy frontier base to both new candidate files
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 22165 Jul 12 13:42 agreement_gated_arbitration.py
+-rw-r--r-- 1 fader 197609 22165 Jul 12 13:42 content_posterior_commit.py

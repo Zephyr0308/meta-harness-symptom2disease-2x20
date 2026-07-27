@@ -1,0 +1,38 @@
+Bash
+
+command:
+"<LOCAL_REPO>/s2d20venv/Scripts/python.exe" "<LOCAL_USER>\AppData\Local\Temp\test_b.py" 2>&1 | tail -40
+
+description: Re-run Candidate B functional test after fix
+
+--- output ---
+cold-start ans: typhoid | sigs: 0 | cases: 0
+learned: 200 examples
+distill calls (should == #classes == 22, built ONCE): 22
+answer calls (8 predicts): 9
+num_signatures: 22 | num_cases: 4
+guide char length: 1372
+common prefix length: 639 | common suffix len: 52
+--- sample GIST (should be symptom text only, no preamble) ---
+"I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain."
+--- guide (first 4 lines) ---
+- allergy: hallmark: X, Y, Z; differs from neighbor by W
+- arthritis: hallmark: X, Y, Z; differs from neighbor by W
+- bronchial asthma: hallmark: X, Y, Z; differs from neighbor by W
+- cervical spondylosis: hallmark: X, Y, Z; differs from neighbor by W
+--- assembled predict prompt (head 500) ---
+You are classifying the problem below into exactly one category.
+
+Use the FIELD GUIDE as your primary reference - it lists each category's hallmark features and how it differs from the category it is most often confused with. Use the RETRIEVED CASES only as concrete grounding.
+
+**Field guide (all categories):**
+(no reference categories learned yet)
+
+**Most similar past cases:**
+(no comparable cases yet)
+
+**Problem:**
+You are an expert medical diagnostician. Based on the patient's symptoms, provi
+ctx_len: 2027
+round-trip: built without new distill calls: True | sigs restored: 22
+ALL OK

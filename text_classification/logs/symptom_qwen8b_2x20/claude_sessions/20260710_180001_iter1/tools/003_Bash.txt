@@ -1,0 +1,50 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== config.yaml ===" && cat config.yaml 2>/dev/null
+
+description: Read config.yaml
+
+--- output ---
+=== config.yaml ===
+# Dataset split sizes — full datasets
+dataset:
+  num_train: 200
+  num_val: 50
+  num_test: 100
+  overrides:
+    # MCE tasks: use full official splits
+    USPTO:                     {num_train: 50, num_val: 30, num_test: 100}
+    Symptom2Disease:           {num_train: 200, num_val: 50, num_test: 212}
+    LawBench:                  {num_train: 200, num_val: 50, num_test: 100}
+
+# Inner loop settings
+inner_loop:
+  mode: offline      # "online" or "offline"
+  num_epochs: 1      # For offline mode: 1 epoch for local server speed (was 5)
+  temperature: 0.0   # LLM temperature (null = model default)
+  eval_interval: 0   # 0 = no intermediate evals
+  batch_size: 1
+  max_workers: 4     # Concurrent LLM calls inside one inner_loop eval
+  seed: 42
+
+# Models to test
+models:
+  - model: Qwen/Qwen3-8B
+    api_base: http://127.0.0.1:8000/v1  # SSH tunnel or AutoDL OpenAI-compatible endpoint
+
+# Benchmark sweep settings
+benchmark:
+  seeds: [42]              # multi-seed: [42, 123, 456]
+  concurrency: 2
+
+# Datasets to test
+datasets:
+  - Symptom2Disease
+
+# Memory systems to test
+memory_systems:
+  baselines:
+    - no_memory
+    - fewshot_all
+  proposed: []  # meta_harness.py writes candidate files into agents/ at runtime

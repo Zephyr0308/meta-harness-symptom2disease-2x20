@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== re-scan domain words (both) ===" && grep -niE "diagnos|disease|symptom|medical|patient|clinical" agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py || echo "NONE FOUND - clean" && echo "=== recompile ===" && python -m py_compile agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py && echo "compile OK" && echo "=== re-validate ===" && cd /tmp/val && python check.py 2>&1 | grep -E "Commit:"
+
+description: Re-scan, recompile, re-validate
+
+--- output ---
+=== re-scan domain words (both) ===
+NONE FOUND - clean
+=== recompile ===
+compile OK
+=== re-validate ===
+ReasoningCorroboratedCommit: 48/50  cache_miss=0  modes={'corroborated-flip': 3, 'model': 37, 'no-demo': 9, 'fallback': 1}
+ReasoningRecoveryCommit: 48/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'fallback': 1}
+ContentPosteriorCommit: 48/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'fallback': 1}

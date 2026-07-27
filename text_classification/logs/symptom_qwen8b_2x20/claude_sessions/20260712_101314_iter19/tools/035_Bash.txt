@@ -1,0 +1,127 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto2.py << 'PYEOF'
+import sys, os, json, hashlib, types, re, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+
+PARENT = str(Path.cwd().parent); sys.path.insert(0, PARENT)
+stub = types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self, prompt): ...
+stub.LLMCallable = LLMCallable
+sys.modules["text_classification.llm"] = stub
+
+CACHE_DIR = Path(os.path.expanduser(os.environ.get(
+    "TEXT_CLASSIFICATION_LLM_CACHE_DIR", "~/.cache/text-classification/litellm")))
+KW = {"temperature": 0.0, "max_tokens": 4096}
+def cache_get(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":KW}
+    key=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    p=CACHE_DIR/f"{key}.json"
+    return json.loads(p.read_text())["content"] if p.exists() else None
+
+from text_classification.memory_system import extract_json_field
+import importlib
+mod = importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys = mod.ReasoningRecoveryCommit
+NO_DEMO = mod.NO_DEMO_TEMPLATE
+
+mem_path="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+class Rec: 
+    def __call__(self,p): 
+        c=cache_get(p); 
+        return c if c is not None else '{"reasoning":"MISS","final_answer":"MISS"}'
+llm=Rec(); s=Sys(llm); s.set_state(Path(mem_path).read_text(encoding="utf-8"))
+
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+
+def load_val():
+    rows=[json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+    out=[]
+    for ex in rows:
+        prompt=f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input":prompt,"target":ex["answer"],"raw_question":ex["question"]})
+    return out
+
+val=load_val(); s._ensure_index()
+# per-query demo vs no-demo analysis
+demo_ok=nodemo_ok=both_ok=neither=demo_only=nodemo_only=0
+reliable_n=0
+rows=[]
+for ex in val:
+    neigh,sims=s._retrieve(ex["input"])
+    labels=[n["target"] for n in neigh]
+    top_frac=max(Counter(labels).values())/len(labels)
+    reliable=s._is_reliable(neigh,sims)
+    reliable_n+=reliable
+    # demo-path snapped answer
+    dprompt=mod.PROMPT_TEMPLATE.format(examples_section=s._format(neigh),input=ex["input"])
+    dresp=cache_get(dprompt)
+    draw=extract_json_field(dresp,"final_answer") if dresp else None
+    dlab,_=s._snap(draw) if draw else (None,[])
+    # no-demo snapped answer
+    nprompt=NO_DEMO.format(input=ex["input"])
+    nresp=cache_get(nprompt)
+    nraw=extract_json_field(nresp,"final_answer") if nresp else None
+    nlab,_=s._snap(nraw) if nraw else (None,[])
+    t=norm(ex["target"])
+    dok=(dlab is not None and norm(dlab)==t)
+    nok=(nlab is not None and norm(nlab)==t)
+    demo_ok+=dok; nodemo_ok+=nok
+    both_ok+=(dok and nok); neither+=(not dok and not nok)
+    demo_only+=(dok and not nok); nodemo_only+=(nok and not dok)
+    rows.append((ex,reliable,top_frac,sims[0] if sims else 0,dlab,dok,nlab,nok,t))
+
+print(f"reliable(demos): {reliable_n}/50, no-demo tail: {50-reliable_n}/50")
+print(f"demo-path snap-correct: {demo_ok}/50 | no-demo snap-correct: {nodemo_ok}/50")
+print(f"both:{both_ok} neither:{neither} demo_only:{demo_only} nodemo_only:{nodemo_only}")
+print("\n=== cases where demo and no-demo DISAGREE on correctness ===")
+for ex,rel,tf,ts,dl,dok,nl,nok,t in rows:
+    if dok!=nok:
+        print(f"[{'REL' if rel else 'TAIL'}] tf={tf:.2f} ts={ts:.3f} true={t:20s} demo={str(dl):22s}{'OK' if dok else 'X'} nodemo={str(nl):22s}{'OK' if nok else 'X'}")
+PYEOF
+python _proto2.py 2>&1 | tail -40
+
+description: Analyze demo vs no-demo tradeoff on val
+
+--- output ---
+reliable(demos): 41/50, no-demo tail: 9/50
+demo-path snap-correct: 41/50 | no-demo snap-correct: 30/50
+both:27 neither:6 demo_only:14 nodemo_only:3
+
+=== cases where demo and no-demo DISAGREE on correctness ===
+[REL] tf=0.50 ts=0.524 true=dengue               demo=dengue                OK nodemo=chicken pox           X
+[TAIL] tf=0.25 ts=0.521 true=drug reaction        demo=diabetes              X nodemo=drug reaction         OK
+[REL] tf=0.50 ts=0.658 true=malaria              demo=malaria               OK nodemo=dengue                X
+[TAIL] tf=0.25 ts=0.593 true=drug reaction        demo=malaria               X nodemo=drug reaction         OK
+[REL] tf=0.38 ts=0.830 true=peptic ulcer disease demo=peptic ulcer disease  OK nodemo=gastroesophageal reflux diseaseX
+[REL] tf=0.25 ts=0.774 true=drug reaction        demo=drug reaction         OK nodemo=psoriasis             X
+[REL] tf=0.62 ts=0.644 true=hypertension         demo=hypertension          OK nodemo=migraine              X
+[REL] tf=0.38 ts=0.642 true=allergy              demo=allergy               OK nodemo=common cold           X
+[REL] tf=0.38 ts=0.678 true=hypertension         demo=hypertension          OK nodemo=migraine              X
+[REL] tf=0.50 ts=0.700 true=malaria              demo=malaria               OK nodemo=dengue                X
+[REL] tf=1.00 ts=0.989 true=arthritis            demo=arthritis             OK nodemo=cervical spondylosis  X
+[REL] tf=0.75 ts=0.821 true=fungal infection     demo=fungal infection      OK nodemo=impetigo              X
+[REL] tf=0.50 ts=0.663 true=malaria              demo=malaria               OK nodemo=dengue                X
+[TAIL] tf=0.25 ts=0.605 true=dengue               demo=malaria               X nodemo=dengue                OK
+[REL] tf=0.38 ts=0.595 true=typhoid              demo=typhoid               OK nodemo=gastroesophageal reflux diseaseX
+[REL] tf=0.25 ts=0.722 true=impetigo             demo=impetigo              OK nodemo=chicken pox           X
+[REL] tf=0.38 ts=0.569 true=fungal infection     demo=fungal infection      OK nodemo=psoriasis             X

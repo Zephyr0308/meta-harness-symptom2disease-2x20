@@ -1,0 +1,74 @@
+Edit: agents\payload_focus_demos.py
+
+replace_all: False
+old_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+new_string:
+    # --- generic task-scaffold detection (the new mechanism) -----------------
+    def _ensure_affix(self) -> None:
+        """(Re)compute the longest prefix and suffix shared by EVERY stored input.
+
+        This is the corpus-constant task scaffold (instructions + option list + format
+        spec) that wraps each unique payload. Found purely from the data - the common
+        prefix of a set equals the common prefix of its lexicographic min and max, and
+        likewise for the suffix over the reversed strings - so nothing dataset-specific
+        is assumed. Cached; recomputed only when the example count changes."""
+        with self._lock:
+            if self._affix_n == len(self.examples):
+                return
+            inputs = [e["input"] for e in self.examples]
+            if len(inputs) < 2:
+                self._pre, self._suf = "", ""
+            else:
+                lo, hi = min(inputs), max(inputs)
+                i = 0
+                while i < len(lo) and i < len(hi) and lo[i] == hi[i]:
+                    i += 1
+                self._pre = lo[:i]
+                rlo, rhi = lo[::-1], hi[::-1]
+                # suffix must not overlap the prefix on the shortest input
+                cap = min(len(s) for s in inputs) - len(self._pre)
+                j = 0
+                while j < len(rlo) and j < len(rhi) and j < cap and rlo[j] == rhi[j]:
+                    j += 1
+                self._suf = lo[len(lo) - j:] if j > 0 else ""
+            self._affix_n = len(self.examples)
+
+    def _payload(self, text: str) -> str:
+        """Strip the shared scaffold, leaving the case's distinctive content. Falls back
+        to the full text if stripping would leave nothing (keeps the demo informative)."""
+        s = text
+        if self._pre and s.startswith(self._pre):
+            s = s[len(self._pre):]
+        if self._suf and s.endswith(self._suf):
+            s = s[: len(s) - len(self._suf)]
+        s = s.strip()
+        return s if s else text.strip()
+
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        """Render each demo as its boilerplate-stripped payload -> label only. The
+        retrieved SET/order is untouched; only the per-demo text is compressed."""
+        self._ensure_affix()
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {self._payload(question)}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\payload_focus_demos.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,93 @@
+Bash
+
+command:
+cat > /tmp/recon2.py << 'PYEOF'
+import json, hashlib, os, sys
+from pathlib import Path
+from collections import Counter
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+
+BASE = Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE_DIR = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples = json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json", encoding="utf-8"))["examples"]
+val = [json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl", encoding="utf-8")]
+inputs=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PREFIX=lcp(inputs); SUFFIX=lcp([x[::-1] for x in inputs])[::-1]
+def build_input(q): return PREFIX+q+SUFFIX
+def cache_key(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+def llm(prompt):
+    p=CACHE_DIR/f"{cache_key(prompt)}.json"
+    return json.loads(p.read_text(encoding="utf-8"))["content"] if p.exists() else '{"reasoning":"MISS","final_answer":"MISS"}'
+S=ReciprocalNNCommit(llm); S.set_state(json.dumps({"examples":examples,"k":8}))
+norm=S._norm
+
+modes=Counter(); gate_fired=Counter(); route_ct=Counter()
+risk=[]  # correct cases where a gate/flip fired (at-risk from new gates)
+rows=[]
+for ex in val:
+    inp=build_input(ex["question"]); gold=ex["answer"]
+    neighbors,sims=S._retrieve(inp)
+    pred,meta=S.predict(inp)
+    ok=norm(pred)==norm(gold)
+    mode=meta["resolution"]; route=meta["route"]
+    modes[mode]+=1; route_ct[route]+=1
+    if meta.get("profile_gate"): gate_fired[mode]+=1
+    labs=[norm(n["target"]) for n in neighbors]
+    lc=Counter(labs)
+    gold_in_nbhd = norm(gold) in lc
+    rows.append((ok,mode,route,round(sims[0],3),norm(gold),norm(pred),gold_in_nbhd,lc.most_common(3)))
+print("MODES:",dict(modes))
+print("ROUTES:",dict(route_ct))
+print("GATE FIRED (profile/posterior) by mode:",dict(gate_fired))
+# how many val cases have gold NOT in neighbourhood?
+missing=[r for r in rows if not r[6]]
+print(f"\nGOLD NOT IN k=8 NBHD: {len(missing)}/50")
+for r in missing: print("  ok=%s mode=%s route=%s sim=%s gold=%s pred=%s top3=%s"%(r[0],r[1],r[2],r[3],r[4],r[5],r[7]))
+# cases where a flip/gate fired (potential regression risk for new commit gates)
+print("\nCASES WHERE profile-flip/posterior-flip FIRED:")
+for r in rows:
+    if 'flip' in r[1]:
+        print("  ok=%s mode=%s gold=%s pred=%s sim=%s top3=%s"%(r[0],r[1],r[4],r[5],r[3],r[7]))
+# no-demo (router-tail) cases
+print("\nNO-DEMO (router tail) CASES:")
+for r in rows:
+    if r[2]=='no_demos':
+        print("  ok=%s gold=%s pred=%s sim=%s top3=%s"%(r[0],r[4],r[5],r[3],r[7]))
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon2.py 2>&1 | tail -60
+
+description: Instrument all 50 val cases for branch firing and signal separation
+
+--- output ---
+MODES: {'model': 36, 'no-demo': 9, 'profile-flip': 4, 'fallback': 1}
+ROUTES: {'demos': 41, 'no_demos': 9}
+GATE FIRED (profile/posterior) by mode: {'profile-flip': 4}
+
+GOLD NOT IN k=8 NBHD: 3/50
+  ok=True mode=no-demo route=no_demos sim=0.521 gold=drug reaction pred=drug reaction top3=[('peptic ulcer disease', 2), ('diabetes', 1), ('bronchial asthma', 1)]
+  ok=True mode=no-demo route=no_demos sim=0.593 gold=drug reaction pred=drug reaction top3=[('malaria', 2), ('peptic ulcer disease', 1), ('hypertension', 1)]
+  ok=False mode=profile-flip route=demos sim=0.588 gold=chicken pox pred=common cold top3=[('hypertension', 4), ('common cold', 2), ('dengue', 1)]
+
+CASES WHERE profile-flip/posterior-flip FIRED:
+  ok=True mode=profile-flip gold=bronchial asthma pred=bronchial asthma sim=0.66 top3=[('bronchial asthma', 4), ('pneumonia', 4)]
+  ok=False mode=profile-flip gold=chicken pox pred=common cold sim=0.588 top3=[('hypertension', 4), ('common cold', 2), ('dengue', 1)]
+  ok=True mode=profile-flip gold=bronchial asthma pred=bronchial asthma sim=0.786 top3=[('bronchial asthma', 4), ('pneumonia', 2), ('typhoid', 1)]
+  ok=True mode=profile-flip gold=bronchial asthma pred=bronchial asthma sim=0.679 top3=[('bronchial asthma', 4), ('pneumonia', 3), ('common cold', 1)]
+
+NO-DEMO (router tail) CASES:
+  ok=True gold=drug reaction pred=drug reaction sim=0.521 top3=[('peptic ulcer disease', 2), ('diabetes', 1), ('bronchial asthma', 1)]
+  ok=True gold=drug reaction pred=drug reaction sim=0.593 top3=[('malaria', 2), ('peptic ulcer disease', 1), ('hypertension', 1)]
+  ok=True gold=varicose veins pred=varicose veins sim=0.517 top3=[('arthritis', 2), ('dengue', 2), ('chicken pox', 1)]
+  ok=True gold=psoriasis pred=psoriasis sim=0.546 top3=[('cervical spondylosis', 2), ('psoriasis', 2), ('chicken pox', 1)]
+  ok=True gold=psoriasis pred=psoriasis sim=0.604 top3=[('cervical spondylosis', 2), ('dengue', 2), ('psoriasis', 1)]
+  ok=True gold=dengue pred=dengue sim=0.605 top3=[('malaria', 2), ('bronchial asthma', 2), ('dengue', 1)]
+  ok=True gold=urinary tract infection pred=urinary tract infection sim=0.55 top3=[('urinary tract infection', 2), ('hypertension', 2), ('allergy', 1)]
+  ok=True gold=diabetes pred=diabetes sim=0.589 top3=[('pneumonia', 2), ('psoriasis', 1), ('hypertension', 1)]
+  ok=False gold=allergy pred=bronchial asthma sim=0.605 top3=[('hypertension', 2), ('chicken pox', 2), ('allergy', 1)]

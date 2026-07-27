@@ -1,0 +1,20 @@
+Read: agents\corroboration_gated_commit.py
+
+offset: 150
+limit: 14
+
+--- output ---
+150	        if not key:
+151	            return None, []
+152	        if key in self._label_norm:  # exact canonical answer -> never overridden
+153	            return self._label_norm[key], [self._label_norm[key]]
+154	        # substring containment either direction ("asthma" <-> "bronchial asthma",
+155	        # or a label embedded inside a tagged / verbose answer)
+156	        subs = [
+157	            canon
+158	            for nlab, canon in self._label_norm.items()
+159	            if nlab and (nlab in key or key in nlab)
+160	        ]
+161	        if not subs:  # acronym match ("uti" -> "urinary tract infection")
+162	            for nlab, canon in self._label_norm.items():
+163	                parts = nlab.split()

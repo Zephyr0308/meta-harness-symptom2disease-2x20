@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"
+echo "=== Record types ==="
+python -c "
+import json
+from collections import Counter
+types=Counter()
+recs=[]
+for line in open('reasoning_recovery_commit/qwen3-8b/log.jsonl', encoding='utf-8'):
+    d=json.loads(line)
+    types[d.get('type')] += 1
+    recs.append(d)
+print(types)
+# Look at a prediction record
+for d in recs:
+    if d.get('type')=='prediction':
+        print('PRED KEYS:', list(d.keys()))
+        break
+"
+
+description: Analyze log record types and prediction structure
+
+--- output ---
+=== Record types ===
+Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})

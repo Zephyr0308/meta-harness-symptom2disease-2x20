@@ -1,0 +1,37 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_13.md
+
+
+--- output ---
+1	# Iteration 13 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter13: content_offmanifold_commit
+4	96.0% (router + pairwise log-odds margin-flip + content off-manifold veto). ~2 val errors left.
+5	
+6	## What changed
+7	- `content_posterior_commit` (exploit): a HOLISTIC Bernoulli Naive-Bayes content posterior.
+8	  Every prior content gate is pairwise/sparse (A-vs-one-rival term-hit counts). This scores
+9	  every neighbourhood-supported class by the log-likelihood of the query's FULL content-token
+10	  set, flipping on-manifold A->R only when support(R)>=support(A) and R's advantage clears an
+11	  absolute + per-token margin. Applied additively AFTER the frontier pairwise gate.
+12	- `agreement_gated_arbitration` (explore): a 2nd independent demo-free (knowledge-only) LLM
+13	  generation; commit on agreement, else keep demo answer unless the knowledge answer is
+14	  retrieval- and content-favoured. Mirror of dual_hypothesis but with clean/independent
+15	  generations + deterministic arbitration.
+16	
+17	## Results
+18	- content_posterior_commit: **96.0%** (ties frontier, +0).
+19	- agreement_gated_arbitration: **96.0%** (ties frontier, +0).
+20	
+21	## Why
+22	- Both tie: the 2 residual val errors are unrecoverable (case A: fever/headache/lymph-node with
+23	  NO chicken-pox signal, true class ranks ~7th by every signal; case B: patient literally says
+24	  "asthma" but gold label is allergy, on the no-demo tail). No general mechanism reaches them.
+25	- Posterior gate fired 0 times on val (conservative margins) - it is a test-set generaliser of
+26	  the pairwise gate, not a val mover. Agreement gate's extra LLM call bought nothing on val.
+27	
+28	## Takeaway
+29	- Val is SATURATED at 96% (48/50); both remaining errors are label-noise/tail. Optimise for
+30	  zero-regression + TEST generalisation, not the 2 val errors.
+31	- Deterministic content gates have hit diminishing returns. The untapped signal is the model's
+32	  REASONING trace (its self-generated differential) - no system has used it. Next: mine it.
+33	

@@ -1,0 +1,36 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_14.md
+
+
+--- output ---
+1	# Iteration 14 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter14: content_offmanifold_commit /
+4	content_posterior_commit at 96.0% (48/50). Both remaining val errors are label-noise/tail.
+5	
+6	## What changed
+7	- `reasoning_corroborated_commit` (exploit): guard every deterministic content-flip so it fires
+8	  only toward a class NAMED in the model's own reasoning trace OR the strict neighbourhood
+9	  plurality (suppress store-only spurious flips); add a reasoning-triggered off-manifold flip to
+10	  a model-considered, supported rival. First use of the reasoning field. No extra LLM calls.
+11	- `reasoning_recovery_commit` (explore): use the reasoning trace as a RECOVERY oracle on the
+12	  degraded-generation branches only (unusable answer -> most-supported named label; hedge ->
+13	  named candidate; off-manifold -> keep if reasoning names it uniquely). Confident path untouched.
+14	
+15	## Results
+16	- reasoning_corroborated_commit: **96.0%** (tie, +0). ctx_len 6030.
+17	- reasoning_recovery_commit: **96.0%** (tie, +0). ctx_len 6030. Became frontier tiebreak holder.
+18	
+19	## Why
+20	- Both tie: val generations are clean/on-manifold, so the recovery branches (unusable/hedge/
+21	  off-manifold) fire ~0 times on val; the 2 residual errors are unrecoverable (true class ranks
+22	  ~7th by every signal; a mislabeled "asthma"->allergy tail case). Mechanisms are test-set
+23	  generalisers, val-inert by construction.
+24	
+25	## Takeaway
+26	- Val fully SATURATED at 96% across 6 systems; commit-layer + reasoning-trace mining is EXHAUSTED
+27	  on val (3 straight iterations of ties). Per anti-axis rule, STOP adding content/commit gates.
+28	- Untapped levers for TEST generalisation: (1) retrieval RECALL (base word-TFIDF recall@8~0.89;
+29	  discriminative rankers hit 0.95 in LOO but each single view regressed val ~-2..-6) and (2) the
+30	  no-demo tail. Next: switch axis to SELECTION/robust retrieval, keeping generation byte-identical
+31	  where reliable so val holds at 96 while test recall improves.
+32	

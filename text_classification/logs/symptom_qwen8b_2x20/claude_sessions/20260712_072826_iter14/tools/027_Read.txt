@@ -1,0 +1,86 @@
+Read: llm.py
+
+offset: 303
+limit: 80
+
+--- output ---
+303	    ):
+304	        self.model = model
+305	        self.is_gpt_oss = "gpt-oss" in model.lower()
+306	
+307	        if temperature is not None:
+308	            self.temperature = temperature
+309	        elif "gpt-5" in model or self.is_gpt_oss:
+310	            self.temperature = 1.0
+311	        else:
+312	            self.temperature = 0.0
+313	
+314	        if api_base is not None and not self.is_gpt_oss and max_tokens > 4096:
+315	            max_tokens = 4096
+316	        self.max_tokens = max_tokens
+317	
+318	        self._model_kwargs: dict[str, Any] = {
+319	            "temperature": self.temperature,
+320	            "max_tokens": self.max_tokens,
+321	        }
+322	
+323	        self._system_prompt = "Reasoning: medium" if self.is_gpt_oss else None
+324	
+325	        if api_base is None and max_workers > 4:
+326	            max_workers = 4
+327	        self._provider = ProviderLLM(
+328	            model=model,
+329	            max_concurrent=max_workers,
+330	            api_key=api_key,
+331	            api_base=api_base,
+332	        )
+333	
+334	        self._usage_lock = threading.Lock()
+335	        self.total_calls = 0
+336	
+337	    def __enter__(self):
+338	        return self
+339	
+340	    def __exit__(self, *exc):
+341	        if hasattr(self._provider, "__exit__"):
+342	            self._provider.__exit__(*exc)
+343	        return False
+344	
+345	    @property
+346	    def total_input_tokens(self):
+347	        return self._provider.total_input_tokens
+348	
+349	    @property
+350	    def total_output_tokens(self):
+351	        return self._provider.total_output_tokens
+352	
+353	    @property
+354	    def total_cost(self):
+355	        return self._provider.total_cost
+356	
+357	    def _truncate(self, prompt: str) -> str:
+358	        if len(prompt) > MAX_PROMPT_CHARS:
+359	            original_len = len(prompt)
+360	            half = MAX_PROMPT_CHARS // 2
+361	            prompt = prompt[:half] + "\n\n... [TRUNCATED] ...\n\n" + prompt[-half:]
+362	            logger.warning(
+363	                "Prompt truncated: %d -> %d chars (limit %d)",
+364	                original_len,
+365	                len(prompt),
+366	                MAX_PROMPT_CHARS,
+367	            )
+368	        return prompt
+369	
+370	    def __call__(self, prompt: str) -> str:
+371	        """Single prompt call."""
+372	        prompt = self._truncate(prompt)
+373	
+374	        results = self._provider.generate(
+375	            prompt, system_prompt=self._system_prompt, **self._model_kwargs
+376	        )
+377	        content = results[0][0]
+378	
+379	        with self._usage_lock:
+380	            self.total_calls += 1
+381	
+382	        if self.is_gpt_oss:

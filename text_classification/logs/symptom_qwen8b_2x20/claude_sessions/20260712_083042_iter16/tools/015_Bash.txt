@@ -1,0 +1,39 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && f=logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl; python -c "
+import json
+for line in open('$f',encoding='utf-8'):
+    d=json.loads(line)
+    if d.get('type')=='train_batch':
+        print('train_batch keys:',list(d.keys()))
+        print(json.dumps(d,indent=2)[:1500])
+        break
+"; echo "=== memory.json ==="; python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json',encoding='utf-8'))
+print('type',type(d))
+if isinstance(d,dict): print('keys',list(d.keys()))
+ex=d.get('examples') if isinstance(d,dict) else d
+print('num examples',len(ex))
+print('first example:',json.dumps(ex[0],indent=2)[:800])
+"
+
+description: Inspect train_batch and memory.json structure
+
+--- output ---
+train_batch keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+{
+  "type": "train_batch",
+  "t": 0.0,
+  "step": 0,
+  "epoch": 0,
+  "batch_size": 1,
+  "train_ms": 0
+}
+=== memory.json ===
+type <class 'dict'>
+keys ['examples', 'k']
+num examples 200
+first example: {
+  "input": "You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\nI've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomac

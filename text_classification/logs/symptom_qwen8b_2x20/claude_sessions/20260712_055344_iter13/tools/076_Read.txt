@@ -1,0 +1,31 @@
+Read: agents\agreement_gated_arbitration.py
+
+offset: 466
+limit: 25
+
+--- output ---
+466	            # View 1: demo-grounded answer through the full frontier commit layer.
+467	            demo_prompt = PROMPT_TEMPLATE.format(
+468	                examples_section=self._format(neighbors), input=input
+469	            )
+470	            response = self.call_llm(demo_prompt)
+471	            raw = extract_json_field(response, "final_answer")
+472	            final, mode = self._resolve(raw, neighbors)
+473	            if mode == "model":
+474	                flipped, gate_info = self._profile_gate(final, neighbors, input)
+475	                if gate_info is not None:
+476	                    final = flipped
+477	                    mode = "profile-flip"
+478	            # View 2: independent knowledge-only answer (byte-identical tail prompt, no
+479	            # retrieval bias). A structurally disjoint second source for the committee.
+480	            know_prompt = NO_DEMO_TEMPLATE.format(input=input)
+481	            know_response = self.call_llm(know_prompt)
+482	            know_raw = extract_json_field(know_response, "final_answer")
+483	            know_lab, know_subs = self._snap(know_raw)
+484	            know_final = (
+485	                know_lab if know_lab is not None else (know_subs[0] if know_subs else None)
+486	            )
+487	            route = "dual"
+488	            # Agreement gate + deterministic arbitration on disagreement.
+489	            if know_final is None:
+490	                pass  # unusable second view -> keep the frontier's demo answer

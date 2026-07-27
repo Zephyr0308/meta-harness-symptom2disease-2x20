@@ -1,0 +1,88 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/proto/c2cal.py <<'PY'
+import json, math, re
+from collections import Counter
+import numpy as np
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+EX=d['examples']; N=len(EX)
+WORD_RE=re.compile(r"[a-z]+"); TOKEN_RE=re.compile(r"[a-z0-9]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems been because able".split())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e['input'] for e in EX]; labels=[e['target'] for e in EX]; labset=sorted(set(labels))
+CT=[ctoks(t) for t in texts]; ALPHA=1.0
+def disc_scores(i):
+    qt=CT[i]
+    cls_idx={l:[j for j in range(N) if labels[j]==l and j!=i] for l in labset}
+    dfc={l:Counter() for l in labset}
+    for l in labset:
+        for j in cls_idx[l]:
+            for w in CT[j]: dfc[l][w]+=1
+    nc={l:len(cls_idx[l]) for l in labset}; Ntot=N-1
+    dfall=Counter()
+    for l in labset:
+        for w,c in dfc[l].items(): dfall[w]+=c
+    disc={}
+    for l in labset:
+        if nc[l]==0: disc[l]=-1e18; continue
+        rest_n=Ntot-nc[l]; s=0.0
+        for w in qt:
+            pin=(dfc[l].get(w,0)+ALPHA)/(nc[l]+2*ALPHA)
+            prest=(dfall.get(w,0)-dfc[l].get(w,0)+ALPHA)/(rest_n+2*ALPHA)
+            s+=math.log(pin/prest)
+        disc[l]=s
+    return disc
+# retrieval support (word tfidf kNN)
+toks=[tok(t) for t in texts]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+def vec(t):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(t)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+MAT=np.vstack([vec(t) for t in texts]); SIM=MAT@MAT.T; K=8
+def support(i):
+    s=SIM[i].copy(); s[i]=-1e9; order=np.argsort(-s)[:K]; return Counter(labels[j] for j in order)
+rows=[]
+for i in range(N):
+    qt=CT[i]
+    if not qt: continue
+    sc=disc_scores(i); ordr=sorted(sc,key=lambda c:-sc[c])
+    top1,top2=ordr[0],ordr[1]
+    margin=(sc[top1]-sc[top2])/len(qt)
+    sup=support(i)
+    rows.append((margin, top1, labels[i], sup.get(top1,0)))
+rows.sort(reverse=True)
+print("Discriminative classifier calibration (LOO), sorted by normalized margin:")
+for frac in (0.1,0.2,0.3,0.4,0.5):
+    k=int(len(rows)*frac); sub=rows[:k]
+    acc=sum(1 for m,t,g,s in sub if t==g)/k
+    print(f"  top{int(frac*100)}%: acc={acc:.3f} n={k} margin>={sub[-1][0]:.3f}")
+# Override scenario: fires when margin>=floor AND top1 supported (in kNN). Precision on those.
+for floor in (0.06,0.08,0.10,0.12):
+    fired=[(m,t,g,s) for m,t,g,s in rows if m>=floor and s>=1]
+    if fired:
+        acc=sum(1 for m,t,g,s in fired if t==g)/len(fired)
+        print(f"  OVERRIDE floor={floor:.2f}+supported: fires {len(fired)}/{N}, content-top1 acc={acc:.3f}")
+PY
+python /tmp/proto/c2cal.py
+
+description: Calibrate discriminative classifier for high-precision override
+
+--- output ---
+Discriminative classifier calibration (LOO), sorted by normalized margin:
+  top10%: acc=1.000 n=20 margin>=0.221
+  top20%: acc=1.000 n=40 margin>=0.161
+  top30%: acc=1.000 n=60 margin>=0.112
+  top40%: acc=0.988 n=80 margin>=0.086
+  top50%: acc=0.970 n=100 margin>=0.062
+  OVERRIDE floor=0.06+supported: fires 103/200, content-top1 acc=0.961
+  OVERRIDE floor=0.08+supported: fires 87/200, content-top1 acc=0.977
+  OVERRIDE floor=0.10+supported: fires 69/200, content-top1 acc=1.000
+  OVERRIDE floor=0.12+supported: fires 57/200, content-top1 acc=1.000

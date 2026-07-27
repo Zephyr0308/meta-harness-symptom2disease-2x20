@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== cache files ==="; find . -iname "*cache*" 2>/dev/null | grep -v __pycache__ | head; echo "=== any .db/.sqlite ==="; find . -iname "*.db" -o -iname "*.sqlite*" 2>/dev/null | head; echo "=== memory.json present? ==="; ls logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/; echo "=== data dir ==="; find . -path ./agents -prune -o -iname "*.jsonl" -print 2>/dev/null | grep -iv logs | grep -v __pycache__ | head -20
+
+description: Search for LLM cache and data files
+
+--- output ---
+=== cache files ===
+=== any .db/.sqlite ===
+=== memory.json present? ===
+log.jsonl
+memory.json
+val.json
+=== data dir ===
+./data/aegis2/test.jsonl
+./data/aegis2/train.jsonl
+./data/aegis2/valid.jsonl
+./data/crime_prediction/test.jsonl
+./data/crime_prediction/train.jsonl
+./data/crime_prediction/val.jsonl
+./data/finer/test.jsonl
+./data/finer/train.jsonl
+./data/finer/val.jsonl
+./data/symptom_diagnosis/test.jsonl
+./data/symptom_diagnosis/train.jsonl
+./data/symptom_diagnosis/val.jsonl
+./data/uspto/test.jsonl
+./data/uspto/train.jsonl
+./data/uspto/val.jsonl

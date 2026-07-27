@@ -1,0 +1,46 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== search for cache dirs/files ===" && find . -iname "*cache*" 2>/dev/null | grep -v __pycache__ | head -20; echo "=== .launcher contents ===" && ls -la "logs/symptom_qwen8b_2x20/.launcher" 2>/dev/null; echo "=== claude_probe ===" && ls -la "logs/symptom_qwen8b_2x20/claude_probe" 2>/dev/null | head
+
+
+--- output ---
+=== search for cache dirs/files ===
+=== .launcher contents ===
+total 112
+drwxr-xr-x 1 fader 197609    0 Jul 11 11:01 .
+drwxr-xr-x 1 fader 197609    0 Jul 12 12:25 ..
+-rw-r--r-- 1 fader 197609 1405 Jul 11 05:03 00_val_Symptom2Disease_bm25_commit_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1417 Jul 11 06:15 00_val_Symptom2Disease_consensus_primed_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1417 Jul 11 03:08 00_val_Symptom2Disease_contrastive_field_guide_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1423 Jul 11 11:03 00_val_Symptom2Disease_contrastive_pair_lessons_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1431 Jul 11 05:35 00_val_Symptom2Disease_corroboration_gated_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1409 Jul 11 09:48 00_val_Symptom2Disease_coverage_anchored_tail_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1433 Jul 11 09:49 00_val_Symptom2Disease_coverage_arbitrated_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1417 Jul 11 04:31 00_val_Symptom2Disease_dense_symptom_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1411 Jul 11 02:59 00_val_Symptom2Disease_differential_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1471 Jul 11 10:26 00_val_Symptom2Disease_discriminative_overlap_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1453 Jul 11 10:22 00_val_Symptom2Disease_discriminative_term_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1459 Jul 11 08:39 00_val_Symptom2Disease_dual_hypothesis_reconciliation_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1345 Jul 11 02:19 00_val_Symptom2Disease_fewshot_all_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1419 Jul 11 04:27 00_val_Symptom2Disease_guarded_commit_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1413 Jul 11 03:44 00_val_Symptom2Disease_hierarchical_shortlist_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1409 Jul 11 09:04 00_val_Symptom2Disease_pairwise_runoff_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1417 Jul 11 03:54 00_val_Symptom2Disease_retrieval_ensemble_vote_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1443 Jul 11 08:33 00_val_Symptom2Disease_retrieval_reliability_router_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1423 Jul 11 09:06 00_val_Symptom2Disease_self_verification_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1417 Jul 11 05:08 00_val_Symptom2Disease_subword_ngram_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1407 Jul 11 11:01 00_val_Symptom2Disease_symptom_profile_commit_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1333 Jul 11 02:19 01_val_Symptom2Disease_no_memory_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1399 Jul 11 02:29 02_val_Symptom2Disease_similarity_retrieval_qwen3-8b.log
+-rw-r--r-- 1 fader 197609 1393 Jul 11 02:30 03_val_Symptom2Disease_prototype_shortlist_qwen3-8b.log
+=== claude_probe ===
+total 32
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:38 .
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 ..
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 20260712_042532_probe_sonnet
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 20260712_042534_probe_opus
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 20260712_042551_probe_nokey_sonnet
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 20260712_042552_probe_nokey_opus
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:37 20260712_043743_probe_after_proxy_opus
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:38 20260712_043834_probe_explicit_proxy_opus

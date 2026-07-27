@@ -1,0 +1,79 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\analyze.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""Analyze model-vs-plurality disagreements on the reliable (demo) route.
+Goal: is there a SEPARABLE regime where the neighbourhood plurality beats the model?"""
+import sys
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+from collections import Counter
+import lib
+from lib import norm
+from frontier import Frontier, PROMPT_TEMPLATE
+
+train = lib.load("train", 200); val = lib.load("val", 50)
+f = Frontier(runoff=False); f.learn(train)
+
+rows = []
+for ex in val:
+    nb, sims = f._retrieve(ex["input"])
+    if not f._reliable(nb, sims):
+        continue  # only reliable/demo route
+    prompt = PROMPT_TEMPLATE.format(examples_section=f._fmt(nb), input=ex["input"])
+    resp = lib.cached_llm(prompt)
+    raw = lib.extract_json_field(resp, "final_answer")
+    model_lab, _ = f._snap(raw)
+    labels = [norm(n["target"]) for n in nb]
+    cnt = Counter(labels)
+    plur, plur_n = cnt.most_common(1)[0]
+    gt = norm(ex["target"])
+    m = norm(model_lab) if model_lab else norm(raw)
+    # similarity-weighted support
+    simw = {}
+    for n, s in zip(nb, sims):
+        simw[norm(n["target"])] = simw.get(norm(n["target"]), 0.0) + max(s, 0)
+    m_sim = simw.get(m, 0.0); plur_sim = simw.get(plur, 0.0)
+    m_sup = cnt.get(m, 0)
+    nearest_lab = labels[0]
+    rows.append(dict(gt=gt, model=m, plur=plur, plur_n=plur_n, m_sup=m_sup,
+                     top_sim=round(sims[0],3), nearest=nearest_lab,
+                     m_sim=round(m_sim,3), plur_sim=round(plur_sim,3),
+                     tie=(plur_n==m_sup)))
+
+disagree = [r for r in rows if r["model"] != r["plur"]]
+print(f"reliable cases: {len(rows)}  disagreements(model!=plur): {len(disagree)}")
+mc = sum(1 for r in disagree if r["model"]==r["gt"])
+pc = sum(1 for r in disagree if r["plur"]==r["gt"])
+print(f"on disagreements: model_correct={mc}  plur_correct={pc}  (neither={len(disagree)-mc-pc})")
+print()
+print("ALL disagreements (model!=plurality):")
+hdr = f"{'GT':<14}{'MODEL':<14}{'PLUR':<14}{'p_n':>4}{'m_sup':>6}{'topS':>6}{'m_sim':>7}{'p_sim':>7}  winner"
+print(hdr)
+for r in sorted(disagree, key=lambda x: (x["plur"]!=x["gt"], -x["plur_n"])):
+    win = "MODEL" if r["model"]==r["gt"] else ("PLUR" if r["plur"]==r["gt"] else "neither")
+    print(f"{r['gt']:<14}{r['model']:<14}{r['plur']:<14}{r['plur_n']:>4}{r['m_sup']:>6}{r['top_sim']:>6}{r['m_sim']:>7}{r['plur_sim']:>7}  {win}")
+
+print()
+print("=== Separability probes: rule 'trust plurality when <cond>' ===")
+def eval_rule(name, cond):
+    # apply: if cond(r) -> answer=plur else answer=model; else keep model everywhere non-disagree
+    fixed=0; broken=0
+    for r in disagree:
+        if cond(r):
+            if r["plur"]==r["gt"] and r["model"]!=r["gt"]: fixed+=1
+            elif r["model"]==r["gt"] and r["plur"]!=r["gt"]: broken+=1
+    print(f"  {name:<48} fixed={fixed} broken={broken} net={fixed-broken}")
+
+eval_rule("plur wins if plur_n>=5", lambda r: r["plur_n"]>=5)
+eval_rule("plur wins if plur_n>=4", lambda r: r["plur_n"]>=4)
+eval_rule("plur wins if plur_sim > m_sim (sim-mass)", lambda r: r["plur_sim"]>r["m_sim"])
+eval_rule("plur wins if plur_sim > m_sim AND plur_n>=4", lambda r: r["plur_sim"]>r["m_sim"] and r["plur_n"]>=4)
+eval_rule("plur wins if m_sup<=2 AND plur_n>=4", lambda r: r["m_sup"]<=2 and r["plur_n"]>=4)
+eval_rule("plur wins if plur_n>=2*m_sup", lambda r: r["plur_n"]>=2*r["m_sup"])
+eval_rule("plur wins if nearest==plur AND plur_n>=4", lambda r: r["nearest"]==r["plur"] and r["plur_n"]>=4)
+eval_rule("plur wins if plur_sim>=1.4*m_sim", lambda r: r["plur_sim"]>=1.4*r["m_sim"])
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\analyze.py has been updated successfully. (file state is current in your context — no need to Read it back)

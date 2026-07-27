@@ -1,0 +1,76 @@
+Bash
+
+command:
+cat > /tmp/sim_c1.py << 'PYEOF'
+import json, sys
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json")); items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles()
+N=sysm._norm
+
+def frontier_final(r):
+    it=items[r["q"]]; neigh=it["neigh"]
+    if not r["reliable"]:
+        return sysm._resolve_no_demo(r["raw_nodemo"],neigh)
+    final,mode=sysm._resolve(r["raw_demo"],neigh)
+    if mode=="model":
+        flipped,gi=sysm._profile_gate(final,neigh,it["input"])
+        if gi is not None: final=flipped
+    return final
+
+def content_veto_adjudicator(A, neigh, query, min_support=2):
+    """Candidate-1: veto A and defer to best content rival when A is content-off-manifold.
+    For every neighbourhood-supported rival R (support>=min_support), compute pairwise
+    distinctive-hit counts hitsA(vs R) and hitsR(vs A). A is 'content-off-manifold' vs R
+    when it has ZERO of its own distinctive terms while R has >=1. Among all rivals that
+    dominate A (either the zero-support veto OR the strong margin>=2 flip), pick the one
+    with the greatest (hitsR - hitsA), nearest-first tie-break. Else keep A."""
+    a=N(A); cnt=Counter(N(n["target"]) for n in neigh)
+    qt=sysm._content_tokens(query)
+    best=None; best_key=None
+    for n in neigh:  # nearest-first
+        R=N(n["target"])
+        if R==a or cnt[R]<min_support: continue
+        pa=sysm._distinctive(a,R); pr=sysm._distinctive(R,a)
+        hA=sum(1 for w in pa if w in qt); hR=sum(1 for w in pr if w in qt)
+        veto = (hA==0 and hR>=1)                 # NEW: content off-manifold veto
+        flip = (hA<=1 and (hR-hA)>=2)            # existing strong-margin flip
+        if veto or flip:
+            key=(hR-hA, hR)
+            if best is None or key>best_key:
+                best, best_key = n["target"], key
+    return best if best is not None else A
+
+fb=cb=0
+print("=== fires where Candidate-1 differs from frontier ===")
+for r in recon:
+    ff=frontier_final(r); fb += (N(ff)==N(r["gt"]))
+    it=items[r["q"]]; neigh=it["neigh"]
+    if r["reliable"]:
+        final,mode=sysm._resolve(r["raw_demo"],neigh)
+        if mode=="model":
+            cf=content_veto_adjudicator(final,neigh,it["input"])
+        else:
+            # keep frontier behavior for non-model modes
+            cf=ff
+    else:
+        cf=ff
+    cb += (N(cf)==N(r["gt"]))
+    if N(cf)!=N(ff):
+        print(f"  gt={r['gt']:<18} frontier={ff:<18} cand1={cf:<18} "
+              f"{'FIX' if N(cf)==N(r['gt']) else ('BREAK' if N(ff)==N(r['gt']) else 'neutral')}")
+print(f"\nFRONTIER: {fb}/50 = {fb*2}%   CANDIDATE-1: {cb}/50 = {cb*2}%   delta={ (cb-fb)*2 }")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/sim_c1.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== fires where Candidate-1 differs from frontier ===
+  gt=chicken pox        frontier=dengue             cand1=common cold        neutral
+  gt=bronchial asthma   frontier=pneumonia          cand1=bronchial asthma   FIX
+
+FRONTIER: 47/50 = 94%   CANDIDATE-1: 48/50 = 96%   delta=2

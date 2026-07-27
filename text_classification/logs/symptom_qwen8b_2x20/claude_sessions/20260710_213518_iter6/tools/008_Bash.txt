@@ -1,0 +1,53 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20"; echo "=== LOG TREE ==="; find . -name "*.jsonl" -o -name "val.json" -o -name "memory.json" 2>/dev/null | head -50
+
+description: Find log/val/memory files in run dir
+
+--- output ---
+=== LOG TREE ===
+./claude_sessions/20260710_174356_iter1/events.jsonl
+./claude_sessions/20260710_174707_iter1/events.jsonl
+./claude_sessions/20260710_180001_iter1/events.jsonl
+./claude_sessions/20260710_185327_iter2/events.jsonl
+./claude_sessions/20260710_192655_iter3/events.jsonl
+./claude_sessions/20260710_202730_iter4/events.jsonl
+./claude_sessions/20260710_205808_iter5/events.jsonl
+./evolution_summary.jsonl
+./Symptom2Disease/bm25_commit_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/bm25_commit_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/bm25_commit_retrieval/qwen3-8b/val.json
+./Symptom2Disease/contrastive_field_guide/qwen3-8b/log.jsonl
+./Symptom2Disease/contrastive_field_guide/qwen3-8b/memory.json
+./Symptom2Disease/contrastive_field_guide/qwen3-8b/val.json
+./Symptom2Disease/dense_symptom_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/dense_symptom_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/dense_symptom_retrieval/qwen3-8b/val.json
+./Symptom2Disease/differential_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/differential_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/differential_retrieval/qwen3-8b/val.json
+./Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+./Symptom2Disease/fewshot_all/qwen3-8b/memory.json
+./Symptom2Disease/fewshot_all/qwen3-8b/val.json
+./Symptom2Disease/guarded_commit_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/guarded_commit_retrieval/qwen3-8b/val.json
+./Symptom2Disease/hierarchical_shortlist/qwen3-8b/log.jsonl
+./Symptom2Disease/hierarchical_shortlist/qwen3-8b/memory.json
+./Symptom2Disease/hierarchical_shortlist/qwen3-8b/val.json
+./Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+./Symptom2Disease/no_memory/qwen3-8b/memory.json
+./Symptom2Disease/no_memory/qwen3-8b/val.json
+./Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+./Symptom2Disease/prototype_shortlist/qwen3-8b/memory.json
+./Symptom2Disease/prototype_shortlist/qwen3-8b/val.json
+./Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/log.jsonl
+./Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/memory.json
+./Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/val.json
+./Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/similarity_retrieval/qwen3-8b/val.json
+./Symptom2Disease/subword_ngram_retrieval/qwen3-8b/log.jsonl
+./Symptom2Disease/subword_ngram_retrieval/qwen3-8b/memory.json
+./Symptom2Disease/subword_ngram_retrieval/qwen3-8b/val.json

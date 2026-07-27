@@ -1,0 +1,128 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; sed -n '/class LLM/,/def get_usage/p' llm.py | head -120
+
+description: Inspect LLM class constructor and call interface
+
+--- output ---
+class LLMCallable(Protocol):
+    """Protocol for LLM call functions."""
+
+    def __call__(self, prompt: str) -> str: ...
+
+
+class ProviderLLM:
+    """Thin shim that provides the old provider interface on top of litellm."""
+
+    def __init__(
+        self,
+        model: str,
+        max_concurrent: int = 4,
+        api_key: str | None = None,
+        api_base: str | None = None,
+    ):
+        self.model = model
+        self.api_key = api_key
+        self.api_base = api_base
+        self.max_concurrent = max_concurrent
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.total_cost = 0.0
+        self._usage_lock = threading.Lock()
+        self._cache_lock = threading.Lock()
+        self._executor = ThreadPoolExecutor(max_workers=max_concurrent)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    def __exit__(self, *exc):
+        self._executor.shutdown(wait=True)
+        return False
+
+    def _normalized_model(self) -> str:
+        if self.api_base and not self.model.startswith(KNOWN_PROVIDER_PREFIXES):
+            return f"openai/{self.model}"
+        return self.model
+
+    def _cache_path(
+        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+    ) -> Path:
+        payload = {
+            "version": CACHE_VERSION,
+            "model": self._normalized_model(),
+            "api_base": self.api_base,
+            "system_prompt": system_prompt,
+            "prompt": prompt,
+            "kwargs": kwargs,
+        }
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        return CACHE_DIR / f"{digest}.json"
+
+    def _load_cache(self, path: Path) -> dict[str, Any] | None:
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def _save_cache(self, path: Path, payload: dict[str, Any]) -> None:
+        tmp = path.with_suffix(".tmp")
+        try:
+            with self._cache_lock:
+                tmp.write_text(json.dumps(payload))
+                tmp.replace(path)
+        except OSError:
+            pass
+
+    @retry(
+        retry=retry_if_exception(_is_retryable),
+        wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+        stop=stop_after_attempt(6),
+        reraise=True,
+    )
+    def _call_completion(
+        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
+        call_kwargs = dict(kwargs)
+        call_kwargs["timeout"] = 600.0
+        if self.api_base:
+            call_kwargs["base_url"] = self.api_base
+            call_kwargs.setdefault("api_key", self.api_key or "local")
+        elif self.api_key is not None:
+            call_kwargs["api_key"] = self.api_key
+
+        model = self._normalized_model()
+        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+        content = _extract_content(response)
+
+        usage = getattr(response, "usage", None)
+        input_tokens = getattr(usage, "prompt_tokens", None)
+        output_tokens = getattr(usage, "completion_tokens", None)
+        if input_tokens is None:
+            try:
+                input_tokens = token_counter(model=model, messages=messages)
+            except Exception:
+                input_tokens = 0
+        if output_tokens is None:
+            try:
+                output_tokens = token_counter(model=model, text=content)
+            except Exception:
+                output_tokens = 0
+
+        if self.api_base:
+            cost = 0.0
+        else:
+            try:
+                cost = float(completion_cost(completion_response=response) or 0.0)
+            except Exception:
+                cost = 0.0
+
+        return {
+            "content": content,

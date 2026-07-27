@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import os, glob, json
+from pathlib import Path
+cand = [
+  os.path.expanduser('~/.cache/text-classification/litellm'),
+  os.environ.get('TEXT_CLASSIFICATION_LLM_CACHE_DIR',''),
+]
+for c in cand:
+    if c and Path(c).exists():
+        files = list(Path(c).glob('*.json'))
+        print('CACHE:', c, 'files:', len(files))
+    else:
+        print('MISSING:', c)
+"
+
+description: Check for LLM disk cache
+
+--- output ---
+CACHE: <LOCAL_USER>/.cache/text-classification/litellm files: 9411
+MISSING:

@@ -1,0 +1,33 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_18.md
+
+
+--- output ---
+1	# Iteration 18 report
+2	
+3	Dataset: Symptom2Disease (22-class, 50 val). Frontier entering iter18: reasoning_recovery_commit
+4	96.0% (48/50) = router + word-TFIDF k-NN demos + profile/off-manifold/NB content gates +
+5	reasoning recovery. Val saturated; 2 residual errors are label-noise (fever/lymph-node case
+6	gold-labelled "chicken pox" with no rash; a query literally saying "I have asthma" gold-labelled
+7	"allergy") - unreachable by any general system.
+8	
+9	## What changed
+10	- `global_content_fallback` (exploit): replace the degraded-branch (off-manifold veto, hedge,
+11	  unusable) retrieval-only choices with a GLOBAL all-class Bernoulli-NB content oracle - keep a
+12	  confident answer if content top-3, content-best veto/fallback TARGET, content unusable-tail fallback.
+13	- `calibrated_content_override` (explore): a GLOBAL one-vs-rest log-odds classifier that OVERRIDES
+14	  the model's confident on-manifold answer only in its calibrated ~1.0-precision regime
+15	  (norm-margin>=0.12 AND winning class retrieval-supported), running LAST after every proven gate.
+16	
+17	## Results
+18	- global_content_fallback: **94.0% (-2.0)**. Changing degraded-branch TARGETS is not inert on val:
+19	  the unusable/veto branches DO fire (e.g. the nearest-plurality fallback), and swapping in a
+20	  content-best target broke a previously-correct case.
+21	- calibrated_content_override: **96.0% (+0.0)** (tie). The calibrated override regime is conservative;
+22	  it fires ~0 net on val's clean, on-manifold generations - a pure test-set generaliser.
+23	
+24	## Why / Takeaway
+25	- 7th straight iteration at 96%. Confirmed asymmetry sharpens: (a) CALIBRATION can license overriding
+26	  the model at zero val cost (tie), but (b) replacing the heuristics on EXISTING degraded branches
+27	  regresses because those branches are NOT empty on val. Safe recipe stays: byte-identical generation,
+28	  KEEP-ONLY additions or NEW disjoint gates; never re-target the degraded branches that already fire.
+29	

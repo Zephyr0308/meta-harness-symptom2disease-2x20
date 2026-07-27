@@ -1,0 +1,8 @@
+Edit: agents\reasoning_recovery_commit.py
+
+replace_all: True
+old_string: diagnosis
+new_string: answer
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_recovery_commit.py has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)

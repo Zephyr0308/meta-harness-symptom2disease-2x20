@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && { command -v uv || ls "$USERPROFILE/.local/bin/uv"* 2>/dev/null || ls ~/.cargo/bin/uv* 2>/dev/null || find "$USERPROFILE" -maxdepth 3 -iname "uv.exe" 2>/dev/null | head -3; }; echo "---venv---"; ls .venv/Scripts/python* 2>/dev/null || ls ../.venv/Scripts/python* 2>/dev/null || ls ../../.venv/Scripts/python* 2>/dev/null; echo "---python datasets check---"; python -c "import datasets; print('datasets OK in base python')" 2>&1 | head -2
+
+description: Locate uv or project venv
+
+--- output ---
+---venv---
+---python datasets check---
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>

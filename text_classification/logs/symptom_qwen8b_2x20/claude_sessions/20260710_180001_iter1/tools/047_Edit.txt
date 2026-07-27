@@ -1,0 +1,12 @@
+Edit: agents\similarity_retrieval.py
+
+replace_all: False
+old_string:
+solved cases retrieved from past experience — the closest matches appear first. \
+
+new_string:
+solved cases retrieved from past experience - the closest matches appear first. \
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\similarity_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

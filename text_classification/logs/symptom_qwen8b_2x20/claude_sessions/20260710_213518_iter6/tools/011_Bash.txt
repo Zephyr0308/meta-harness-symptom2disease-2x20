@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== VAL ACCURACIES ==="; for d in */qwen3-8b/val.json; do echo -n "$d: "; cat "$d" | python -c "import sys,json; d=json.load(sys.stdin); print(d.get('accuracy'), 'n=', d.get('num_correct'),'/',d.get('num_total'))" 2>/dev/null; done
+
+description: Show val accuracies for all systems
+
+--- output ---
+=== VAL ACCURACIES ===
+bm25_commit_retrieval/qwen3-8b/val.json: 0.76 n= None / None
+contrastive_field_guide/qwen3-8b/val.json: 0.74 n= None / None
+dense_symptom_retrieval/qwen3-8b/val.json: 0.8 n= None / None
+differential_retrieval/qwen3-8b/val.json: 0.78 n= None / None
+fewshot_all/qwen3-8b/val.json: 0.76 n= None / None
+guarded_commit_retrieval/qwen3-8b/val.json: 0.84 n= None / None
+hierarchical_shortlist/qwen3-8b/val.json: 0.8 n= None / None
+no_memory/qwen3-8b/val.json: 0.6 n= None / None
+prototype_shortlist/qwen3-8b/val.json: 0.74 n= None / None
+retrieval_ensemble_vote/qwen3-8b/val.json: 0.82 n= None / None
+similarity_retrieval/qwen3-8b/val.json: 0.82 n= None / None
+subword_ngram_retrieval/qwen3-8b/val.json: 0.8 n= None / None

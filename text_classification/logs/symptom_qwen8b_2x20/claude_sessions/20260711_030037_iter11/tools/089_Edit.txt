@@ -1,0 +1,66 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\test_agents.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""Functional test of the REAL agent modules, offline.
+Stubs heavy deps (litellm/openai_harmony/tenacity) so text_classification imports,
+then drives each agent with the cache-backed LLM and the real val split."""
+import sys, types
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+
+# --- stub heavy modules so text_classification.llm imports cleanly ---
+lit = types.ModuleType("litellm")
+lit.completion = lambda *a, **k: None
+lit.completion_cost = lambda *a, **k: 0.0
+lit.token_counter = lambda *a, **k: 0
+sys.modules["litellm"] = lit
+oh = types.ModuleType("openai_harmony")
+oh.HarmonyEncodingName = types.SimpleNamespace(HARMONY_GPT_OSS="x")
+oh.Role = types.SimpleNamespace(ASSISTANT="assistant")
+oh.load_harmony_encoding = lambda *a, **k: None
+sys.modules["openai_harmony"] = oh
+ten = types.ModuleType("tenacity")
+ten.retry = lambda *a, **k: (lambda f: f)
+ten.retry_if_exception = lambda *a, **k: None
+ten.stop_after_attempt = lambda *a, **k: None
+ten.wait_exponential = lambda *a, **k: 0
+ten.wait_random = lambda *a, **k: 0
+sys.modules["tenacity"] = ten
+
+import lib
+from lib import norm, cached_llm
+
+train = lib.load("train", 200)
+val = lib.load("val", 50)
+
+def run(modname, clsname):
+    mod = __import__(f"text_classification.agents.{modname}", fromlist=[clsname])
+    cls = getattr(mod, clsname)
+    mem = cls(cached_llm)  # llm is our cache-backed callable
+    for ex in train:
+        mem.learn_from_batch([{ "input": ex["input"], "prediction": ex["target"],
+            "ground_truth": ex["target"], "was_correct": True, "metadata": {}}])
+    correct = 0; flips = []; misses = 0
+    for ex in val:
+        try:
+            pred, meta = mem.predict(ex["input"])
+        except KeyError:
+            misses += 1; continue
+        ok = norm(pred) == norm(ex["target"])
+        correct += ok
+        g = meta.get("profile_gate")
+        if g:
+            flips.append((ok, g.get("from"), g.get("to"), norm(ex["target"])))
+    print(f"\n{modname}.{clsname}: {correct}/50  cache_misses={misses}")
+    for ok, frm, to, gt in flips:
+        tag = "FIX " if (norm(to)==gt and norm(frm)!=gt) else ("BREAK" if norm(frm)==gt else "neut")
+        print(f"   flip {frm!r} -> {to!r}  gt={gt!r}  [{tag}]  correct_now={ok}")
+    return correct
+
+run("symptom_profile_commit", "SymptomProfileCommit")
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\test_agents.py has been updated successfully. (file state is current in your context — no need to Read it back)

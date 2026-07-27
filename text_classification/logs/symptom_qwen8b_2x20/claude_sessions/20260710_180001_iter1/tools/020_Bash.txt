@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== evaluators for symptom/mce ===" && grep -n "symptom\|Symptom\|def check\|normalize\|DIAGNOSIS\|mce\|lower\|strip" data/evaluators.py | head -30
+
+description: Inspect evaluator matching logic
+
+--- output ---
+=== evaluators for symptom/mce ===
+16:    text = response_text.strip()
+22:            stripped = line.strip()
+23:            if stripped.startswith("```json"):
+26:            if stripped.startswith("```") and in_json:
+37:                    text = text[4:].strip()
+59:    return extract_final_answer(prediction).lower().strip() == target.lower().strip()
+65:            part.strip().lower() for part in smiles.strip().split(".") if part.strip()
+79:def eval_symptom2disease(prediction: str, target: str) -> bool:
+81:    match = re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]", text, re.I | re.S)
+83:        text = match.group(1).strip()
+89:            text = match.group(1).strip()
+91:    def normalize(value: str) -> str:
+92:        value = value.lower().strip()
+96:    return normalize(text) == normalize(target)
+101:        text = extract_final_answer(text).strip()
+104:            text = match.group(1).strip()
+107:        text = re.sub(r"<eoa>.*", "", text).strip()
+110:                return {part.strip() for part in text.split(sep) if part.strip()}
+133:    pred = extract_final_answer(prediction).lower()
+139:        pred = pred.strip()
+140:    return pred == target.lower().strip()
+144:    def normalize(text: str) -> str:
+145:        text = extract_final_answer(text).lower().strip()
+150:    return normalize(prediction) == normalize(target)
+166:    if task == "Symptom2Disease":
+167:        return lambda pred, target, **kwargs: eval_symptom2disease(pred, target)

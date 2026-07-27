@@ -1,0 +1,161 @@
+Bash
+
+command:
+cat > /tmp/iter7/analyze.py << 'PYEOF'
+import json, sys, hashlib
+from pathlib import Path
+from collections import Counter
+import numpy as np
+
+PKG = Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+sys.path.insert(0, str(PKG.parent))
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit, PROMPT_TEMPLATE
+from text_classification.data.evaluators import eval_symptom2disease
+from text_classification.memory_system import extract_json_field
+
+CACHE_DIR = Path.home()/".cache"/"text-classification"/"litellm"
+def cache_get(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    d=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    p=CACHE_DIR/f"{d}.json"
+    return json.loads(p.read_text())["content"] if p.exists() else None
+
+tr,val,te,ev=load_dataset_splits_3way("Symptom2Disease",num_train=200,num_val=50,num_test=212,shuffle_seed=42)
+m=CorroborationGatedCommit(lambda p:"")
+m.set_state((PKG/"logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json").read_text())
+m._ensure_index()
+
+def norm(s): return m._norm(s)
+
+# retrieve with sims
+def retrieve_sims(query,k=8):
+    sims=m._mat@m._vectorize(query)
+    order=np.argsort(-sims)[:k]
+    return [(m.examples[int(i)], float(sims[int(i)])) for i in order]
+
+rows=[]
+for i,ex in enumerate(val):
+    inp=ex["input"]; gt=ex["target"]
+    ns=retrieve_sims(inp)
+    neighbors=[n for n,_ in ns]; sim=[s for _,s in ns]
+    labels=[n["target"] for n in neighbors]
+    prompt=PROMPT_TEMPLATE.format(examples_section=m._format(neighbors),input=inp)
+    content=cache_get(prompt)
+    raw=extract_json_field(content,"final_answer")
+    model_lab,_=m._snap(raw)
+    if model_lab is None: model_lab=raw
+    # plurality (nearest-first tiebreak)
+    cnt=Counter(labels); mx=max(cnt.values())
+    plur=next(l for l in labels if cnt[l]==mx)
+    # similarity-weighted vote
+    wv=Counter()
+    for l,s in zip(labels,sim): wv[norm(l)]+=s
+    swtop=max(wv, key=lambda k:wv[k])
+    swtop_disp=next(l for l in labels if norm(l)==swtop)
+    nearest=labels[0]
+    rows.append(dict(i=i,gt=gt,model=model_lab,plur=plur,plur_cnt=cnt[plur],margin=mx-sorted(cnt.values())[-2] if len(cnt)>1 else mx,
+                     nearest=nearest,sw=swtop_disp,labels=labels,
+                     model_c=eval_symptom2disease(model_lab,gt),plur_c=eval_symptom2disease(plur,gt),
+                     gt_in_nb=any(norm(l)==norm(gt) for l in labels),
+                     model_cnt=cnt.get(next((l for l in labels if norm(l)==norm(model_lab)),""),0)))
+
+base=sum(r["model_c"] for r in rows)
+print(f"model-only acc (raw snap): {base}/50")
+print(f"GT-in-neighbourhood: {sum(r['gt_in_nb'] for r in rows)}/50 (recall ceiling)")
+
+# disagreements model vs plurality
+dis=[r for r in rows if norm(r["model"])!=norm(r["plur"])]
+print(f"\nmodel != plurality: {len(dis)} cases")
+mw=sum(1 for r in dis if r["model_c"] and not r["plur_c"])
+pw=sum(1 for r in dis if r["plur_c"] and not r["model_c"])
+bw=sum(1 for r in dis if r["plur_c"] and r["model_c"])
+nn=sum(1 for r in dis if not r["plur_c"] and not r["model_c"])
+print(f"  model right / plur wrong: {mw}   (keeping model wins)")
+print(f"  plur right / model wrong: {pw}   (override would win)")
+print(f"  both right: {bw}   both wrong: {nn}")
+
+print("\n--- disagreement detail (margin=plurality dominance) ---")
+print(f"{'i':>3} {'GT':<22} {'model':<20} {'plur':<20} {'m#':>2} {'p#':>2} {'mrg':>3} mC pC gtNB")
+for r in sorted(dis,key=lambda r:-r["margin"]):
+    print(f"{r['i']:>3} {r['gt']:<22} {r['model']:<20} {r['plur']:<20} {r['model_cnt']:>2} {r['plur_cnt']:>2} {r['margin']:>3} {int(r['model_c'])}  {int(r['plur_c'])}  {int(r['gt_in_nb'])}")
+
+# Sweep: override to plurality only when margin>=T and model is a minority (model_cnt < plur_cnt)
+print("\n--- OVERRIDE POLICY SWEEP (override->plurality when plur_cnt-model_cnt >= D) ---")
+for D in [1,2,3,4,5,99]:
+    acc=0
+    for r in rows:
+        pred=r["model"]
+        if norm(r["model"])!=norm(r["plur"]) and (r["plur_cnt"]-r["model_cnt"])>=D:
+            pred=r["plur"]
+        acc+=eval_symptom2disease(pred,r["gt"])
+    print(f"  D>={D}: {acc}/50 ({acc*2}%)")
+
+# Sweep: similarity-weighted override
+print("\n--- SW-VOTE override when model!=sw AND sw dominates (top share>=P) ---")
+for P in [0.30,0.40,0.50,0.60,0.70]:
+    acc=0
+    for r in rows:
+        pred=r["model"]
+        ns=retrieve_sims(r_inp:=val[r["i"]]["input"])
+        labels=[n["target"] for n,_ in ns]; sims=[s for _,s in ns]
+        wv=Counter(); tot=sum(sims)
+        for l,s in zip(labels,sims): wv[norm(l)]+=s
+        top=max(wv,key=lambda k:wv[k]); share=wv[top]/tot if tot else 0
+        topd=next(l for l in labels if norm(l)==top)
+        if norm(r["model"])!=top and share>=P and (norm(r["model"]) not in wv or wv[norm(r["model"])]<wv[top]):
+            pred=topd
+        acc+=eval_symptom2disease(pred,r["gt"])
+    print(f"  share>={P}: {acc}/50 ({acc*2}%)")
+PYEOF
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+"$VENV" /tmp/iter7/analyze.py 2>&1 | grep -vE "Warning|warn|Deprecat"
+
+description: Analyze model-vs-plurality disagreements and sweep override policies
+
+--- output ---
+model-only acc (raw snap): 41/50
+GT-in-neighbourhood: 47/50 (recall ceiling)
+
+model != plurality: 19 cases
+  model right / plur wrong: 12   (keeping model wins)
+  plur right / model wrong: 4   (override would win)
+  both right: 0   both wrong: 3
+
+--- disagreement detail (margin=plurality dominance) ---
+  i GT                     model                plur                 m# p# mrg mC pC gtNB
+  3 migraine               migraine             hypertension          2  5   3 1  0  1
+ 47 dengue                 dengue               malaria               1  4   3 1  0  1
+  0 bronchial asthma       pneumonia            bronchial asthma      2  4   2 0  1  1
+ 11 chicken pox            dengue               hypertension          1  4   2 0  0  0
+ 36 pneumonia              pneumonia            bronchial asthma      3  5   2 1  0  1
+ 43 diabetes                                    diabetes              0  3   2 0  1  1
+ 13 drug reaction          diabetes             peptic ulcer disease  1  2   1 0  0  0
+ 14 peptic ulcer disease   peptic ulcer disease typhoid               2  3   1 1  0  1
+ 23 diabetes               diabetes             pneumonia             1  2   1 1  0  1
+ 29 common cold            common cold          bronchial asthma      2  3   1 1  0  1
+ 30 bronchial asthma       pneumonia            bronchial asthma      3  4   1 0  1  1
+ 42 typhoid                typhoid              dengue                2  3   1 1  0  1
+  4 bronchial asthma       pneumonia            bronchial asthma      4  4   0 0  1  1
+  8 psoriasis              psoriasis            cervical spondylosis  2  2   0 1  0  1
+ 10 psoriasis              psoriasis            cervical spondylosis  1  2   0 1  0  1
+ 25 psoriasis              psoriasis            dengue                2  2   0 1  0  1
+ 33 impetigo               impetigo             chicken pox           1  2   0 1  0  1
+ 35 allergy                bronchial asthma     hypertension          0  2   0 0  0  1
+ 46 varicose veins         varicose veins       arthritis             1  2   0 1  0  1
+
+--- OVERRIDE POLICY SWEEP (override->plurality when plur_cnt-model_cnt >= D) ---
+  D>=1: 34/50 (68%)
+  D>=2: 40/50 (80%)
+  D>=3: 40/50 (80%)
+  D>=4: 41/50 (82%)
+  D>=5: 41/50 (82%)
+  D>=99: 41/50 (82%)
+
+--- SW-VOTE override when model!=sw AND sw dominates (top share>=P) ---
+  share>=0.3: 39/50 (78%)
+  share>=0.4: 41/50 (82%)
+  share>=0.5: 40/50 (80%)
+  share>=0.6: 41/50 (82%)
+  share>=0.7: 41/50 (82%)

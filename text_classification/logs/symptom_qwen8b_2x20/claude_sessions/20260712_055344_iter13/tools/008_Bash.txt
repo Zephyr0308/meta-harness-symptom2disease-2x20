@@ -1,0 +1,62 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease" && echo "=== systems ===" && ls && echo "=== example model dir ===" && find . -name "val.json" | head -30
+
+description: List Symptom2Disease systems and val.json files
+
+--- output ---
+=== systems ===
+bm25_commit_retrieval
+consensus_primed_commit
+content_offmanifold_commit
+contrastive_field_guide
+contrastive_pair_lessons
+corroboration_gated_commit
+coverage_anchored_tail
+coverage_arbitrated_commit
+dense_symptom_retrieval
+differential_retrieval
+discriminative_overlap_retrieval
+discriminative_term_retrieval
+distilled_keyword_commit
+dual_hypothesis_reconciliation
+fewshot_all
+guarded_commit_retrieval
+hierarchical_shortlist
+no_memory
+pairwise_runoff_commit
+prototype_shortlist
+retrieval_ensemble_vote
+retrieval_reliability_router
+self_verification_commit
+similarity_retrieval
+subword_ngram_retrieval
+symptom_profile_commit
+=== example model dir ===
+./bm25_commit_retrieval/qwen3-8b/val.json
+./consensus_primed_commit/qwen3-8b/val.json
+./content_offmanifold_commit/qwen3-8b/val.json
+./contrastive_field_guide/qwen3-8b/val.json
+./contrastive_pair_lessons/qwen3-8b/val.json
+./corroboration_gated_commit/qwen3-8b/val.json
+./coverage_anchored_tail/qwen3-8b/val.json
+./coverage_arbitrated_commit/qwen3-8b/val.json
+./dense_symptom_retrieval/qwen3-8b/val.json
+./differential_retrieval/qwen3-8b/val.json
+./discriminative_overlap_retrieval/qwen3-8b/val.json
+./discriminative_term_retrieval/qwen3-8b/val.json
+./distilled_keyword_commit/qwen3-8b/val.json
+./dual_hypothesis_reconciliation/qwen3-8b/val.json
+./fewshot_all/qwen3-8b/val.json
+./guarded_commit_retrieval/qwen3-8b/val.json
+./hierarchical_shortlist/qwen3-8b/val.json
+./no_memory/qwen3-8b/val.json
+./pairwise_runoff_commit/qwen3-8b/val.json
+./prototype_shortlist/qwen3-8b/val.json
+./retrieval_ensemble_vote/qwen3-8b/val.json
+./retrieval_reliability_router/qwen3-8b/val.json
+./self_verification_commit/qwen3-8b/val.json
+./similarity_retrieval/qwen3-8b/val.json
+./subword_ngram_retrieval/qwen3-8b/val.json
+./symptom_profile_commit/qwen3-8b/val.json

@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python -c "from text_classification.agents.retrieval_reliability_router import *; print('IMPORT OK')" 2>&1 | tail -5
+
+description: Validate candidate A imports
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

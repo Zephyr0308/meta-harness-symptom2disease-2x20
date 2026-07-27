@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== s2d20venv ==="; ls ../../s2d20venv/Scripts/python* 2>/dev/null; ls ../../s2d20venv/bin/python* 2>/dev/null; echo "=== test venv python numpy ==="; ../../s2d20venv/Scripts/python.exe -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -2; echo "=== test import package ==="; PYTHONPATH="../.." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.retrieval_reliability_router import RetrievalReliabilityRouter; print('router import OK')" 2>&1 | tail -3
+
+description: Test s2d20venv python and package import
+
+--- output ---
+=== s2d20venv ===
+../../s2d20venv/Scripts/python.exe
+../../s2d20venv/Scripts/pythonw.exe
+=== test venv python numpy ===
+numpy 2.5.1
+=== test import package ===
+    from text_classification.agents.retrieval_reliability_router import RetrievalReliabilityRouter; print('router import OK')
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'text_classification'

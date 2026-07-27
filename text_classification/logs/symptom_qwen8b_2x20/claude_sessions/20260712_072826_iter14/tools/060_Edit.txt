@@ -1,0 +1,135 @@
+Edit: agents\reasoning_recovery_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self, raw_answer: str, neighbors: list[dict[str, str]]
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode)."""
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate (the new mechanism): a confident single-label
+            # answer is committed only if the retrieved neighbourhood supports it.
+            # A label with zero neighbourhood support is "off-manifold" - the model
+            # chose a class none of its own nearest precedents back - so defer to
+            # the nearest precedent instead. Corroborated answers (incl. minority
+            # ones) are always kept: the model beats blind majority voting.
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: keep the candidate that is nearest in the retrieval order.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            return subs[0], "hedge"
+        # Unusable generation: commit to the nearest-first plurality label.
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+    def _resolve_no_demo(self, raw_answer: str, neighbors: list[dict[str, str]]) -> str:
+        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+        label set; do NOT corroborate/override with the (untrusted) neighbours. Only
+        an unusable generation falls back to the nearest precedent as a last resort."""
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab
+        if subs:
+            return subs[0]
+        if neighbors:  # unusable generation: nearest precedent is the safest guess
+            return neighbors[0]["target"]
+        return raw_answer.strip()
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated diagnosis) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+    def _resolve_no_demo(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> str:
+        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+        unusable generation is recovered from the reasoning's named diagnosis (a far
+        better guess than the untrusted nearest precedent)."""
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab
+        if subs:
+            for s in subs:  # RECOVERY: prefer a candidate the model named
+                if self._norm(s) in mentioned:
+                    return s
+            return subs[0]
+        if mentioned:  # unusable generation: recover the model's stated diagnosis
+            supp = Counter(self._norm(n["target"]) for n in neighbors)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best)
+        if neighbors:  # last resort: nearest precedent
+            return neighbors[0]["target"]
+        return raw_answer.strip()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_recovery_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

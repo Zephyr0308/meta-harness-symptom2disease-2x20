@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python -m py_compile agents/content_posterior_commit.py && echo "C1 syntax OK" && python -m py_compile agents/agreement_gated_arbitration.py && echo "C2 syntax OK (base copy)"
+
+description: Byte-compile both candidate files
+
+--- output ---
+C1 syntax OK
+C2 syntax OK (base copy)

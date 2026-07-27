@@ -1,0 +1,201 @@
+Edit: agents\crossview_consensus_commit.py
+
+replace_all: False
+old_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+new_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    @staticmethod
+    def _char_grams(text: str) -> list[str]:
+        t = re.sub(r"\s+", " ", text.lower())
+        grams: list[str] = []
+        for n in (3, 4, 5):
+            grams.extend(t[i : i + n] for i in range(len(t) - n + 1))
+        return grams
+
+    def _payload(self, text: str) -> str:
+        """Strip the corpus-constant task scaffold (learned longest common prefix/suffix
+        of stored inputs) so the char view keys on the discriminative symptom text, not the
+        boilerplate. General - the affix is discovered from data, no dataset knowledge."""
+        pre, suf = self._affix
+        t = text
+        if pre and t.startswith(pre):
+            t = t[len(pre) :]
+        if suf and t.endswith(suf):
+            t = t[: len(t) - len(suf)]
+        return t or text
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+        # --- reciprocal-NN radii (mutual-neighbour view) ---
+        if n > 1:
+            g = mat @ mat.T
+            np.fill_diagonal(g, -1.0)
+            mm = min(self.recip_m, n - 1)
+            self._nn_thresh = np.partition(g, n - mm, axis=1)[:, n - mm].astype(np.float32)
+        else:
+            self._nn_thresh = np.full(n, -1.0, dtype=np.float32)
+        # --- learn the common affix, then build the char view over payloads ---
+        self._affix = self._common_affix(texts)
+        payloads = [self._payload(t) for t in texts]
+        ctoks = [self._char_grams(p) for p in payloads]
+        cdf: Counter = Counter()
+        for t in ctoks:
+            for g in set(t):
+                cdf[g] += 1
+        self._idfC = {g: math.log((n + 1) / (c + 1)) + 1.0 for g, c in cdf.items()}
+        self._vocabC = {g: i for i, g in enumerate(self._idfC)}
+        matC = np.zeros((n, len(self._vocabC)), dtype=np.float32)
+        for r, t in enumerate(ctoks):
+            for g, c in Counter(t).items():
+                matC[r, self._vocabC[g]] = (1.0 + math.log(c)) * self._idfC[g]
+            norm = np.linalg.norm(matC[r])
+            if norm > 0:
+                matC[r] /= norm
+        self._matC = matC
+        # --- per-class word-space centroids (dense prototype view) ---
+        by_class: dict[str, list[int]] = {}
+        for i, e in enumerate(self.examples):
+            by_class.setdefault(self._norm(e["target"]), []).append(i)
+        cent: dict[str, np.ndarray] = {}
+        for lab, idxs in by_class.items():
+            v = mat[idxs].sum(axis=0)
+            norm = np.linalg.norm(v)
+            cent[lab] = (v / norm) if norm > 0 else v
+        self._cent = cent
+
+    @staticmethod
+    def _common_affix(texts: list[str]) -> tuple[str, str]:
+        """Longest common prefix and suffix shared by all stored inputs (the boilerplate)."""
+        if not texts:
+            return "", ""
+        pre = texts[0]
+        for t in texts[1:]:
+            i = 0
+            m = min(len(pre), len(t))
+            while i < m and pre[i] == t[i]:
+                i += 1
+            pre = pre[:i]
+            if not pre:
+                break
+        suf = texts[0]
+        for t in texts[1:]:
+            i = 0
+            m = min(len(suf), len(t))
+            while i < m and suf[-1 - i] == t[-1 - i]:
+                i += 1
+            suf = suf[len(suf) - i :] if i else ""
+            if not suf:
+                break
+        return pre, suf
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _vectorize_char(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocabC), dtype=np.float32)
+        for g, c in Counter(self._char_grams(self._payload(text))).items():
+            j = self._vocabC.get(g)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idfC[g]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _consensus_backs(self, query: str) -> set[str]:
+        """Normalised labels backed by >= consensus_min of the three independent views
+        (char n-gram top-k, nearest per-class centroids, reciprocal mutual-NN). This is the
+        precision-first query-by-committee corroborator used for the off-manifold rescue.
+        """
+        if not self.examples:
+            return set()
+        self._ensure_index()
+        if self._mat is None:
+            return set()
+        qv = self._vectorize(query)
+        votes: Counter = Counter()
+        # view 1: char n-gram top-k labels
+        if self._matC is not None and self._vocabC:
+            csims = self._matC @ self._vectorize_char(query)
+            for i in np.argsort(-csims)[: self.k]:
+                votes[self._norm(self.examples[int(i)]["target"])] += 0  # ensure key
+            char_labels = {
+                self._norm(self.examples[int(i)]["target"])
+                for i in np.argsort(-csims)[: self.k]
+            }
+            for l in char_labels:
+                votes[l] += 1
+        # view 2: nearest per-class centroids
+        if self._cent:
+            aff = sorted(
+                ((float(qv @ v), lab) for lab, v in self._cent.items()), reverse=True
+            )
+            for _, lab in aff[: self.centroid_top]:
+                votes[lab] += 1
+        # view 3: reciprocal mutual-NN
+        if self._nn_thresh is not None:
+            sims = self._mat @ qv
+            for i in np.where(sims >= self._nn_thresh)[0]:
+                votes[self._norm(self.examples[int(i)]["target"])] += 1
+        return {lab for lab, c in votes.items() if c >= self.consensus_min}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\crossview_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

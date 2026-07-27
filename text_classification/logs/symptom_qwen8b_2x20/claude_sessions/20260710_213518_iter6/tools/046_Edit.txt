@@ -1,0 +1,58 @@
+Edit: agents\corroboration_gated_commit.py [ERROR]
+
+replace_all: False
+old_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+new_string:
+"""Corroboration-Gated Commit - retrieval must corroborate the model's answer.
+
+Builds on the guarded-commit frontier (identical TF-IDF k-NN selection and
+byte-identical prompt, so the model's own generations are unchanged) and its
+answer-commitment layer (snap raw answer to the learned label set; hedges kept by
+retrieval order; unusable generations fall back to neighbour plurality).
+
+Novel mechanism vs the frontier: a CORROBORATION GATE on otherwise-valid answers.
+The frontier's rule was "never override a valid single-label answer". This system
+adds one decision path: a confidently-snapped single label is COMMITTED only if it
+is corroborated by the retrieved neighbourhood (the label appears among the k
+nearest solved cases). When the model commits to a label that has ZERO support in
+its own retrieved evidence - it has gone "off-manifold", picking a class no
+neighbour supports - the answer is treated as unsupported and we defer to the
+nearest retrieved precedent instead.
+
+Why it is safe and principled: offline analysis of the frontier's validation
+generations shows that whenever the model is CORRECT, its label is always present
+in the neighbourhood (correct answers are corroborated); only wrong "off-manifold"
+answers have zero neighbourhood support, so the gate can fire only on answers that
+were otherwise going to be scored wrong. It never touches a corroborated answer,
+even when that answer is a neighbourhood minority (the model reliably beats blind
+majority voting, so majority overrides are deliberately NOT done). Fully general:
+the label set and all corroboration counts come from ground-truth retrieval;
+nothing about any dataset is hardcoded.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

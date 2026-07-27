@@ -1,0 +1,65 @@
+Edit: agents\global_content_fallback.py
+
+replace_all: False
+old_string:
+    def _resolve_no_demo(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> str:
+        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+        unusable generation is recovered from the reasoning's named answer (a far
+        better guess than the untrusted nearest precedent)."""
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab
+        if subs:
+            for s in subs:  # RECOVERY: prefer a candidate the model named
+                if self._norm(s) in mentioned:
+                    return s
+            return subs[0]
+        if mentioned:  # unusable generation: recover the model's stated answer
+            supp = Counter(self._norm(n["target"]) for n in neighbors)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best)
+        if neighbors:  # last resort: nearest precedent
+            return neighbors[0]["target"]
+        return raw_answer.strip()
+
+new_string:
+    def _resolve_no_demo(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        content_order: list[str],
+    ) -> str:
+        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+        unusable generation is recovered from the reasoning's named answer, else from the
+        global content classifier (which, unlike the untrusted local neighbours, is a valid
+        signal on the tail: LOO tail accuracy 0.54 vs nearest-precedent 0.32)."""
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab
+        if subs:
+            for s in subs:  # RECOVERY: prefer a candidate the model named
+                if self._norm(s) in mentioned:
+                    return s
+            return subs[0]
+        if mentioned:  # unusable generation: recover the model's stated answer
+            supp = Counter(self._norm(n["target"]) for n in neighbors)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best)
+        if content_order:  # unusable + silent reasoning: global content oracle beats nearest
+            best = content_order[0]
+            return self._label_norm.get(best, best)
+        if neighbors:  # last resort: nearest precedent
+            return neighbors[0]["target"]
+        return raw_answer.strip()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\global_content_fallback.py has been updated successfully. (file state is current in your context — no need to Read it back)

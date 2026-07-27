@@ -1,0 +1,25 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+        self._mat = mat
+        self._index_n = n
+        # Reciprocal-NN graph radii: for each stored case, the similarity of its m-th
+        # nearest OTHER stored case. A query is a mutual neighbour of case x when its
+        # similarity to x reaches this radius (i.e. it would enter x's own top-m).
+        if n > 1:
+            g = mat @ mat.T
+            np.fill_diagonal(g, -1.0)
+            mm = min(self.recip_m, n - 1)
+            # m-th largest per row (partition puts the (n-mm)-th smallest at that index)
+            self._nn_thresh = np.partition(g, n - mm, axis=1)[:, n - mm].astype(np.float32)
+        else:
+            self._nn_thresh = np.full(n, -1.0, dtype=np.float32)
+
+new_string:
+        self._mat = mat
+        self._index_n = n
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

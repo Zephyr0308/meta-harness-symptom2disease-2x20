@@ -1,0 +1,67 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto10.py << 'PYEOF'
+import sys, os, json, types, re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=np.array([norm(e["target"]) for e in s.examples])
+S=mat@mat.T; np.fill_diagonal(S,-1.0)
+rng=np.random.default_rng(42); B=25
+
+def bag_support(i):
+    """fraction of bags where each label appears in the query's (LOO) top-K, over B store subsamples"""
+    freq=Counter()
+    for _ in range(B):
+        idx=rng.choice(N,size=N,replace=True)
+        idx=idx[idx!=i]
+        sims=S[i][idx]
+        top=idx[np.argsort(-sims)[:K]]
+        for l in set(labels[j] for j in top): freq[l]+=1
+    return {l:c/B for l,c in freq.items()}
+
+# off-manifold recall via bagging: true label absent from single top-K but stable across bags?
+off=[]; recovered=0; details=[]
+truefreqs=[]; wrongfreqs=[]
+for i in range(N):
+    order=np.argsort(-S[i])[:K]; labs=set(labels[j] for j in order); true=labels[i]
+    bf=bag_support(i)
+    if true not in labs:
+        off.append(i)
+        f=bf.get(true,0.0); truefreqs.append(f)
+        if f>=0.3: recovered+=1; details.append((true,round(f,2)))
+    else:
+        # precision proxy: freq of a random WRONG label present in bags
+        for l,fr in bf.items():
+            if l!=true: wrongfreqs.append(fr)
+print(f"off-manifold cases: {len(off)}")
+print(f"  bagging recovers (true bag-freq>=0.30): {recovered}/{len(off)}  -> {details}")
+print(f"  mean bag-freq of TRUE off-manifold label: {np.mean(truefreqs):.3f}")
+print(f"  mean bag-freq of WRONG labels (on-manifold queries): {np.mean(wrongfreqs):.3f}")
+print(f"  max bag-freq among off-manifold true: {max(truefreqs):.2f}")
+PYEOF
+python _proto10.py 2>&1 | tail -12
+
+description: Prototype bootstrap-bagging off-manifold recall and precision proxy
+
+--- output ---
+off-manifold cases: 22
+  bagging recovers (true bag-freq>=0.30): 2/22  -> [(np.str_('typhoid'), 0.32), (np.str_('gastroesophageal reflux disease'), 0.32)]
+  mean bag-freq of TRUE off-manifold label: 0.062
+  mean bag-freq of WRONG labels (on-manifold queries): 0.414
+  max bag-freq among off-manifold true: 0.32

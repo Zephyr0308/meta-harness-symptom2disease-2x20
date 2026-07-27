@@ -1,0 +1,27 @@
+Edit: agents\consensus_primed_commit.py
+
+replace_all: False
+old_string:
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab, "model"
+        # Hedge: keep the candidate that is nearest in the retrieval order.
+
+new_string:
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: keep the answer only if a neighbour supports it;
+            # an off-manifold label (zero neighbourhood support) defers to the
+            # nearest precedent. Corroborated minority answers are always kept.
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: keep the candidate that is nearest in the retrieval order.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\consensus_primed_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

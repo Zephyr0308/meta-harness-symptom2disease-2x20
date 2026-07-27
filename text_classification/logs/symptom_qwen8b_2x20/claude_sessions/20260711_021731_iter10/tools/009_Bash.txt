@@ -1,0 +1,82 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== LOG TREE ==="; find logs/symptom_qwen8b_2x20 -name "*.jsonl" -o -name "val.json" 2>/dev/null | head -50; echo ""; echo "=== VAL RESULTS ==="; for f in $(find logs -name "val.json" 2>/dev/null); do echo "$f: $(cat $f | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("accuracy"))' 2>/dev/null)"; done
+
+description: Explore log tree and val results
+
+--- output ---
+=== LOG TREE ===
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_192655_iter3/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_202730_iter4/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_205808_iter5/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_213518_iter6/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_224700_iter7/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_003242_iter7/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_010245_iter8/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_014718_iter9/events.jsonl
+logs/symptom_qwen8b_2x20/evolution_summary.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/self_verification_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/self_verification_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl
+
+=== VAL RESULTS ===
+logs/smoke/val.json: 0.0
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/val.json: 0.76
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/val.json: 0.8
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/val.json: 0.74
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/val.json: 0.86
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/val.json: 0.86
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/val.json: 0.86
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/val.json: 0.8
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/val.json: 0.78
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/val.json: 0.82
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json: 0.76
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/val.json: 0.84
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/val.json: 0.8
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json: 0.6
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/val.json: 0.9
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/val.json: 0.74
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/val.json: 0.82
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/val.json: 0.9
+logs/symptom_qwen8b_2x20/Symptom2Disease/self_verification_commit/qwen3-8b/val.json: 0.88
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/val.json: 0.82
+logs/symptom_qwen8b_2x20/Symptom2Disease/subword_ngram_retrieval/qwen3-8b/val.json: 0.8

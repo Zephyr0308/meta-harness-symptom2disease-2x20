@@ -1,0 +1,34 @@
+Edit: agents\coverage_anchored_tail.py
+
+replace_all: False
+old_string:
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+class CoverageAnchoredTail(MemorySystem):
+    """Router frontier + an unbiased class-coverage panel on the low-signal tail."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_anchored_tail.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,14 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+        char_labels = self._char_labels(input)  # fuzzy-lexical view
+        cen_labels = self._cen_labels(input)  # dense class-prototype view
+
+new_string:
+        char_labels = self._char_labels(input)  # fuzzy-lexical view
+        cen_labels = self._prototype_labels(input)  # dense class-prototype view
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

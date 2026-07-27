@@ -1,0 +1,82 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+reliability gate that drops demonstrations on the low-signal tail, the standard demo
+prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+model's reasoning field typically NAMES the intended answer - a far better signal than
+a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+(its self-generated differential) and consults that set precisely on those degraded
+branches, disjoint from the confident content-flip path:
+
+  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+    names one or more, commit the named label with the most neighbourhood support (the
+    model's own stated answer) instead of the nearest-precedent plurality.
+  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+    prefer a candidate the reasoning actually named over blind retrieval order.
+  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+    the reasoning names THAT label and no other (the model is unambiguous), rather than
+    overriding a correct rare-class answer that the small store simply failed to retrieve.
+
+The confident model-mode path and all content gates are untouched, so proven fixes are
+preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+already unsure about. No extra LLM calls - the reasoning is read from the same response.
+General: labels are matched by their learned surface forms, nothing dataset-specific.
+"""
+
+new_string:
+"""Centroid-Prototype Commit - a dense class-prototype classifier in the commit layer.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile-commit /
+router frontier and keeps its GENERATION byte-for-byte: the word-TF-IDF k-NN selection,
+the reliability gate/routing, the demo prompt, the single LLM call, the pairwise log-odds
+margin-flip, the content off-manifold veto, the Naive-Bayes posterior gate, and the
+reasoning-trace recovery are all UNCHANGED. No extra LLM calls.
+
+Novel mechanism vs the frontier: a DENSE PER-CLASS CENTROID (Rocchio / nearest-class-
+centroid) built in the boilerplate-stripped payload TF-IDF space - a holistic geometric
+classifier that is structurally independent of the existing commit signals (which are all
+either raw k-NN label COUNTS or SPARSE token-presence statistics: pairwise log-odds, NB).
+Every stored class becomes one L2-normalised prototype vector; a query's cosine to each
+prototype is a class-affinity score. Leave-one-out over the 200-case store shows this
+prototype view picks the true class AMONG the k-NN-supported classes far better than the
+raw neighbourhood (centroid-argmax 0.759 vs nearest 0.698 vs plurality 0.648), so it is a
+strictly better selector wherever the commit layer must choose a class the model did not
+cleanly hand it. It is applied in two conservative, generation-preserving ways:
+
+  * PROTOTYPE TARGET (degraded branches): wherever the frontier falls back to the nearest
+    precedent / neighbourhood plurality (retrieval off-manifold veto, unusable-generation
+    fallback, hedge tie-break), pick instead the neighbourhood-supported class with the
+    highest prototype affinity - the geometry-derived best guess, not raw nearest-first.
+  * ATYPICALITY FLIP (confident on-manifold answers, fires only after the sparse pairwise
+    and NB gates decline so proven fixes are preserved): flip a confident answer A to a
+    supported rival R ONLY when R is the prototype-argmax among the supported classes,
+    retrieval also backs R (support(R) >= support(A)), R's prototype affinity clears A's
+    by a margin, AND A is geometrically ATYPICAL of its own class (its prototype cosine is
+    far below R's) - i.e. the query does not look like class A at all. This is a guarded
+    geometric analogue of the sparse off-manifold veto; leave-one-out gives 0 regressions
+    on correct-and-supported cases at the chosen thresholds.
+
+The model's confident, well-grounded answers are never overridden by a blind statistic
+(the model beats plurality); the prototype only acts when the model is geometrically
+off-manifold or when the frontier was already guessing. General: prototypes are learned
+from stored inputs, labels matched by learned surface forms - nothing dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

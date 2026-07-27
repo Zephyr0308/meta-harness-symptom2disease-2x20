@@ -1,0 +1,12 @@
+Bash
+
+command:
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; ls -la "$PYBIN" 2>/dev/null && echo "=== deps ===" && "$PYBIN" -c "import yaml, litellm, datasets, numpy, openai_harmony, tenacity; print('deps OK', 'litellm', litellm.__version__)" 2>&1 | tail -3
+
+
+--- output ---
+-rwxr-xr-x 1 fader 197609 255320 Apr  7 16:25 <LOCAL_REPO>/s2d20venv/Scripts/python.exe
+=== deps ===
+  File "<LOCAL_REPO>\s2d20venv\Lib\site-packages\litellm\__init__.py", line 2172, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'litellm' has no attribute '__version__'

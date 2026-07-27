@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== reasoning_recovery_commit val ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/val.json 2>/dev/null | python -c "import json,sys; d=json.load(sys.stdin); print('acc',d.get('accuracy')); print('keys',list(d.keys()))"; echo "=== rank_fusion val ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/rank_fusion_retrieval/qwen3-8b/val.json 2>/dev/null | python -c "import json,sys; d=json.load(sys.stdin); print('acc',d.get('accuracy'))"; echo "=== cross_view val ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/cross_view_corroboration/qwen3-8b/val.json 2>/dev/null | python -c "import json,sys; d=json.load(sys.stdin); print('acc',d.get('accuracy'))"
+
+description: Check val accuracy for frontier and iter15 systems
+
+--- output ---
+=== reasoning_recovery_commit val ===
+acc 0.96
+keys ['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+=== rank_fusion val ===
+acc 0.92
+=== cross_view val ===
+acc 0.96

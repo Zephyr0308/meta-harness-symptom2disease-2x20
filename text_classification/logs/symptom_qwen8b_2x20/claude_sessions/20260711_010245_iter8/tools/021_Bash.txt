@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+m=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json'))
+ex=m['examples']
+import numpy as np
+lens=[len(e['input']) for e in ex]
+print('input char len: min/mean/max = %d/%d/%d'%(min(lens),int(np.mean(lens)),max(lens)))
+print()
+print('=== FULL input[3] ===')
+print(ex[3]['input'])
+print('=== target ===', repr(ex[3]['target']))
+"
+
+description: Show full input example and length stats
+
+--- output ---
+input char len: min/mean/max = 765/840/964
+
+=== FULL input[3] ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I have a lot of itchy spots on my skin. They're sometimes red or bumpy, and sometimes they're different colors than the rest of my skin. I also get these weird bumps that look like little balls.
+
+Please provide your reasoning and final diagnosis.
+=== target === 'fungal infection'

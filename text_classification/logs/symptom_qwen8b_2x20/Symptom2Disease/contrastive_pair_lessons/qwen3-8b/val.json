@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.9,
+  "correct": 45,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/contrastive_pair_lessons.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T11:03:33.565111",
+  "runtime_seconds": 138.93,
+  "memory_context_chars": 6063,
+  "llm_calls": 108,
+  "llm_input_tokens": 33888,
+  "llm_output_tokens": 9699,
+  "llm_total_tokens": 43587
+}

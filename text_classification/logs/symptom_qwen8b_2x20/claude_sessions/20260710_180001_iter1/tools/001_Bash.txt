@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== CWD ===" && pwd && echo "=== agents dir ===" && ls agents/ 2>/dev/null && echo "=== run dir ===" && ls "logs/symptom_qwen8b_2x20/" 2>/dev/null
+
+description: List agents and run directory contents
+
+--- output ---
+=== CWD ===
+/c<LOCAL_USER>/Desktop/111/reference_examples/text_classification
+=== agents dir ===
+__init__.py
+__pycache__
+fewshot_all.py
+fewshot_memory.py
+no_memory.py
+=== run dir ===
+Symptom2Disease
+claude_sessions

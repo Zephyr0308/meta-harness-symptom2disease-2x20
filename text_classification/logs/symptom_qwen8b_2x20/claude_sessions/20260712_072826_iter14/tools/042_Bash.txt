@@ -1,0 +1,40 @@
+Bash
+
+command:
+cat > /tmp/proto/dual.py << 'PYEOF'
+import recon, fr, re
+from collections import Counter
+train,val=recon.make_splits(); F=fr.Frontier(train)
+TAG=re.compile(r"\[DIAGNOSIS\]\s*(.*?)\s*\[/DIAGNOSIS\]", re.I|re.S)
+def tag_answers(text):
+    return [m.strip() for m in TAG.findall(text)]
+disagree=0; tag_missing=0; multi_tag=0
+tag_vs_json_conflict=[]
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]; nb,sims=F.retrieve(inp); rel=F.reliable(nb,sims)
+    content=recon.get_cached(fr.build_prompt(nb,inp) if rel else fr.build_nodemo(inp))
+    json_ans=fr.extract_field(content,"final_answer")
+    reasoning=fr.extract_field(content,"reasoning")
+    # tag can appear in json_ans, reasoning, or raw content
+    tags=tag_answers(content)
+    if not tags: tag_missing+=1
+    if len(set(fr.norm(t) for t in tags))>1: multi_tag+=1
+    js,_=F.snap(json_ans); js=fr.norm(js) if js else fr.norm(json_ans)
+    tg=fr.norm(tags[-1]) if tags else None
+    if tg is not None and tg!=js:
+        disagree+=1
+        tag_vs_json_conflict.append((i,tgt,json_ans,tags,fr.norm(tgt)==tg,fr.norm(tgt)==js))
+print(f"val={len(val)} | tag_missing={tag_missing} | multi_distinct_tag={multi_tag} | tag!=json disagreements={disagree}")
+for c in tag_vs_json_conflict[:15]:
+    print("  ",c)
+# also: does the model ever emit multiple DIFFERENT tags (internal differential in tags)?
+print("\nmulti-tag (>=2 distinct [DIAGNOSIS] values) cases flagged above:",multi_tag)
+PYEOF
+cd /tmp/proto && python dual.py
+
+description: Measure tag vs JSON answer disagreement on val
+
+--- output ---
+val=50 | tag_missing=2 | multi_distinct_tag=0 | tag!=json disagreements=0
+
+multi-tag (>=2 distinct [DIAGNOSIS] values) cases flagged above: 0

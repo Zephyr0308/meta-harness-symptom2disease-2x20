@@ -1,0 +1,52 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== run_s2d_evolve_20.ps1 ==="; cat run_s2d_evolve_20.ps1 2>/dev/null | grep -iE "uv|python|venv|conda|activate|run " | head; echo "=== check_s2d_env.ps1 ==="; cat check_s2d_env.ps1 2>/dev/null | head -40
+
+description: Inspect run scripts for python invocation
+
+--- output ---
+=== run_s2d_evolve_20.ps1 ===
+$Python = Join-Path $RepoRoot "s2d20venv\Scripts\python.exe"
+if (-not (Test-Path $Python)) {
+    throw "Python not found: $Python"
+$env:META_HARNESS_PYTHON = $Python
+    & $Python meta_harness.py `
+=== check_s2d_env.ps1 ===
+param(
+    [string]$ApiBase = "http://127.0.0.1:8000/v1"
+)
+
+$ErrorActionPreference = "Stop"
+
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Resolve-Path (Join-Path $Here "..\..")
+$Python = Join-Path $RepoRoot "s2d20venv\Scripts\python.exe"
+
+if (-not (Test-Path $Python)) {
+    throw "Python not found: $Python"
+}
+
+$env:PYTHONPATH = (Resolve-Path (Join-Path $Here "..")).Path
+
+Write-Host "Python: $Python"
+& $Python -c "import yaml, litellm, datasets, openai_harmony, tenacity; print('Python deps: OK')"
+& $Python -c "from text_classification.data.api import load_dataset_splits_3way; tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', 1, 1, 1); print('Data split: OK', len(tr), len(va), len(te), tr[0]['target'])"
+
+if ($env:ANTHROPIC_API_KEY) {
+    Write-Host "ANTHROPIC_API_KEY: set"
+}
+else {
+    Write-Warning "ANTHROPIC_API_KEY is not set. Claude proposer will not work until you set it."
+}
+
+Write-Host "Checking Qwen endpoint: $ApiBase/models"
+try {
+    $models = Invoke-RestMethod -Uri "$ApiBase/models" -Method Get -TimeoutSec 20
+    Write-Host "Qwen endpoint: OK"
+    $models | ConvertTo-Json -Depth 5
+}
+catch {
+    Write-Warning "Qwen endpoint check failed: $($_.Exception.Message)"
+    Write-Warning "If you use SSH tunnel, start start_autodl_tunnel.ps1 first."
+}

@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== iteration_5.md lines ==="; wc -l logs/symptom_qwen8b_2x20/reports/iteration_5.md; echo "=== leftover 'Guarded'/'guarded_commit' class refs in new files ==="; grep -n "GuardedCommitRetrieval\|class Guarded" agents/corroboration_gated_commit.py agents/consensus_primed_commit.py || echo "none (good)"; echo "=== dataset-name / disease-name leakage check ==="; grep -in "symptom\|disease\|diagnos\|asthma\|pneumonia\|malaria\|dengue\|allergy\|patient" agents/corroboration_gated_commit.py agents/consensus_primed_commit.py || echo "none (good, fully general)"
+
+description: Check report length and scan for leftover refs and dataset leakage
+
+--- output ---
+=== iteration_5.md lines ===
+30 logs/symptom_qwen8b_2x20/reports/iteration_5.md
+=== leftover 'Guarded'/'guarded_commit' class refs in new files ===
+none (good)
+=== dataset-name / disease-name leakage check ===
+agents/corroboration_gated_commit.py:154:        # substring containment either direction ("asthma" <-> "bronchial asthma",
+agents/consensus_primed_commit.py:196:        # substring containment either direction ("asthma" <-> "bronchial asthma",

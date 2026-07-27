@@ -1,0 +1,51 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 712
+limit: 45
+
+--- output ---
+712	            "full_response": response,
+713	            "raw_answer": raw,
+714	            "resolution": mode,
+715	            "route": route,
+716	            "profile_gate": gate_info,
+717	            "top_sim": round(sims[0], 4) if sims else None,
+718	            "num_retrieved": len(neighbors),
+719	        }
+720	
+721	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+722	        for r in batch_results:
+723	            ex = {"input": r["input"], "target": r["ground_truth"]}
+724	            if "raw_question" in r:
+725	                ex["raw_question"] = r["raw_question"]
+726	            self.examples.append(ex)
+727	            lab = r["ground_truth"]
+728	            nlab = self._norm(lab)
+729	            if nlab not in self._label_norm:
+730	                self._labels.append(lab)
+731	                self._label_norm[nlab] = lab
+732	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+733	
+734	    def get_context_length(self) -> int:
+735	        return len(self._format(self.examples[: self.k]))
+736	
+737	    def get_state(self) -> str:
+738	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+739	
+740	    def set_state(self, state: str) -> None:
+741	        data = json.loads(state)
+742	        self.examples = data.get("examples", [])
+743	        self.k = data.get("k", self.k)
+744	        self._labels = []
+745	        self._label_norm = {}
+746	        for e in self.examples:
+747	            lab = e["target"]
+748	            nlab = self._norm(lab)
+749	            if nlab not in self._label_norm:
+750	                self._labels.append(lab)
+751	                self._label_norm[nlab] = lab
+752	        self._mat = None
+753	        self._index_n = -1
+754	        self._profile_cache = {}
+755	        self._profile_n = -1
+756	

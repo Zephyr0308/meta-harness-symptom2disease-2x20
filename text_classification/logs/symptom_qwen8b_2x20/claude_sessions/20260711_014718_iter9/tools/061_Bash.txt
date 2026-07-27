@@ -1,0 +1,39 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; echo "=== leftover 'Router'/old refs? ==="; grep -n "Router\|RetrievalReliability" coverage_anchored_tail.py coverage_arbitrated_commit.py || echo "(none - good)"; echo; echo "=== cand1 predict tail branch ==="; sed -n '/def predict/,/return final, {/p' coverage_anchored_tail.py | sed -n '/else:/,/return final, {/p'; echo "=== cand2 arbitration core ==="; grep -n "coverage-flip\|coverage-keep\|_find_rival\|c_lab) == self._norm(rival)\|rival_sup >= self.rival_min_support" coverage_arbitrated_commit.py
+
+description: Final review of both candidate files
+
+--- output ---
+=== leftover 'Router'/old refs? ===
+coverage_anchored_tail.py:78:    """Router frontier + an unbiased class-coverage panel on the low-signal tail."""
+coverage_arbitrated_commit.py:79:    """Router frontier + an unbiased coverage-panel second opinion on contested cases."""
+
+=== cand1 predict tail branch ===
+        else:
+            # Unreliable neighbourhood -> replace the misleading local scatter with an
+            # UNBIASED class-coverage panel (one canonical medoid per class) as grounding,
+            # through the byte-identical commit prompt, then snap only. The local
+            # neighbours are NOT used to corroborate/override (they are untrusted here).
+            self._ensure_index()
+            if self._coverage:
+                prompt = PROMPT_TEMPLATE.format(
+                    examples_section=self._coverage, input=input
+                )
+                route = "coverage"
+            else:  # cold start (no examples yet) -> pure knowledge fallback
+                prompt = NO_DEMO_TEMPLATE.format(input=input)
+                route = "no_demos"
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final = self._resolve_no_demo(raw, neighbors)
+            mode = "coverage" if self._coverage else "no-demo"
+        return final, {
+=== cand2 arbitration core ===
+300:    def _find_rival(
+334:                rival, rival_sup, a_sup = self._find_rival(final, neighbors)
+338:                    and rival_sup >= self.rival_min_support
+350:                    if c_lab is not None and self._norm(c_lab) == self._norm(rival):
+361:                        mode = "coverage-flip"
+363:                        mode = "coverage-keep"

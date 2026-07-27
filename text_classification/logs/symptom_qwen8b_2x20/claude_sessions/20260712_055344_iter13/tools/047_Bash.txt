@@ -1,0 +1,62 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/proto/test_c1.py << 'PYEOF'
+import sys, types, json
+from collections import Counter
+# stub litellm so text_classification.llm imports
+m=types.ModuleType("litellm"); m.completion=lambda *a,**k:None
+sys.modules["litellm"]=m
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+
+sys_ = ContentPosteriorCommit(lambda p: "")
+state=open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read()
+sys_.set_state(state)
+EX=sys_.examples; labels=[e["target"] for e in EX]
+# use the system's own retrieval to build neighborhoods
+sys_._ensure_index()
+reg=fix=noop=0
+for i,e in enumerate(EX):
+    nbrs,sims=sys_._retrieve(e["input"])
+    nl=[n["target"] for n in nbrs]; cnt=Counter(sys_._norm(x) for x in nl)
+    T=e["target"]
+    if sys_._norm(T) not in cnt: continue
+    # regime (i): model correct -> must NOT flip
+    out,info=sys_._posterior_gate(T, nbrs, e["input"])
+    if sys_._norm(out)!=sys_._norm(T): reg+=1
+    # regime (ii): model wrong (top confusable neighbor) -> may fix
+    wrong=[l for l in nl if sys_._norm(l)!=sys_._norm(T)]
+    if wrong:
+        A=Counter(wrong).most_common(1)[0][0]
+        out2,info2=sys_._posterior_gate(A, nbrs, e["input"])
+        if sys_._norm(out2)==sys_._norm(T): fix+=1
+        elif info2 is None: noop+=1
+print(f"[C1 _posterior_gate on real retrieval] regressions(correct flipped)={reg}  fixes(wrong->true)={fix}  no-op-on-wrong={noop}")
+# sanity: show one firing example
+for i,e in enumerate(EX):
+    nbrs,_=sys_._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    wrong=[l for l in nl if sys_._norm(l)!=sys_._norm(e["target"])]
+    if wrong:
+        A=Counter(wrong).most_common(1)[0][0]
+        out,info=sys_._posterior_gate(A,nbrs,e["input"])
+        if info: 
+            print("example flip:", info); break
+print("predict-path methods present:", hasattr(sys_,"_posterior_gate") and hasattr(sys_,"_profile_gate"))
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/test_c1.py
+
+description: Unit-test C1 posterior gate on real store with real retrieval
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto\test_c1.py", line 7, in <module>
+    from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>/reference_examples\text_classification\llm.py", line 16, in <module>
+    from litellm import completion_cost, token_counter
+ImportError: cannot import name 'completion_cost' from 'litellm' (unknown location)

@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > logs/symptom_qwen8b_2x20/pending_eval.json << 'JSONEOF'
+{
+  "iteration": 4,
+  "candidates": [
+    {
+      "name": "guarded_commit_retrieval",
+      "file": "agents/guarded_commit_retrieval.py",
+      "hypothesis": "A slice of the frontier's errors are not knowledge failures but UNUSABLE generations that any exact-match grader must fail: runaway reasoning that emits no final_answer, hedged multi-label lists, or off-vocabulary phrasings. Keeping the frontier's retrieval and prompt byte-for-byte identical (so the model's generations are unchanged) and adding a retrieval-grounded commitment layer AFTER generation - snap to the learned label set, keep the nearest hedged label, else fall back to the nearest-first neighbour plurality - recovers these without ever overriding a valid single-label answer, so it cannot regress. Refuted if val <= 82.0 (similarity_retrieval).",
+      "axis": "exploitation",
+      "base_system": "similarity_retrieval (identical TF-IDF k-NN + prompt); adds an output-arbitration layer",
+      "components": ["output-arbitration", "answer-commitment", "label-vocabulary-snap", "hedge-resolution", "runaway-fallback", "nearest-first-plurality"]
+    },
+    {
+      "name": "dense_symptom_retrieval",
+      "file": "agents/dense_symptom_retrieval.py",
+      "hypothesis": "Every stored input is an identical task-template wrapper (~80% of chars) around a short unique payload, so the frontier repeats boilerplate across all k demos and measures TF-IDF similarity largely over corpus-constant tokens. Detecting the boilerplate generically as the longest common prefix/suffix of stored inputs and stripping it - for BOTH the retrieval vectors and the demonstrations, while keeping payloads verbatim and flat nearest-first - sharpens neighbour selection and concentrates the model on discriminative signal, beating the boilerplate-diluted frontier. Refuted if val <= 82.0 (similarity_retrieval).",
+      "axis": "exploration",
+      "base_system": "guarded_commit_retrieval (inherits commitment layer); changes memory REPRESENTATION via automatic common-affix stripping",
+      "components": ["representation", "common-affix-stripping", "boilerplate-removal", "dense-demonstrations", "undiluted-tfidf", "flat-nearest-first"]
+    }
+  ]
+}
+JSONEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "import json; d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json')); print('VALID JSON, iteration', d['iteration'], '| candidates:', [c['name'] for c in d['candidates']], '| axes:', [c['axis'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+VALID JSON, iteration 4 | candidates: ['guarded_commit_retrieval', 'dense_symptom_retrieval'] | axes: ['exploitation', 'exploration']

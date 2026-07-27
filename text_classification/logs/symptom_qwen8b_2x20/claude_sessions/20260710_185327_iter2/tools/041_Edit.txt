@@ -1,0 +1,42 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+new_string:
+PROMPT_TEMPLATE = """Solve the problem below. The reference cases are the closest \
+solved cases from past experience, grouped by the candidate category they belong to. \
+The leading candidate categories appear first, and look-alike categories are shown \
+together so you can tell them apart.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Weigh the problem against EACH candidate category's cases; decide which category's cases match most specifically.
+- When two categories look similar, focus on the details that separate them.
+- Think briefly, then commit to one answer.
+- "final_answer" must be the exact category name, nothing else.
+
+{{"reasoning": "[contrast the candidate categories, then justify]", "final_answer": "[your answer]"}}"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

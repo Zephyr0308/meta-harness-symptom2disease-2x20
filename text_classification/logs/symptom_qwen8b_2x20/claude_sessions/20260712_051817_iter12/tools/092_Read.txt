@@ -1,0 +1,61 @@
+Read: agents\distilled_keyword_commit.py
+
+offset: 406
+limit: 55
+
+--- output ---
+406	                try:
+407	                    xk, yk = self._parse_keyword_lists(self.call_llm(prompt))
+408	                except Exception:
+409	                    xk, yk = [], []
+410	                if xk and yk:
+411	                    lib[frozenset((nx, ny))] = {nx: xk, ny: yk}
+412	            self._keywords = lib
+413	            self._keywords_built_n = len(self.examples)
+414	
+415	    def _kw_hits(self, keywords: list[str], query_lc: str, query_tokens: set[str]) -> int:
+416	        """Count distilled keywords present in the query: a phrase matches if it is a
+417	        substring of the query, or all of its content tokens appear in the query."""
+418	        hits = 0
+419	        for kw in keywords:
+420	            toks = [t for t in WORD_RE.findall(kw) if len(t) > 2]
+421	            if not toks:
+422	                continue
+423	            if kw in query_lc or all(t in query_tokens for t in toks):
+424	                hits += 1
+425	        return hits
+426	
+427	    def _keyword_gate(
+428	        self, answer: str, neighbors: list[dict[str, str]], query: str
+429	    ) -> tuple[str, dict[str, Any] | None]:
+430	        """Store-corroborated keyword flip. If A and a supported rival R (support >=
+431	        gate_min_support and >= support(A)) form a mined pair, flip A->R iff the query
+432	        matches >= kw_margin more of R's distilled keywords than A's while matching
+433	        <= kw_cap of A's. Defers to the strongest such rival; else keeps A."""
+434	        if not neighbors or not self._keywords:
+435	            return answer, None
+436	        a = self._norm(answer)
+437	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+438	        sup_a = cnt.get(a, 0)
+439	        query_lc = query.lower()
+440	        query_tokens = set(WORD_RE.findall(query_lc))
+441	        best_rival = None
+442	        best_key: tuple[int, int] | None = None
+443	        best_hits: tuple[int, int] = (0, 0)
+444	        seen: set[str] = set()
+445	        for n in neighbors:  # nearest-first
+446	            r = self._norm(n["target"])
+447	            if r == a or r in seen:
+448	                continue
+449	            seen.add(r)
+450	            if cnt[r] < self.gate_min_support or cnt[r] < sup_a:
+451	                continue
+452	            kws = self._keywords.get(frozenset((a, r)))
+453	            if not kws:
+454	                continue
+455	            hits_a = self._kw_hits(kws.get(a, []), query_lc, query_tokens)
+456	            hits_r = self._kw_hits(kws.get(r, []), query_lc, query_tokens)
+457	            if hits_a <= self.kw_cap and (hits_r - hits_a) >= self.kw_margin:
+458	                key = (hits_r - hits_a, cnt[r])
+459	                if best_rival is None or key > best_key:
+460	                    best_rival = r

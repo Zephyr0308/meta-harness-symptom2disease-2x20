@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; sed -n '18,30p' llm.py
+
+description: Show tenacity import block
+
+--- output ---
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+    wait_random,
+)
+
+logger = logging.getLogger(__name__)
+
+CACHE_DIR = Path(
+    os.path.expanduser(
+        os.environ.get(

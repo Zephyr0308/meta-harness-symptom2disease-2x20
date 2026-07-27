@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.94,
+  "correct": 47,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/soft_consensus_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-12T16:34:14.609388",
+  "runtime_seconds": 0.57,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}

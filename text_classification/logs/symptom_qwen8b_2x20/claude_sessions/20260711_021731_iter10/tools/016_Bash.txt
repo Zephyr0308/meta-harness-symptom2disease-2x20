@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== memory.json files ==="; find logs/symptom_qwen8b_2x20 -name "memory.json" | head; echo ""; echo "=== any cache dirs? ==="; find . -type d -name "*cache*" 2>/dev/null | grep -v pycache | head; find . -name "*.jsonl" 2>/dev/null | grep -i cache | head; echo ""; echo "=== memory.json content (router) ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json 2>/dev/null | python -c "
+import json,sys
+d=json.load(sys.stdin)
+if isinstance(d,dict):
+    print('KEYS:',list(d.keys()))
+    ex=d.get('examples',[])
+    print('num examples:',len(ex))
+    if ex: print('ex0:',json.dumps(ex[0])[:300])
+" 2>/dev/null || echo "no memory.json"
+
+description: Look for memory.json and LLM cache
+
+--- output ---
+=== memory.json files ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/memory.json
+
+=== any cache dirs? ===
+
+=== memory.json content (router) ===
+KEYS: ['examples', 'k']
+num examples: 200
+ex0: {"input": "You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetig

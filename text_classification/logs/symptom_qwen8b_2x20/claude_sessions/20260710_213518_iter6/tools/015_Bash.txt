@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== val_epoch ==="; cat guarded_commit_retrieval/qwen3-8b/log.jsonl | python -c "
+import sys,json
+lines=[json.loads(l) for l in sys.stdin]
+ve=[d for d in lines if d.get('type')=='val_epoch']
+for d in ve: print(json.dumps(d))
+"; echo "=== VAL.JSON FULL ==="; cat guarded_commit_retrieval/qwen3-8b/val.json | python -c "import sys,json; d=json.load(sys.stdin); print('KEYS:',list(d.keys())); print(json.dumps(d,indent=1)[:2000])"
+
+description: Show val_epoch and val.json details
+
+--- output ---
+=== val_epoch ===
+{"type": "val_epoch", "t": 0.32, "epoch": 0, "val_acc": 0.84, "val_correct": 42, "val_total": 50}
+=== VAL.JSON FULL ===
+KEYS: ['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+{
+ "accuracy": 0.84,
+ "correct": 42,
+ "total": 50,
+ "dataset": "Symptom2Disease",
+ "memory": "agents/guarded_commit_retrieval.py",
+ "model": "Qwen/Qwen3-8B",
+ "seed": 42,
+ "mode": "offline",
+ "num_epochs": 1,
+ "timestamp": "2026-07-11T04:27:53.957882",
+ "runtime_seconds": 0.37,
+ "memory_context_chars": 7286,
+ "llm_calls": 100,
+ "llm_input_tokens": 0,
+ "llm_output_tokens": 0,
+ "llm_total_tokens": 0
+}

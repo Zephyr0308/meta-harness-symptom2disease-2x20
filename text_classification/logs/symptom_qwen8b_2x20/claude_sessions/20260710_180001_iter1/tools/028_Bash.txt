@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== symptom_diagnosis dir ===" && ls -la data/symptom_diagnosis/ 2>/dev/null && echo "=== first line of train ===" && head -1 data/symptom_diagnosis/train.jsonl 2>/dev/null | head -c 500
+
+description: List data dir and preview train file
+
+--- output ---
+=== symptom_diagnosis dir ===
+total 104
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 ..
+-rw-r--r-- 1 fader 197609 41230 Jul  9 14:25 test.jsonl
+-rw-r--r-- 1 fader 197609 38778 Jul  9 14:25 train.jsonl
+-rw-r--r-- 1 fader 197609  9796 Jul  9 14:25 val.jsonl
+=== first line of train ===
+{"question": "I get heartburn and indigestion a lot. It's worse when I eat spicy or fatty foods. I also get chest pain that gets worse when I lie down or bend over.", "answer": "gastroesophageal reflux disease"}

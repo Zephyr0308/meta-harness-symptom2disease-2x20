@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "import numpy; print('numpy', numpy.__version__)"; where uv 2>/dev/null; python -c "import sys; print(sys.executable)"
+
+description: Check numpy and uv/python paths
+
+--- output ---
+numpy 2.4.2
+C:\Python314\python.exe

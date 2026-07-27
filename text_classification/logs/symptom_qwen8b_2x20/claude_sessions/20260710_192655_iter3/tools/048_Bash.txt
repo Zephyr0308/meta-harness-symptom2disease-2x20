@@ -1,0 +1,17 @@
+Bash
+
+command:
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; echo "=== reports present ==="; ls "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports/"; echo "=== agent files ==="; ls -la "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py" "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py" | awk '{print $NF, $5"B"}'; echo "=== final import check ==="; cd "<LOCAL_REPO>\reference_examples" && "$PY" -c "from text_classification.agents.hierarchical_shortlist import HierarchicalShortlist; from text_classification.agents.retrieval_ensemble_vote import RetrievalEnsembleVote; print('OK both classes import')"
+
+description: Final verification of reports, files, and imports
+
+--- output ---
+=== reports present ===
+iteration_1.md
+iteration_2.md
+=== agent files ===
+<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py 12558B
+<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py 10168B
+=== final import check ===
+OK both classes import
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

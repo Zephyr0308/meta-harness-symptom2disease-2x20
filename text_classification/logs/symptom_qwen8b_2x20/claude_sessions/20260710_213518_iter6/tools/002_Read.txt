@@ -1,0 +1,33 @@
+Read: logs\symptom_qwen8b_2x20\frontier_val.json
+
+
+--- output ---
+1	{
+2	  "Symptom2Disease": {
+3	    "best_system": "guarded_commit_retrieval",
+4	    "accuracy": 84.0,
+5	    "ctx_len": 7286
+6	  },
+7	  "_pareto": [
+8	    {
+9	      "system": "guarded_commit_retrieval",
+10	      "val_accuracy": 84.0,
+11	      "ctx_len": 7286
+12	    },
+13	    {
+14	      "system": "similarity_retrieval",
+15	      "val_accuracy": 82.0,
+16	      "ctx_len": 7286
+17	    },
+18	    {
+19	      "system": "dense_symptom_retrieval",
+20	      "val_accuracy": 80.0,
+21	      "ctx_len": 1882
+22	    },
+23	    {
+24	      "system": "no_memory",
+25	      "val_accuracy": 60.0,
+26	      "ctx_len": 191
+27	    }
+28	  ]
+29	}

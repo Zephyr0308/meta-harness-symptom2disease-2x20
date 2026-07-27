@@ -1,0 +1,96 @@
+Bash
+
+command:
+cat > /tmp/analyze.py << 'PYEOF'
+import json, sys
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json"))
+items={it["q"]:it for it in d["items"]}
+recon=d["recon"]
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles()
+N=sysm._norm
+
+def snap(raw):
+    lab,subs=sysm._snap(raw); return lab if lab else (subs[0] if subs else raw.strip())
+
+print("=== RELIABLE-PATH: model answer A vs neighbourhood ===")
+print("cols: gt | A(model) | sA | plurality B | sB | hitsA hitsB | mOK plOK | gateFire")
+mwin=mlose=0
+fire_rows=[]
+for r in recon:
+    if not r["reliable"]: continue
+    it=items[r["q"]]; neigh=it["neigh"]; labels=[n["target"] for n in neigh]
+    A=snap(r["raw_demo"]); a=N(A)
+    cnt=Counter(N(l) for l in labels)
+    sA=cnt.get(a,0)
+    # strongest rival
+    rival=None; sB=0
+    for l in labels:
+        ln=N(l)
+        if ln!=a and cnt[ln]>sB: rival,sB=ln,cnt[ln]
+    plur=max(cnt,key=lambda k:cnt[k])
+    mOK=(a==N(r["gt"])); plOK=(N(plur)==N(r["gt"]))
+    # content hits under profile gate
+    hitsA=hitsB=0
+    if rival:
+        qt=sysm._content_tokens(it["input"])
+        pa=sysm._distinctive(a,rival); pb=sysm._distinctive(rival,a)
+        hitsA=sum(1 for w in pa if w in qt); hitsB=sum(1 for w in pb if w in qt)
+    gate=(rival is not None and sB>=2 and hitsA<=1 and (hitsB-hitsA)>=2)
+    disagree = (rival is not None and sB>sA)  # model minority vs a bigger rival
+    if disagree:
+        if mOK: mwin+=1
+        elif plOK: mlose+=1
+        flag=""
+        if not mOK and plOK: flag=" <-- MODEL LOST to plurality"
+        if not mOK and not plOK: flag=" (both wrong)"
+        print(f"  {r['gt']:<20} A={A:<20} sA={sA} B={rival:<20} sB={sB} h={hitsA}/{hitsB} m={int(mOK)} pl={int(plOK)} gate={int(gate)}{flag}")
+print(f"\nMODEL-MINORITY DISAGREEMENTS: model beats plurality {mwin}, model loses to plurality {mlose}")
+
+print("\n=== simulate SUPPORT-MARGIN override: flip A->B when sB-sA>=m ===")
+for m in [1,2,3,4]:
+    fix=brk=0
+    for r in recon:
+        if not r["reliable"]: continue
+        it=items[r["q"]]; labels=[n["target"] for n in items[r["q"]]["neigh"]]
+        A=snap(r["raw_demo"]); a=N(A); cnt=Counter(N(l) for l in labels); sA=cnt.get(a,0)
+        rival=None;sB=0
+        for l in labels:
+            ln=N(l)
+            if ln!=a and cnt[ln]>sB: rival,sB=ln,cnt[ln]
+        if rival and (sB-sA)>=m:
+            # would flip A->rival
+            if N(r["gt"])==rival and not (a==N(r["gt"])): fix+=1
+            elif a==N(r["gt"]) and rival!=N(r["gt"]): brk+=1
+    print(f"  margin>={m}: fix={fix} break={brk} net={fix-brk}")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/analyze.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== RELIABLE-PATH: model answer A vs neighbourhood ===
+cols: gt | A(model) | sA | plurality B | sB | hitsA hitsB | mOK plOK | gateFire
+  dengue               A=dengue               sA=1 B=malaria              sB=4 h=1/1 m=1 pl=0 gate=0
+  typhoid              A=typhoid              sA=2 B=dengue               sB=3 h=2/0 m=1 pl=0 gate=0
+  diabetes             A=                     sA=0 B=diabetes             sB=3 h=0/10 m=0 pl=1 gate=1 <-- MODEL LOST to plurality
+  migraine             A=migraine             sA=2 B=hypertension         sB=5 h=1/0 m=1 pl=0 gate=0
+  chicken pox          A=dengue               sA=1 B=hypertension         sB=4 h=2/2 m=0 pl=0 gate=0 (both wrong)
+  bronchial asthma     A=pneumonia            sA=2 B=bronchial asthma     sB=4 h=0/1 m=0 pl=1 gate=0 <-- MODEL LOST to plurality
+  peptic ulcer disease A=peptic ulcer disease sA=2 B=typhoid              sB=3 h=2/0 m=1 pl=0 gate=0
+  common cold          A=common cold          sA=2 B=bronchial asthma     sB=3 h=3/2 m=1 pl=0 gate=0
+  impetigo             A=impetigo             sA=1 B=chicken pox          sB=2 h=1/1 m=1 pl=0 gate=0
+  bronchial asthma     A=pneumonia            sA=3 B=bronchial asthma     sB=4 h=0/2 m=0 pl=1 gate=1 <-- MODEL LOST to plurality
+  pneumonia            A=pneumonia            sA=3 B=bronchial asthma     sB=5 h=1/2 m=1 pl=0 gate=0
+
+MODEL-MINORITY DISAGREEMENTS: model beats plurality 7, model loses to plurality 3
+
+=== simulate SUPPORT-MARGIN override: flip A->B when sB-sA>=m ===
+  margin>=1: fix=3 break=7 net=-4
+  margin>=2: fix=2 break=3 net=-1
+  margin>=3: fix=1 break=2 net=-1
+  margin>=4: fix=0 break=0 net=0

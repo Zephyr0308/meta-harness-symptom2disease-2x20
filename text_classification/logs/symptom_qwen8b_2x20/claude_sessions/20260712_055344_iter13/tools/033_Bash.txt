@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== find uv ===" && which uv 2>/dev/null; ls ~/.local/bin/uv* 2>/dev/null; ls ~/.cargo/bin/uv* 2>/dev/null; echo "=== venvs ===" && ls -d .venv */.venv 2>/dev/null; ls ../.venv 2>/dev/null; find .. -maxdepth 3 -name "litellm" -type d 2>/dev/null | head; echo "=== python site ===" && python -c "import sys; print(sys.executable)"; python -c "import litellm; print('litellm ok')" 2>&1 | tail -1
+
+description: Locate uv or a venv with litellm
+
+--- output ---
+=== find uv ===
+=== venvs ===
+=== python site ===
+C:\Python314\python.exe
+ModuleNotFoundError: No module named 'litellm'

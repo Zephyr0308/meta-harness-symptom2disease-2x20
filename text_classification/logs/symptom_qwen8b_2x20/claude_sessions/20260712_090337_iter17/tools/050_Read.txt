@@ -1,0 +1,76 @@
+Read: agents\multiview_rescue_commit.py
+
+offset: 578
+limit: 70
+
+--- output ---
+578	            if nlab and (nlab in key or key in nlab)
+579	        ]
+580	        if not subs:  # acronym match (initials of a multi-word label)
+581	            for nlab, canon in self._label_norm.items():
+582	                parts = nlab.split()
+583	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+584	                    subs.append(canon)
+585	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+586	        if len(subs) == 1:
+587	            return subs[0], subs
+588	        return None, subs
+589	
+590	    def _resolve(
+591	        self,
+592	        raw_answer: str,
+593	        neighbors: list[dict[str, str]],
+594	        mentioned: set[str],
+595	        char_labels: set[str],
+596	    ) -> tuple[str, str]:
+597	        """Commit to a single label. Returns (final_label, mode).
+598	
+599	        The confident path is unchanged from the frontier; `mentioned` (labels named in
+600	        the model's reasoning) is consulted ONLY on the degraded branches, and
+601	        `char_labels` (the independent char view's neighbourhood) is consulted ONLY to
+602	        corroborate an otherwise off-manifold answer.
+603	        """
+604	        labels = [n["target"] for n in neighbors]
+605	        lab, subs = self._snap(raw_answer)
+606	        if lab is not None:
+607	            nlab = self._norm(lab)
+608	            # Corroboration gate: a confident single-label answer is committed if the word
+609	            # neighbourhood supports it (incl. minority answers - model beats majority vote).
+610	            if any(self._norm(l) == nlab for l in labels):
+611	                return lab, "model"
+612	            # CROSS-VIEW RESCUE (new): the word view does not back A, but the independent
+613	            # char-payload view DOES -> A is corroborated by a second retrieval structure,
+614	            # so keep it rather than override a correct rare-class pick the word view missed.
+615	            if nlab in char_labels:
+616	                return lab, "cross-view"
+617	            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+618	            # if the reasoning names THIS label and no other, the model is unambiguous -
+619	            # keep its confident answer rather than override a correct rare-class pick the
+620	            # small store simply failed to retrieve.
+621	            if mentioned == {nlab}:
+622	                return lab, "kept-offmanifold"
+623	            if labels:
+624	                # CONSENSUS VETO TARGET (new): when a fallback is unavoidable, prefer the
+625	                # nearest word precedent the char view ALSO backs (cross-view consensus).
+626	                for l in labels:  # nearest-first
+627	                    if self._norm(l) in char_labels:
+628	                        return l, "veto"
+629	                return labels[0], "veto"
+630	            return lab, "model"
+631	        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+632	        if subs:
+633	            sub_norm = {self._norm(s) for s in subs}
+634	            for l in labels:  # neighbors are nearest-first
+635	                if self._norm(l) in sub_norm:
+636	                    return l, "hedge"
+637	            for s in subs:  # RECOVERY: a candidate the model actually named
+638	                if self._norm(s) in mentioned:
+639	                    return s, "hedge-reason"
+640	            return subs[0], "hedge"
+641	        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+642	        # the reasoning names any label, commit the most neighbourhood-supported named
+643	        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+644	        if mentioned:
+645	            supp = Counter(self._norm(l) for l in labels)
+646	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+647	            return self._label_norm.get(best, best), "reason-recover"

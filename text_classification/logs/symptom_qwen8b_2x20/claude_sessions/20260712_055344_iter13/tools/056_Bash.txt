@@ -1,0 +1,47 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python -m py_compile agents/content_posterior_commit.py agents/agreement_gated_arbitration.py && echo "both compile OK"
+cat > /tmp/proto/test_c2.py << 'PYEOF'
+import sys; sys.path.insert(0,"/tmp/proto")
+from collections import Counter
+from loader import load_agent
+mod=load_agent("agreement_gated_arbitration")
+Sys=mod.AgreementGatedArbitration
+STATE=open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read()
+
+# 1) end-to-end predict() runs; fake LLM returns valid JSON for BOTH views
+DEMO="AAA"; KNOW="BBB"
+def fake(prompt):
+    ans = KNOW if prompt.strip().startswith("Answer the following question") else DEMO
+    return '{"reasoning":"r","final_answer":"%s"}' % ans
+s=Sys(fake); s.set_state(STATE); s._ensure_index()
+inp=s.examples[0]["input"]
+final,meta=s.predict(inp)
+print("[C2 predict e2e] ran OK. route=%s resolution=%s knowledge_answer=%s final=%r"%(meta["route"],meta["resolution"],meta["knowledge_answer"],final[:30]))
+
+# 2) arbiter on real retrieval: conservative confusable simulation
+s2=Sys(lambda p:""); s2.set_state(STATE); s2._ensure_index()
+reg=fix=0
+for e in s2.examples:
+    nbrs,_=s2._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    cnt=Counter(s2._norm(x) for x in nl); T=e["target"]
+    if s2._norm(T) not in cnt: continue
+    # regime demo=true, know=top-rival -> must keep true
+    wrong=[l for l in nl if s2._norm(l)!=s2._norm(T)]
+    if not wrong: continue
+    W=Counter(wrong).most_common(1)[0][0]
+    out,info=s2._arbiter(T, W, nbrs, e["input"])   # demo=true
+    if s2._norm(out)!=s2._norm(T): reg+=1
+    out2,info2=s2._arbiter(W, T, nbrs, e["input"])  # demo=rival, know=true
+    if s2._norm(out2)==s2._norm(T): fix+=1
+print(f"[C2 arbiter, real retrieval] regressions(true->rival)={reg}  fixes(rival->true)={fix} of {sum(1 for e in s2.examples if s2._norm(e['target']) in Counter(s2._norm(n['target']) for n in s2._retrieve(e['input'])[0]))} true-supported")
+PYEOF
+python /tmp/proto/test_c2.py
+
+description: Compile and unit-test C2 predict + arbiter
+
+--- output ---
+both compile OK
+[C2 predict e2e] ran OK. route=dual resolution=fallback knowledge_answer=None final='typhoid'
+[C2 arbiter, real retrieval] regressions(true->rival)=5  fixes(rival->true)=156 of 200 true-supported

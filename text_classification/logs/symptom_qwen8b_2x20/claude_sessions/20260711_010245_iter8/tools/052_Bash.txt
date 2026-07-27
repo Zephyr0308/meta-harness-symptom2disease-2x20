@@ -1,0 +1,33 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 8,
+  "candidates": [
+    {
+      "name": "pairwise_runoff_commit",
+      "file": "agents/pairwise_runoff_commit.py",
+      "hypothesis": "The frontier makes one diluted 22-way decision; LOO shows the true class is in the top-2 retrieved classes 0.85 of the time but the single best guess is right only 0.72. So when retrieval CONTESTS the model's committed on-manifold answer A (a rival class R draws >= neighbourhood support, R support >=2), re-asking the SAME commit prompt over only the nearest exemplars of A and R (a focused binary runoff, accepting only A or R) lets the model make the fine distinction on concentrated evidence and converts some of that 0.72->0.85 headroom. The prompt is byte-identical (only the examples change) and the whole no-demo tail is untouched, and the answer can only stay A or move to a retrieval-corroborated R, so it cannot go off-manifold. Refuted if val <= 90.0 (retrieval_reliability_router).",
+      "axis": "exploitation",
+      "base_system": "retrieval_reliability_router (frontier): TF-IDF k-NN + reliability routing + snap/corroboration/hedge/fallback commit",
+      "components": ["pairwise-runoff", "focused-binary-decision", "coarse-to-fine", "evidence-concentration", "geometry-derived-candidates", "second-pass-reask", "guarded-commit", "contest-triggered"]
+    },
+    {
+      "name": "self_verification_commit",
+      "file": "agents/self_verification_commit.py",
+      "hypothesis": "On the same contest trigger (a rival class draws >= support for the model's on-manifold answer A), an introspective Chain-of-Verification pass - asking the model to state the hallmark features expected if A were correct, check them against the problem, and name a better option if A clearly does not fit - lets the model correct itself toward a class the diluted neighbourhood under-represents, because the model beats retrieval statistics and its own audit is a better signal than any retrieved rival. A proposed correction is accepted ONLY if it is corroborated by the k neighbours (on-manifold), guarding against hallucinated flips. This tests introspection (model-proposed alternative) against candidate pairwise_runoff_commit's evidence-concentration on identical triggers. Refuted if val <= 90.0 (retrieval_reliability_router).",
+      "axis": "exploration",
+      "base_system": "retrieval_reliability_router (frontier): TF-IDF k-NN + reliability routing + snap/corroboration/hedge/fallback commit",
+      "components": ["chain-of-verification", "self-critique", "self-refine", "introspective-recheck", "corroboration-guarded-override", "second-pass-reask", "contest-triggered", "verification-prompt"]
+    }
+  ]
+}
+EOF
+echo "--- validate JSON ---"; python -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('iteration', d['iteration'], '| candidates:', [c['name'] for c in d['candidates']], '| axes:', [c['axis'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+--- validate JSON ---
+iteration 8 | candidates: ['pairwise_runoff_commit', 'self_verification_commit'] | axes: ['exploitation', 'exploration']

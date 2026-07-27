@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "import numpy, json; print('numpy ok')" 2>&1 | head; python -c "import litellm; print('litellm ok')" 2>&1 | head -3; python -c "from text_classification.data.loaders import load_mce_dataset; print('loaders ok')" 2>&1 | head -5
+
+
+--- output ---
+numpy ok
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import litellm; print('litellm ok')
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    from text_classification.data.loaders import load_mce_dataset; print('loaders ok')
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\__init__.py", line 3, in <module>
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

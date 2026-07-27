@@ -1,0 +1,24 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && f=logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl; python -c "
+import json
+from collections import Counter
+c=Counter()
+recs=[]
+for line in open('$f',encoding='utf-8'):
+    d=json.loads(line)
+    c[d.get('type','NA')]+=1
+    recs.append(d)
+print('types:',c)
+# find a prediction record
+for d in recs:
+    if d.get('type') in ('predict','eval','val','result','prediction'):
+        print('sample',d.get('type'),'keys:',list(d.keys()))
+        break
+"
+
+description: Enumerate record types in log.jsonl
+
+--- output ---
+types: Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})

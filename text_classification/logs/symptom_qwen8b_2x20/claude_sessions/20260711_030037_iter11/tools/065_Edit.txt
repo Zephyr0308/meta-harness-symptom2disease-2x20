@@ -1,0 +1,29 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\feature_gate.py
+
+replace_all: False
+old_string:
+print(f"reliable cases: {len(rows)}")
+run_gate("tA<=0.15 tB>=0.4", 0.15, 0.4)
+run_gate("tA<=0.10 tB>=0.4", 0.10, 0.4)
+run_gate("tA<=0.15 tB>=0.5", 0.15, 0.5)
+run_gate("tA<=0.20 tB>=0.35", 0.20, 0.35)
+run_gate("tA<=0.10 tB>=0.5", 0.10, 0.5)
+
+new_string:
+print(f"reliable cases: {len(rows)}")
+print("\n=== DIAGNOSTIC: all A!=B cases, raw profile matches ===")
+print(f"{'GT':<16}{'A(model)':<16}{'B(rival)':<16}{'mA':>6}{'mB':>6}{'cntB':>6}  ideal")
+for r in sorted(rows, key=lambda x: x['A']==x['gt']):
+    A, B, qt, gt, cnt = r["A"], r["B"], r["qt"], r["gt"], r["cnt"]
+    if not B or A == B: continue
+    pA = profile(A, B); pB = profile(B, A)
+    mA = profile_match(qt, pA); mB = profile_match(qt, pB)
+    # count raw hits too
+    hA = sum(1 for w in pA if w in qt); hB = sum(1 for w in pB if w in qt)
+    ideal = "FLIP" if (gt == B and A != gt) else ("KEEP" if gt == A else "-")
+    mark = "  <<<" if ideal == "FLIP" else ""
+    print(f"{gt:<16}{A:<16}{B:<16}{mA:>6.2f}{mB:>6.2f}{cnt.get(B,0):>6}  {ideal} hits A={hA} B={hB}{mark}")
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\feature_gate.py has been updated successfully. (file state is current in your context — no need to Read it back)

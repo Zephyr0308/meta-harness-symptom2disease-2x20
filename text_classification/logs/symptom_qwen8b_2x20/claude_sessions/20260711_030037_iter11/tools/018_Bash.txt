@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data loader / dataset modules ===" && ls *.py | head -40; echo "---"; find . -maxdepth 2 -iname "*dataset*" -o -maxdepth 2 -iname "*load*" 2>/dev/null | grep -v logs | head
+
+
+--- output ---
+=== data loader / dataset modules ===
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+---
+./data/loaders.py

@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && echo "=== import validation (venv) ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "from text_classification.agents.similarity_retrieval import *; print('similarity_retrieval OK')" 2>&1 | tail -3 && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "from text_classification.agents.prototype_shortlist import *; print('prototype_shortlist OK')" 2>&1 | tail -3
+
+description: Validate agent imports in eval venv
+
+--- output ---
+=== import validation (venv) ===
+similarity_retrieval OK
+prototype_shortlist OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

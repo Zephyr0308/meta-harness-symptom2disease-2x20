@@ -1,0 +1,31 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            # RECIPROCAL-NN RESCUE (the new mechanism): the forward top-k failed to support
+            # the confident answer, but a stored case of that label considers the query one
+            # of its own nearest neighbours (mutual match). Keep the answer rather than veto
+            # a hubness-hidden rare-class pick. Keep-only, runs after the reasoning keep.
+            if self._norm(lab) in rescue:
+                return lab, "recip-rescue"
+            if labels:
+                return labels[0], "veto"
+
+new_string:
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            # DISCRIMINATIVE RESCUE (the new mechanism): the forward top-k failed to
+            # support the confident answer, but the one-vs-rest log-odds classifier ranks
+            # that label among its top-`disc_top` classes for the query - a class-supervised
+            # corroboration the noisy local neighbourhood missed. Keep the answer rather
+            # than veto a rare-class pick. Keep-only, runs after the reasoning-name keep.
+            if self._norm(lab) in rescue:
+                return lab, "disc-rescue"
+            if labels:
+                return labels[0], "veto"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

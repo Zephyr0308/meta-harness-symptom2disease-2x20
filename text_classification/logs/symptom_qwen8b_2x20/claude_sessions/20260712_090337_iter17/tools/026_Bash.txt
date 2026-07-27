@@ -1,0 +1,124 @@
+Bash
+
+command:
+cat > /tmp/proto17/loo4.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+MEM="<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+ex=json.load(open(MEM,encoding='utf-8'))['examples']
+N=len(ex); inputs=[e['input'] for e in ex]; labels=[e['target'] for e in ex]
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WS=re.compile(r"\s+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def common_affix(strs):
+    lo,hi=min(strs),max(strs); i=0
+    while i<len(lo) and lo[i]==hi[i]: i+=1
+    pre=lo[:i]; rlo,rhi=lo[::-1],hi[::-1]; j=0
+    while j<len(rlo) and rlo[j]==rhi[j]: j+=1
+    return pre,(lo[len(lo)-j:] if j else "")
+PRE,SUF=common_affix(inputs)
+def payload(t):
+    p=t
+    if PRE and p.startswith(PRE): p=p[len(PRE):]
+    if SUF and p.endswith(SUF): p=p[:len(p)-len(SUF)]
+    return p.strip() or t
+def ctok(t):
+    s=WS.sub(" ",t.lower()); g=[]
+    for n in range(3,6): g+= [s[i:i+n] for i in range(len(s)-n+1)]
+    return g
+def build(texts,tokf):
+    toks=[tokf(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    M=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): M[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(M[r])
+        if nr>0: M[r]/=nr
+    return M
+W=build(inputs,tok); P=build([payload(t) for t in inputs],tok); C=build([payload(t) for t in inputs],ctok)
+labN=np.array(labels); classes=sorted(set(labels)); K=8
+simW=W@W.T; np.fill_diagonal(simW,-1)
+simC=C@C.T; np.fill_diagonal(simC,-1)
+nbr=[np.argsort(-simW[i])[:K] for i in range(N)]
+cls_sum={c:np.zeros(P.shape[1],dtype=np.float32) for c in classes}; cls_cnt={c:0 for c in classes}
+for i in range(N): cls_sum[labels[i]]+=P[i]; cls_cnt[labels[i]]+=1
+def cen(i):
+    out={}
+    for c in classes:
+        s=cls_sum[c].copy(); n=cls_cnt[c]
+        if labels[i]==c: s=s-P[i]; n-=1
+        if n<=0: out[c]=None; continue
+        v=s/n; nr=np.linalg.norm(v); out[c]=v/nr if nr>0 else v
+    return out
+
+# RESCUE PRECISION: model answer A is off-manifold. Frontier vetoes A->nearest.
+# We KEEP A iff a view backs it. Simulate over cases where A=true is off-manifold (good keep)
+# vs A=some wrong off-manifold class that a view happens to back (bad keep).
+# Count, per view, how many *distinct wrong* off-manifold classes it would back (false-keep surface).
+missed=[i for i in range(N) if labels[i] not in set(labN[nbr[i]])]
+def char_lab(i,kk=8): return set(labels[j] for j in np.argsort(-simC[i])[:kk])
+def cen_lab(i,topn=2):
+    cn=cen(i); sc={c:float(P[i]@cn[c]) for c in classes if cn[c] is not None}
+    return set(sorted(sc,key=lambda c:-sc[c])[:topn])
+onmanifold_all=[set(labN[nbr[i]]) for i in range(N)]
+tp_char=tp_cen=tp_union=0
+fp_char=fp_cen=fp_union=0
+for i in range(N):
+    onm=onmanifold_all[i]; off=set(classes)-onm  # classes NOT in one-way top-8
+    ch=char_lab(i); ce=cen_lab(i); un=ch|ce
+    truth_off = labels[i] in off
+    # backed wrong off-manifold classes (potential false keeps if model picked them)
+    fp_char += len((ch & off) - {labels[i]})
+    fp_cen  += len((ce & off) - {labels[i]})
+    fp_union+= len((un & off) - {labels[i]})
+    if truth_off:
+        tp_char += labels[i] in ch
+        tp_cen  += labels[i] in ce
+        tp_union+= labels[i] in un
+print(f"[RESCUE on {len(missed)} truly-off-manifold cases]  true recovered:")
+print(f"   char={tp_char}  centroid={tp_cen}  union={tp_union}")
+print(f"[FALSE-KEEP surface: avg # wrong off-manifold classes a view backs, per query]")
+print(f"   char={fp_char/N:.2f}  centroid={fp_cen/N:.2f}  union={fp_union/N:.2f}")
+
+# reciprocal-from-pool rescue: neighbour j in i-top-POOL with i in j-top-8
+POOL=30
+kl8=[set(np.argsort(-simW[j])[:8].tolist()) for j in range(N)]
+tp_rec=0; fp_rec=0
+for i in range(N):
+    order=np.argsort(-simW[i])[:POOL]
+    rec=[j for j in order if i in kl8[j]]
+    reclab=set(labels[j] for j in rec)
+    off=set(classes)-onmanifold_all[i]
+    fp_rec += len((reclab & off)-{labels[i]})
+    if labels[i] in off: tp_rec += labels[i] in reclab
+print(f"\n[RECIPROCAL-pool(top{POOL}) rescue] true recovered={tp_rec}/{len(missed)}  false-keep surface/query={fp_rec/N:.2f}")
+
+# CENTROID TARGET quality when veto/fallback fires: among supported, centroid vs nearest vs plurality
+# (measured over all multi-class nbhds) - re-confirm
+nsup=nn=pp=cc=0
+for i in range(N):
+    order=nbr[i]; nl=labN[order]; cnt=Counter(nl)
+    if len(cnt)<2: continue
+    nsup+=1
+    mx=max(cnt.values()); plab=next(l for l in nl if cnt[l]==mx)
+    cn=cen(i); sc={c:float(P[i]@cn[c]) for c in cnt}
+    clab=max(sc,key=lambda c:sc[c])
+    nn+= nl[0]==labels[i]; pp+= plab==labels[i]; cc+= clab==labels[i]
+print(f"\n[TARGET among supported n={nsup}] nearest={nn/nsup:.3f} plurality={pp/nsup:.3f} centroid={cc/nsup:.3f}")
+PYEOF
+cd /tmp/proto17 && python loo4.py 2>&1 | tail -20
+
+description: Measure rescue precision/recall and target quality
+
+--- output ---
+[RESCUE on 22 truly-off-manifold cases]  true recovered:
+   char=8  centroid=6  union=10
+[FALSE-KEEP surface: avg # wrong off-manifold classes a view backs, per query]
+   char=0.92  centroid=0.23  union=1.04
+
+[RECIPROCAL-pool(top30) rescue] true recovered=5/22  false-keep surface/query=0.78
+
+[TARGET among supported n=199] nearest=0.698 plurality=0.648 centroid=0.759

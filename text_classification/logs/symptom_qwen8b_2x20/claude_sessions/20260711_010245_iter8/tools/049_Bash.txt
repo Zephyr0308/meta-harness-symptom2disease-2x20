@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; python -m py_compile pairwise_runoff_commit.py self_verification_commit.py && echo "BOTH COMPILE OK"
+
+description: Byte-compile both candidate files
+
+--- output ---
+BOTH COMPILE OK

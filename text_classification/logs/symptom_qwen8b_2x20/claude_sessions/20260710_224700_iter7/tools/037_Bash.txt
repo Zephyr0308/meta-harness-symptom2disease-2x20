@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== offline loop structure ==="
+sed -n '/def _run_offline_loop/,/def /p' inner_loop.py | grep -nE "predict|learn_from_batch|ground_truth|was_correct|for |batch_results|epoch|append|def " | head -40
+
+description: Inspect offline loop for prediction/error exposure to learn_from_batch
+
+--- output ---
+=== offline loop structure ===
+1:def _run_offline_loop(
+5:    num_epochs: int = 1,
+17:    1. Train phase: batch examples → learn_from_batch, multiple epochs
+18:    2. If val_examples provided: eval on val after each epoch, keep best checkpoint
+19:    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+25:    total_steps = num_epochs * len(examples)
+30:    best_epoch = 0
+34:    for epoch in range(num_epochs):
+35:        for batch_start in range(0, len(examples), batch_size):
+38:            # Create batch_results with ground truth as "prediction"
+39:            batch_results = []
+40:            for ex in batch:
+43:                    "prediction": ex["target"],  # Ground truth visible
+44:                    "ground_truth": ex["target"],
+45:                    "was_correct": True,
+47:                # Forward extra fields (e.g. raw_question) for memory systems
+48:                for k, v in ex.items():
+51:                batch_results.append(r)
+54:            memory.learn_from_batch(batch_results)
+62:                    epoch=epoch,
+70:        # Val eval after each epoch for early stopping
+78:                    "val_epoch",
+79:                    epoch=epoch,
+85:                f"  epoch {epoch}: val={val_acc:.1%} ({val_result['correct']}/{val_result['total']})",
+91:                best_epoch = epoch
+94:    if best_state is not None and best_epoch < num_epochs - 1:
+96:            f"  early stopping: restoring epoch {best_epoch} (val={best_val_acc:.1%})",
+102:                "early_stop", best_epoch=best_epoch, best_val_acc=round(best_val_acc, 4)
+105:    # Evaluation phase: predict on all examples (no updates)
+113:            "num_epochs": num_epochs,
+116:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:

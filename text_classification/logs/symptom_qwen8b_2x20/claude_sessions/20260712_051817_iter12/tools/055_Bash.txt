@@ -1,0 +1,96 @@
+Bash
+
+command:
+cat > /tmp/sim_c2b.py << 'PYEOF'
+import json, sys, re
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json")); items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+kwraw=json.load(open("/tmp/c2_keywords.json"))
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles(); N=sysm._norm
+KW={}
+for _,(nx,ny,xk,yk) in kwraw.items():
+    KW[frozenset((N(nx),N(ny)))]={N(nx):[w.lower() for w in xk], N(ny):[w.lower() for w in yk]}
+def kw_hits(keywords,q):
+    ql=q.lower(); qtok=set(re.findall(r"[a-z]+",ql)); hits=[]
+    for kwd in keywords:
+        toks=[t for t in re.findall(r"[a-z]+",kwd.lower()) if len(t)>2]
+        if toks and (kwd.lower() in ql or all(t in qtok for t in toks)): hits.append(kwd)
+    return hits
+def snap(raw):
+    lab,subs=sysm._snap(raw); return lab if lab else (subs[0] if subs else raw.strip())
+print("=== bronchial asthma / pneumonia cases: keyword hits ===")
+key=frozenset(("bronchial asthma","pneumonia"))
+for r in recon:
+    if not r["reliable"]: continue
+    it=items[r["q"]]; neigh=it["neigh"]; a=N(snap(r["raw_demo"]))
+    cnt=Counter(N(n["target"]) for n in neigh)
+    if "pneumonia" in cnt and "bronchial asthma" in cnt and a in ("pneumonia","bronchial asthma"):
+        hP=kw_hits(KW[key]["pneumonia"],r["q"]); hB=kw_hits(KW[key]["bronchial asthma"],r["q"])
+        print(f"  gt={r['gt']:<16} model={a:<16} ok={r['ok']} | pneumonia_hits={hP} | asthma_hits={hB}")
+        print(f"     Q: {r['q'][:150]}")
+
+# ADDITIVE: frontier profile gate first, THEN keyword gate on remaining model answers
+def profile_then_kw(A,neigh,query,q, margin=2,capA=1,min_support=2):
+    # 1) existing log-odds gate
+    flipped,gi=sysm._profile_gate(A,neigh,query)
+    if gi is not None: return flipped
+    # 2) keyword gate on any supported rival forming a mined pair
+    a=N(A); cnt=Counter(N(n["target"]) for n in neigh); best=None;bk=None
+    for n in neigh:
+        R=N(n["target"])
+        if R==a or cnt[R]<min_support: continue
+        key=frozenset((a,R))
+        if key not in KW: continue
+        hA=len(kw_hits(KW[key].get(a,[]),q)); hR=len(kw_hits(KW[key].get(R,[]),q))
+        if hA<=capA and (hR-hA)>=margin:
+            k=(hR-hA,cnt[R])
+            if best is None or k>bk: best,bk=n["target"],k
+    return best if best is not None else A
+
+def frontier_final(r):
+    it=items[r["q"]]; neigh=it["neigh"]
+    if not r["reliable"]: return sysm._resolve_no_demo(r["raw_nodemo"],neigh)
+    final,mode=sysm._resolve(r["raw_demo"],neigh)
+    if mode=="model":
+        _,gi=sysm._profile_gate(final,neigh,it["input"]); 
+        if gi is not None: final=gi["to"]
+    return final
+
+for margin in (1,2):
+    fb=cb=0; fires=[]
+    for r in recon:
+        ff=frontier_final(r); fb+=(N(ff)==N(r["gt"]))
+        it=items[r["q"]]; neigh=it["neigh"]
+        if r["reliable"]:
+            final,mode=sysm._resolve(r["raw_demo"],neigh)
+            cf=profile_then_kw(final,neigh,it["input"],r["q"],margin=margin) if mode=="model" else ff
+        else: cf=ff
+        cb+=(N(cf)==N(r["gt"]))
+        if N(cf)!=N(ff): fires.append((r["gt"],ff,cf,N(cf)==N(r["gt"]),N(ff)==N(r["gt"])))
+    print(f"\n=== ADDITIVE profile+KW margin>={margin}: FRONTIER {fb}/50  CAND2 {cb}/50  delta={(cb-fb)*2} ===")
+    for gt,ff,cf,fixok,ffok in fires:
+        print(f"   gt={gt:<16} {ff} -> {cf}  [{'FIX' if fixok and not ffok else ('BREAK' if ffok and not fixok else 'neutral')}]")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/sim_c2b.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== bronchial asthma / pneumonia cases: keyword hits ===
+  gt=bronchial asthma model=pneumonia        ok=True | pneumonia_hits=['fever'] | asthma_hits=[]
+     Q: I've been having a persistent cough, trouble breathing, and fatigue. I have a fever and I've been coughing up a lot of thick, mucusy sputum. I feel pr
+  gt=pneumonia        model=pneumonia        ok=True | pneumonia_hits=['fever', 'chills'] | asthma_hits=[]
+     Q: I've been having a lot of trouble breathing lately, and I've been coughing up a lot of phlegm. I've also been feeling really tired and weak, and I've 
+  gt=bronchial asthma model=pneumonia        ok=False | pneumonia_hits=['fever'] | asthma_hits=[]
+     Q: I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever.
+  gt=bronchial asthma model=pneumonia        ok=True | pneumonia_hits=['fever'] | asthma_hits=[]
+     Q: I have a cough that won't go away, and I'm having trouble breathing. I'm also really weak and tired, and my fever is really high. I'm coughing up a lo
+  gt=pneumonia        model=pneumonia        ok=True | pneumonia_hits=['fever'] | asthma_hits=[]
+     Q: I've been having a fever for a few days, and it's been getting worse. I'm having trouble breathing, and I'm coughing up a lot of phlegm. I'm also feel
+
+=== ADDITIVE profile+KW margin>=1: FRONTIER 47/50  CAND2 47/50  delta=0 ===
+
+=== ADDITIVE profile+KW margin>=2: FRONTIER 47/50  CAND2 47/50  delta=0 ===

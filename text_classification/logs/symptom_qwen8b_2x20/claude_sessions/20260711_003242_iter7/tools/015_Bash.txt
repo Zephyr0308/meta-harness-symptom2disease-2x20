@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== log.jsonl line count ===" && wc -l logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl; echo "=== first record keys ===" && head -1 logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print(list(d.keys()))"
+
+description: Inspect frontier log.jsonl structure
+
+--- output ---
+=== log.jsonl line count ===
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl
+=== first record keys ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

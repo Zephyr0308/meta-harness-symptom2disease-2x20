@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/feature_gate.py 2>&1 | tail -40
+
+
+--- output ---
+reliable cases: 41
+tA<=0.15 tB>=0.4: flips=0 fixed=0 broken=0 net=0
+tA<=0.10 tB>=0.4: flips=0 fixed=0 broken=0 net=0
+tA<=0.15 tB>=0.5: flips=0 fixed=0 broken=0 net=0
+tA<=0.20 tB>=0.35: flips=0 fixed=0 broken=0 net=0
+tA<=0.10 tB>=0.5: flips=0 fixed=0 broken=0 net=0
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

@@ -1,0 +1,43 @@
+Bash
+
+command:
+cat >> "<LOCAL_REPO>\reference_examples\text_classification\_proto_retrieval.py" <<'PYEOF'
+
+print("\n=== ROBUSTNESS: char-ngram ranges (payload) ===")
+for lo,hi in [(2,4),(3,4),(3,5),(4,5),(4,6),(2,5)]:
+    M,V,I,R = build_char_tfidf(payloads,lo,hi)
+    def f(i,M=M,V=V,I=I,R=R): return rank_from_scores(M @ vec_char(payloads[i],V,I,R), i)
+    evaluate(f"char{lo}-{hi}(payload)", f)
+
+print("\n=== ROBUSTNESS: BM25 k1,b (payload) ===")
+for k1 in [1.2,1.5,2.0]:
+    for b in [0.5,0.75,1.0]:
+        Bx=build_bm25(payloads,k1,b)
+        def f(i,Bx=Bx): return rank_from_scores(bm25_scores(payloads[i],Bx), i)
+        evaluate(f"bm25 k1={k1} b={b}", f)
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python _proto_retrieval.py 2>&1 | tail -20
+
+description: Check parameter robustness for char-ngram and BM25
+
+--- output ---
+RRF bm25(full)+char(pay)   top1=0.760  recall@8=0.920  plurality@8=0.695
+
+=== ROBUSTNESS: char-ngram ranges (payload) ===
+char2-4(payload)           top1=0.740  recall@8=0.915  plurality@8=0.675
+char3-4(payload)           top1=0.750  recall@8=0.915  plurality@8=0.700
+char3-5(payload)           top1=0.765  recall@8=0.915  plurality@8=0.705
+char4-5(payload)           top1=0.760  recall@8=0.915  plurality@8=0.725
+char4-6(payload)           top1=0.755  recall@8=0.920  plurality@8=0.740
+char2-5(payload)           top1=0.765  recall@8=0.915  plurality@8=0.690
+
+=== ROBUSTNESS: BM25 k1,b (payload) ===
+bm25 k1=1.2 b=0.5          top1=0.750  recall@8=0.900  plurality@8=0.680
+bm25 k1=1.2 b=0.75         top1=0.760  recall@8=0.905  plurality@8=0.695
+bm25 k1=1.2 b=1.0          top1=0.755  recall@8=0.910  plurality@8=0.705
+bm25 k1=1.5 b=0.5          top1=0.760  recall@8=0.900  plurality@8=0.685
+bm25 k1=1.5 b=0.75         top1=0.760  recall@8=0.905  plurality@8=0.695
+bm25 k1=1.5 b=1.0          top1=0.750  recall@8=0.915  plurality@8=0.695
+bm25 k1=2.0 b=0.5          top1=0.755  recall@8=0.900  plurality@8=0.680
+bm25 k1=2.0 b=0.75         top1=0.755  recall@8=0.905  plurality@8=0.690
+bm25 k1=2.0 b=1.0          top1=0.740  recall@8=0.915  plurality@8=0.700

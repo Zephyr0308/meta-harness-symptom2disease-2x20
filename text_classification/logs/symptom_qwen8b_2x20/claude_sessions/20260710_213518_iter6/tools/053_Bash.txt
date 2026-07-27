@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ls -d .venv venv ../.venv ../../.venv 2>/dev/null; echo "--- find uv ---"; ls "$HOME/.local/bin/uv"* "$HOME/.cargo/bin/uv"* 2>/dev/null; find ../.. -maxdepth 3 -name "uv.exe" 2>/dev/null | head; echo "--- pyvenv ---"; find ../.. -maxdepth 3 -name "pyvenv.cfg" 2>/dev/null | head
+
+description: Locate venv and uv executable
+
+--- output ---
+--- find uv ---
+--- pyvenv ---
+../../s2d20venv/pyvenv.cfg

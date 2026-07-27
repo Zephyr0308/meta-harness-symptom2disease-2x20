@@ -1,0 +1,12 @@
+Bash
+
+command:
+rm -rf /tmp/val && echo "cleaned /tmp/val"; cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== confirm candidate files present, no other new agents ===" && ls agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py
+
+description: Clean prototype dir and confirm candidate files
+
+--- output ---
+cleaned /tmp/val
+=== confirm candidate files present, no other new agents ===
+agents/reasoning_corroborated_commit.py
+agents/reasoning_recovery_commit.py

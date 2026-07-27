@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== line types in similarity_retrieval log ==="; python -c "
+import json
+types={}
+with open('similarity_retrieval/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        t=d.get('type','?')
+        types[t]=types.get(t,0)+1
+print(types)
+print('--- sample non-meta record keys ---')
+with open('similarity_retrieval/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')!='meta':
+            print('type=',d.get('type'),'keys=',list(d.keys()))
+            break
+"
+
+description: Inspect log record types
+
+--- output ---
+=== line types in similarity_retrieval log ===
+{'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+--- sample non-meta record keys ---
+type= train_batch keys= ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']

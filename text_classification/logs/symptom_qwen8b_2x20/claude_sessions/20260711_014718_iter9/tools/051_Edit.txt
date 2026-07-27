@@ -1,0 +1,70 @@
+Edit: agents\coverage_arbitrated_commit.py
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+new_string:
+"""Coverage-Arbitrated Commit - break contested reliable cases with an unbiased second opinion.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte:
+TF-IDF k-NN selection, the reliability gate, the standard demo prompt, and the
+snap/corroboration/hedge/fallback commit layer. The whole low-signal (no-demo) tail is
+untouched.
+
+Novel mechanism vs the frontier: an UNBIASED SECOND-OPINION arbitration on the reliable
+path when retrieval CONTESTS the model. Iteration 8 showed that re-asking the SAME model
+over the SAME (or a focused A-vs-R) neighbourhood is neutral-to-negative: the pairwise
+runoff tied and self-verification regressed. The reason is that both second looks are
+anchored on the same local evidence that produced the first answer, so they mostly
+re-confirm it. This system instead asks for a second opinion from a STRUCTURALLY
+INDEPENDENT evidence source: a class-balanced coverage panel (one intra-class medoid per
+class), which is not biased toward any locally-over-represented class.
+
+When the model commits an on-manifold answer A but a rival class R draws at least as much
+neighbourhood support (R support >= A support and >= 2 - the genuine contest regime), we
+get the model's answer C over the unbiased coverage panel and flip A -> R ONLY IF the
+independent panel INDEPENDENTLY lands on exactly that rival R. So a flip requires two
+different evidence structures (the local k-NN neighbourhood AND the global one-per-class
+panel) to agree on R; otherwise the model's original answer A stands. This is a
+corroboration-by-independent-agreement rule, not a blind override and not a re-ask of the
+same neighbourhood - it can only move A to a rival that is both retrieval-supported and
+confirmed by an unbiased cross-check.
+
+Why it is principled and general: the trigger and the candidate rival come from retrieval
+geometry, the arbiter is a balanced panel of real ground-truth cases, and a flip needs
+agreement between two independent views. Nothing dataset-specific is hardcoded.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_arbitrated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

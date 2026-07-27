@@ -1,0 +1,85 @@
+Bash
+
+command:
+cat > /tmp/proto4.py << 'PYEOF'
+import json, math, sys, hashlib, os
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8})); S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8; classes=sorted(set(labels))
+G=M@M.T; np.fill_diagonal(G,-1.0)
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+def fidx(i,k=K): return np.argsort(-G[i])[:k]
+DF=defaultdict(Counter); NC=Counter(); TOTdf=Counter()
+for i in range(n):
+    NC[labels[i]]+=1
+    for w in qt_all[i]: DF[labels[i]][w]+=1; TOTdf[w]+=1
+def lo_scores(qt, c0=None):  # one-vs-rest log-odds; if c0 given, LOO-adjust that class
+    out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0)
+        if ncl<=0: out[c]=-1e18; continue
+        s=0.0
+        for w in qt:
+            inc=DF[c].get(w,0)-(1 if c==c0 else 0)
+            outc=TOTdf.get(w,0)-DF[c].get(w,0)
+            pc=(inc+0.5)/(ncl+1.0); pr=(outc+0.5)/(n-ncl+1.0)
+            s+=math.log(pc/pr)
+        out[c]=s
+    return out
+# off-manifold set
+off=[i for i in range(n) if labels[i] not in [labels[j] for j in fidx(i)]]
+m=8; thr=np.partition(G,n-m,axis=1)[:,n-m]
+def recip(i): return {labels[j] for j in np.where(G[i]>=thr)[0] if j!=i}
+def lo_top(i,t): 
+    sc=lo_scores(qt_all[i],labels[i]); return set(sorted(classes,key=lambda c:sc[c],reverse=True)[:t])
+print(f"OFF-MANIFOLD set: {len(off)}/{n}")
+for name,fn in [("reciprocal-NN",recip),("logodds top1",lambda i:lo_top(i,1)),("logodds top2",lambda i:lo_top(i,2)),("logodds top3",lambda i:lo_top(i,3))]:
+    rec=sum(labels[i] in fn(i) for i in off); wrong=sum(len([b for b in fn(i) if b!=labels[i]]) for i in off)
+    print(f"  {name}: recover {rec}/{len(off)}  wrong/case={wrong/len(off):.2f}")
+
+# ---- reconstruct val, mine model reasoning for HEDGE (>=2 labels mentioned) ----
+val=[json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+inputs=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PRE=lcp(inputs); SUF=lcp([x[::-1] for x in inputs])[::-1]
+def ck(p): return hashlib.sha256(json.dumps({"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":{"temperature":0.0,"max_tokens":4096}},sort_keys=True,default=str).encode()).hexdigest()
+def llm(p):
+    f=CACHE/f"{ck(p)}.json"; return json.loads(f.read_text(encoding="utf-8"))["content"] if f.exists() else '{"reasoning":"MISS","final_answer":"MISS"}'
+S2=ReciprocalNNCommit(llm); S2.set_state(json.dumps({"examples":examples,"k":8}))
+from text_classification.memory_system import extract_json_field
+print("\nHEDGE analysis on val demo-path cases (labels named in reasoning):")
+tab=Counter()
+for ex in val:
+    inp=PRE+ex["question"]+SUF; gold=S2._norm(ex["answer"])
+    nb,si=S2._retrieve(inp)
+    if not S2._is_reliable(nb,si): continue  # demo path only
+    resp=llm(S2._format.__self__ and __import__("text_classification.agents.reciprocal_nn_commit",fromlist=["PROMPT_TEMPLATE"]).PROMPT_TEMPLATE.format(examples_section=S2._format(nb),input=inp))
+    reasoning=extract_json_field(resp,"reasoning"); raw=extract_json_field(resp,"final_answer")
+    ment=S2._mentioned(reasoning); pred,_=S2.predict(inp)
+    ok=S2._norm(pred)==gold
+    tab[(len(ment)>=3, ok)]+=1
+print("  (hedge=>=3 labels mentioned, ok):", dict(tab))
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto4.py 2>&1 | tail -25
+
+description: Test logodds off-manifold rescue precision and model-hedge detection on val
+
+--- output ---
+OFF-MANIFOLD set: 22/200
+  reciprocal-NN: recover 7/22  wrong/case=3.09
+  logodds top1: recover 15/22  wrong/case=0.32
+  logodds top2: recover 18/22  wrong/case=1.18
+  logodds top3: recover 20/22  wrong/case=2.09
+
+HEDGE analysis on val demo-path cases (labels named in reasoning):
+  (hedge=>=3 labels mentioned, ok): {(True, True): 9, (False, True): 31, (False, False): 1}

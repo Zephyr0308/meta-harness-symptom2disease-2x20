@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== A: class + key logic ===" && grep -n "class \|def predict\|_is_reliable\|NO_DEMO\|route\|CorroborationGatedCommit" agents/retrieval_reliability_router.py; echo; echo "=== B: class + key logic ===" && grep -n "class \|def predict\|case_hypothesis\|knowledge_hypothesis\|veto\|CorroborationGatedCommit" agents/dual_hypothesis_reconciliation.py; echo; echo "=== confirm no stale class refs ==="; grep -rn "CorroborationGatedCommit" agents/retrieval_reliability_router.py agents/dual_hypothesis_reconciliation.py || echo "none (good)"
+
+description: Grep for stale references and confirm structure
+
+--- output ---
+=== A: class + key logic ===
+11:scatter of unrelated classes (no class recurs, and even the single closest case is a
+15:So this router splits prediction into two modes driven purely by retrieval geometry:
+16:  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+18:  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+63:NO_DEMO_TEMPLATE = """Answer the following question.
+78:class RetrievalReliabilityRouter(MemorySystem):
+92:        # neighbours (0.25 == "no class appears more than twice out of eight").
+156:    def _is_reliable(
+226:            # chose a class none of its own nearest precedents back - so defer to
+264:    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+266:        if self._is_reliable(neighbors, sims):
+274:            route = "demos"
+277:            prompt = NO_DEMO_TEMPLATE.format(input=input)
+282:            route = "no_demos"
+287:            "route": route,
+
+=== B: class + key logic ===
+16:  1. case_hypothesis      - the diagnosis best supported by the retrieved cases;
+17:  2. knowledge_hypothesis - the diagnosis from the model's own expertise, ignoring
+27:neighbourhood when knowledge overrides, the corroboration/off-manifold veto is NOT
+55:- "case_hypothesis": the single answer best supported by the retrieved cases above \
+57:- "knowledge_hypothesis": the single answer you would give from your own expertise \
+59:- "final_answer": choose between them. DEFAULT to case_hypothesis, because the \
+61:knowledge_hypothesis when the specific details of the problem clearly contradict the \
+65:{{"case_hypothesis": "[...]", "knowledge_hypothesis": "[...]", "final_answer": "[your answer]"}}"""
+71:class DualHypothesisReconciliation(MemorySystem):
+187:        Guarded-style (NO corroboration/off-manifold veto): the reconciled answer is
+214:    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+221:        case_h = extract_json_field(response, "case_hypothesis")
+222:        know_h = extract_json_field(response, "knowledge_hypothesis")
+231:            "case_hypothesis": case_h,
+232:            "knowledge_hypothesis": know_h,
+
+=== confirm no stale class refs ===
+none (good)

@@ -1,0 +1,34 @@
+Read: agents\multiview_rescue_commit.py
+
+offset: 315
+limit: 28
+
+--- output ---
+315	                if self.examples:
+316	                    self._build_index()
+317	
+318	    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+319	        # Word view: demonstrations + gate (byte-identical to the frontier).
+320	        if not self.examples:
+321	            return [], []
+322	        self._ensure_index()
+323	        sims = self._mat @ self._vectorize(query)
+324	        order = np.argsort(-sims)[: self.k]
+325	        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+326	
+327	    def _char_labels(self, query: str) -> set[str]:
+328	        """Normalised labels present in the char-view top-`char_k` neighbourhood - the
+329	        independent second-opinion evidence used only for cross-view corroboration."""
+330	        if not self.examples or self._char_mat is None:
+331	            return set()
+332	        csims = self._char_mat @ self._vectorize_char(query)
+333	        order = np.argsort(-csims)[: self.char_k]
+334	        return {self._norm(self.examples[int(i)]["target"]) for i in order}
+335	
+336	    def _is_reliable(
+337	        self, neighbors: list[dict[str, str]], sims: list[float]
+338	    ) -> bool:
+339	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+340	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+341	        if not neighbors:
+342	            return False

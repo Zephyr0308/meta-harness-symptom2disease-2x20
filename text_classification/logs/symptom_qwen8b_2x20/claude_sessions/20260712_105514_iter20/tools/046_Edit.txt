@@ -1,0 +1,41 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+            df: dict[str, Counter] = {}
+            n: dict[str, int] = {}
+            for e in self.examples:
+                lab = self._norm(e["target"])
+                # profiles are keyed on the raw payload when available, else full input
+                src = e.get("raw_question", e["input"])
+                df.setdefault(lab, Counter())
+                n[lab] = n.get(lab, 0) + 1
+                for w in self._content_tokens(src):
+                    df[lab][w] += 1
+            self._class_df = df
+            self._class_n = n
+            self._profile_cache = {}
+            self._profile_n = len(self.examples)
+
+new_string:
+            df: dict[str, Counter] = {}
+            n: dict[str, int] = {}
+            tot: Counter = Counter()
+            for e in self.examples:
+                lab = self._norm(e["target"])
+                # profiles are keyed on the raw payload when available, else full input
+                src = e.get("raw_question", e["input"])
+                df.setdefault(lab, Counter())
+                n[lab] = n.get(lab, 0) + 1
+                for w in self._content_tokens(src):
+                    df[lab][w] += 1
+                    tot[w] += 1  # store-wide token-presence df (log-odds denominator)
+            self._class_df = df
+            self._class_n = n
+            self._tot_df = tot
+            self._profile_cache = {}
+            self._profile_n = len(self.examples)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

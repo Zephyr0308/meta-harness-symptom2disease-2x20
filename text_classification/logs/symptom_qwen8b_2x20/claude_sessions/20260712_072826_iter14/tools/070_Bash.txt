@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -m py_compile agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py && echo "compile OK" && cd /tmp/val && python check.py
+
+description: Recompile and re-validate both candidates
+
+--- output ---
+compile OK
+ReasoningCorroboratedCommit: 48/50  cache_miss=0  modes={'corroborated-flip': 3, 'model': 37, 'no-demo': 9, 'fallback': 1}
+   errors: [(11, 'chicken pox', 'dengue', 'model'), (35, 'allergy', 'bronchial asthma', 'no-demo')]
+ReasoningRecoveryCommit: 48/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'fallback': 1}
+   errors: [(11, 'chicken pox', 'common cold', 'profile-flip'), (35, 'allergy', 'bronchial asthma', 'no-demo')]
+ContentPosteriorCommit: 48/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'fallback': 1}
+   errors: [(11, 'chicken pox', 'common cold', 'profile-flip'), (35, 'allergy', 'bronchial asthma', 'no-demo')]

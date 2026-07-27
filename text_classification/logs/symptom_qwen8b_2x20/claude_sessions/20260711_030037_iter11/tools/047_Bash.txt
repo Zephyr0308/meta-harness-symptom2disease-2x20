@@ -1,0 +1,68 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/frontier.py 2>&1 | tail -60
+
+
+--- output ---
+router: 45/50   misses=0
+routes: {'demos': 41, 'no_demos': 9} modes: {'model': 40, 'no-demo': 9, 'fallback': 1}
+------------------------------------------------------------
+ Q: I've been having a persistent cough, trouble breathing, and fatigue. I have a fever and I've been coughing up a lot of thick, mucusy sputum. I feel pretty sick 
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=model top_sim=0.6603
+ neighbour_labels=['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+------------------------------------------------------------
+ Q: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+ GT='chicken pox' PRED='dengue' raw='[DIAGNOSIS]dengue[/DIAGNOSIS]'
+ route=demos mode=model top_sim=0.588
+ neighbour_labels=['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+------------------------------------------------------------
+ Q: I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever.
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=model top_sim=0.7859
+ neighbour_labels=['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+------------------------------------------------------------
+ Q: I have a cough that won't go away, and I'm having trouble breathing. I'm also really weak and tired, and my fever is really high. I'm coughing up a lot of mucus
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=model top_sim=0.679
+ neighbour_labels=['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+------------------------------------------------------------
+ Q: I have asthma, and I get wheezing and breathing problems. I also have headaches and fevers. I'm always tired.
+ GT='allergy' PRED='bronchial asthma' raw='[DIAGNOSIS]bronchial asthma[/DIAGNOSIS]'
+ route=no_demos mode=no-demo top_sim=0.6046
+ neighbour_labels=['allergy', 'diabetes', 'hypertension', 'chicken pox', 'psoriasis', 'chicken pox', 'hypertension', 'pneumonia']
+
+========================================================================
+pairwise_runoff: 45/50   misses=0
+routes: {'demos': 41, 'no_demos': 9} modes: {'model': 25, 'runoff-keep': 15, 'no-demo': 9, 'fallback': 1}
+------------------------------------------------------------
+ Q: I've been having a persistent cough, trouble breathing, and fatigue. I have a fever and I've been coughing up a lot of thick, mucusy sputum. I feel pretty sick 
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=runoff-keep top_sim=0.6603
+ neighbour_labels=['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+ runoff: {'A': 'pneumonia', 'R': 'bronchial asthma', 'rsup': 4, 'asup': 4, 'chosen': 'pneumonia'}
+------------------------------------------------------------
+ Q: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+ GT='chicken pox' PRED='dengue' raw='[DIAGNOSIS]dengue[/DIAGNOSIS]'
+ route=demos mode=runoff-keep top_sim=0.588
+ neighbour_labels=['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+ runoff: {'A': 'dengue', 'R': 'hypertension', 'rsup': 4, 'asup': 1, 'chosen': 'dengue'}
+------------------------------------------------------------
+ Q: I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever.
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=runoff-keep top_sim=0.7859
+ neighbour_labels=['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+ runoff: {'A': 'pneumonia', 'R': 'bronchial asthma', 'rsup': 4, 'asup': 2, 'chosen': 'pneumonia'}
+------------------------------------------------------------
+ Q: I have a cough that won't go away, and I'm having trouble breathing. I'm also really weak and tired, and my fever is really high. I'm coughing up a lot of mucus
+ GT='bronchial asthma' PRED='pneumonia' raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ route=demos mode=runoff-keep top_sim=0.679
+ neighbour_labels=['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+ runoff: {'A': 'pneumonia', 'R': 'bronchial asthma', 'rsup': 4, 'asup': 3, 'chosen': 'pneumonia'}
+------------------------------------------------------------
+ Q: I have asthma, and I get wheezing and breathing problems. I also have headaches and fevers. I'm always tired.
+ GT='allergy' PRED='bronchial asthma' raw='[DIAGNOSIS]bronchial asthma[/DIAGNOSIS]'
+ route=no_demos mode=no-demo top_sim=0.6046
+ neighbour_labels=['allergy', 'diabetes', 'hypertension', 'chicken pox', 'psoriasis', 'chicken pox', 'hypertension', 'pneumonia']
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

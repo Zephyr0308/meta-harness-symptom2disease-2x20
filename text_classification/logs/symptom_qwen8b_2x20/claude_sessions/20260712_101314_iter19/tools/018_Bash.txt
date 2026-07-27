@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== claude_probe ===" && ls logs/symptom_qwen8b_2x20/claude_probe/ 2>/dev/null | head && echo "=== inner_loop signature for temperature ===" && grep -n "temperature\|def predict\|call_llm\|def _call\|max_workers" inner_loop.py | head -40
+
+description: Check probe dir and inner_loop temperature handling
+
+--- output ---
+=== claude_probe ===
+20260712_042532_probe_sonnet
+20260712_042534_probe_opus
+20260712_042551_probe_nokey_sonnet
+20260712_042552_probe_nokey_opus
+20260712_043743_probe_after_proxy_opus
+20260712_043834_probe_explicit_proxy_opus
+=== inner_loop signature for temperature ===
+114:    max_workers: int = 32,
+180:                memory, val_examples, check_answer, max_workers
+223:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+233:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+287:    max_workers: int = 32,
+303:        max_workers: Max parallel workers for batch predictions
+321:            max_workers=max_workers,
+332:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+346:            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+433:    max_workers: int = 32,
+445:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+479:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+572:        "--temperature",
+575:        help="LLM temperature (overrides model default)",
+580:        default=cfg["inner_loop"].get("max_workers", 32),
+682:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+701:        max_workers=args.max_workers,
+730:                max_workers=args.max_workers,
+751:                    max_workers=args.max_workers,
+780:            max_workers=args.max_workers,
+787:            memory, val_examples, evaluator, max_workers=args.max_workers
+793:            memory, test_examples, evaluator, max_workers=args.max_workers

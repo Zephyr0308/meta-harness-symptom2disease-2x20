@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "import numpy; print('plain python numpy', numpy.__version__)" 2>&1 | head -3; echo "---"; cd "<LOCAL_REPO>\reference_examples"; timeout 120 uv run python -c "import numpy, text_classification; print('uv numpy OK', numpy.__version__)" 2>&1 | tail -5
+
+description: Check numpy in plain python and uv environment
+
+--- output ---
+plain python numpy 2.4.2
+---
+timeout: failed to run command 'uv': No such file or directory
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

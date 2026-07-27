@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; echo "=== validate discriminative_rescue_commit ==="; "$PY" -c "from text_classification.agents.discriminative_rescue_commit import *; print('OK')" 2>&1 | tail -1; echo "=== validate content_recovered_commit ==="; "$PY" -c "from text_classification.agents.content_recovered_commit import *; print('OK')" 2>&1 | tail -1; echo "=== cleanup prototypes ==="; rm -f /tmp/recon.py /tmp/recon2.py /tmp/proto.py /tmp/proto2.py /tmp/proto3.py /tmp/proto4.py /tmp/proto5.py /tmp/proto6.py /tmp/proto8.py /tmp/verify1.py /tmp/inspect_diab.py /tmp/verify_both.py && echo "cleaned"; ls /tmp/*.py 2>/dev/null | wc -l
+
+description: Run skill validate command and clean up prototype scripts
+
+--- output ---
+=== validate discriminative_rescue_commit ===
+OK
+=== validate content_recovered_commit ===
+OK
+=== cleanup prototypes ===
+cleaned
+1
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

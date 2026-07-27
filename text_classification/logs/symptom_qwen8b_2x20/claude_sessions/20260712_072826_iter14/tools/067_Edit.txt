@@ -1,0 +1,19 @@
+Edit: agents\reasoning_corroborated_commit.py
+
+replace_all: False
+old_string:
+                # Parse the model's reasoning differential (its self-generated shortlist)
+                # from the SAME response - no extra LLM call. Fall back to the full
+                # response text if the JSON reasoning field is empty/unparsable.
+                reasoning = extract_json_field(response, "reasoning")
+                mentioned = self._mentioned(reasoning if reasoning else response)
+
+new_string:
+                # Parse the model's reasoning differential (its self-generated shortlist)
+                # from the SAME response - no extra LLM call, generation unchanged.
+                reasoning = extract_json_field(response, "reasoning")
+                mentioned = self._mentioned(reasoning)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_corroborated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

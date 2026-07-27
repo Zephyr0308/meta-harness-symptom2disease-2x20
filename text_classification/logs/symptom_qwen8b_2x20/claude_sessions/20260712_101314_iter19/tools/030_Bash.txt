@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | head -3; python -c "import litellm; print('litellm ok')" 2>&1 | head -3; echo "=== search uv ==="; find /c<LOCAL_USER> -maxdepth 5 -iname "uv.exe" 2>/dev/null | head; ls /c<LOCAL_USER>/AppData/Roaming/uv 2>/dev/null; echo "=== pipx/scripts ==="; ls /c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/ 2>/dev/null | grep -i uv
+
+description: Check deps and locate uv
+
+--- output ---
+numpy 2.4.2
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import litellm; print('litellm ok')
+=== search uv ===
+=== pipx/scripts ===

@@ -1,0 +1,64 @@
+Edit: agents\retrieval_reliability_router.py
+
+replace_all: False
+old_string:
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class CorroborationGatedCommit(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-corroboration-gated commitment layer."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+
+new_string:
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+# Demonstration-free prompt used when retrieval is deemed unreliable. Kept
+# byte-identical to the standard no-memory baseline so the model reasons purely from
+# the task description (which already carries the option set) and its own knowledge.
+NO_DEMO_TEMPLATE = """Answer the following question.
+
+{input}
+
+**Answer in this exact JSON format:**
+{{
+  "reasoning": "[Your chain of thought / reasoning process]",
+  "final_answer": "[Your concise final answer here]"
+}}
+"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        self.examples: list[dict[str, str]] = []
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_reliability_router.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\symptom_profile_commit\qwen3-8b" && echo "=== LINE COUNT ===" && wc -l log.jsonl && echo "=== FIRST LINE KEYS ===" && head -1 log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.read()); print(list(d.keys()))"
+
+
+--- output ---
+=== LINE COUNT ===
+205 log.jsonl
+=== FIRST LINE KEYS ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

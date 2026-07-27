@@ -1,0 +1,56 @@
+Read: benchmark.py
+
+offset: 218
+limit: 50
+
+--- output ---
+218	
+219	
+220	def load_results(base_dir: Path, filename: str = "val.json") -> dict:
+221	    """Load results from hierarchical dir structure.
+222	
+223	    Globs base_dir/**/filename, parses path to extract (dataset, memory, model, seed).
+224	    Returns dict: (model, dataset, memory) -> data dict (with 'accuracy' field).
+225	    """
+226	    results = {}
+227	    for filepath in base_dir.rglob(filename):
+228	        parsed = parse_run_path(base_dir, filepath)
+229	        if not parsed:
+230	            continue
+231	        try:
+232	            data = json.loads(filepath.read_text())
+233	            key = (parsed["model"], parsed["dataset"], parsed["memory"])
+234	            results[key] = data
+235	        except (json.JSONDecodeError, KeyError):
+236	            continue
+237	    return results
+238	
+239	
+240	# Reference results from mce_reproduce (Qwen3.5-27B, 3 datasets)
+241	# Context chars are avg across LawBench, Symptom2Disease, USPTO
+242	MCE_REF_METHODS = [
+243	    ("No Context", 0),
+244	    ("Few-shot (N=4)", 1176),
+245	    ("Few-shot (N=16)", 4113),
+246	    ("Few-shot (N=64)", 17455),
+247	    ("ACE (9)", 202968),
+248	    ("MCE", 114028),
+249	]
+250	MCE_REFERENCE = {
+251	    ("USPTO", "No Context"): 11.0,
+252	    ("USPTO", "Few-shot (N=4)"): 13.0,
+253	    ("USPTO", "Few-shot (N=16)"): 15.0,
+254	    ("USPTO", "Few-shot (N=64)"): 12.0,
+255	    ("USPTO", "ACE (9)"): 16.0,
+256	    ("USPTO", "MCE"): 14.0,
+257	    ("Symptom2Disease", "No Context"): 67.0,
+258	    ("Symptom2Disease", "Few-shot (N=4)"): 67.5,
+259	    ("Symptom2Disease", "Few-shot (N=16)"): 73.6,
+260	    ("Symptom2Disease", "Few-shot (N=64)"): 79.7,
+261	    ("Symptom2Disease", "ACE (9)"): 77.8,
+262	    ("Symptom2Disease", "MCE"): 83.0,
+263	    ("LawBench", "No Context"): 3.0,
+264	    ("LawBench", "Few-shot (N=4)"): 5.0,
+265	    ("LawBench", "Few-shot (N=16)"): 16.0,
+266	    ("LawBench", "Few-shot (N=64)"): 17.0,
+267	    ("LawBench", "ACE (9)"): 29.0,

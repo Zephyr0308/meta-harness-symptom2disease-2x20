@@ -1,0 +1,73 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" - << 'PYEOF' 2>&1 | tail -40
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit
+from text_classification.agents.consensus_primed_commit import ConsensusPrimedCommit
+
+captured = {}
+def make_recorder(answer):
+    def llm(prompt):
+        captured['prompt'] = prompt
+        return '{"reasoning":"x","final_answer":"%s"}' % answer
+    return llm
+
+# Training batch: neighborhood will be dominated by asthma; model picks pneumonia (corroborated -> kept)
+train = [
+    {"input":"cough wheeze breathless chest tight","ground_truth":"bronchial asthma","raw_question":"cough wheeze"},
+    {"input":"cough wheeze breathless attacks","ground_truth":"bronchial asthma","raw_question":"cough attacks"},
+    {"input":"cough phlegm fever chest","ground_truth":"pneumonia","raw_question":"cough fever"},
+    {"input":"rash itching swelling reaction","ground_truth":"drug reaction","raw_question":"rash reaction"},
+]
+
+print("=== CorroborationGatedCommit ===")
+m = CorroborationGatedCommit(make_recorder("pneumonia"), k=3)
+m.learn_from_batch(train)
+# query similar to asthma cluster; model says pneumonia (present in neigh) -> kept (model)
+ans, meta = m.predict("cough wheeze breathless chest tight")
+print("model=pneumonia (corroborated):", ans, meta['resolution'])
+# now model says an OFF-MANIFOLD label 'malaria' not in any neighbor -> veto to nearest
+m2 = CorroborationGatedCommit(make_recorder("malaria"), k=3)
+m2.learn_from_batch(train)
+ans2, meta2 = m2.predict("cough wheeze breathless chest tight")
+print("model=malaria (off-manifold) -> veto:", ans2, meta2['resolution'])
+
+print("\n=== ConsensusPrimedCommit ===")
+c = ConsensusPrimedCommit(make_recorder("bronchial asthma"), k=3)
+c.learn_from_batch(train)
+ans3, meta3 = c.predict("cough wheeze breathless chest tight")
+print("answer:", ans3, "mode:", meta3['resolution'])
+print("--- consensus block present in prompt? ---")
+for line in captured['prompt'].splitlines():
+    if 'precedent summary' in line.lower() or 'recorded answers' in line.lower() or 'leading candidates' in line.lower():
+        print("  >>", line)
+# off-manifold veto in candidate 2 too
+c2 = ConsensusPrimedCommit(make_recorder("jaundice"), k=3)
+c2.learn_from_batch(train)
+a4,m4 = c2.predict("cough wheeze breathless chest tight")
+print("cand2 model=jaundice (off-manifold) -> veto:", a4, m4['resolution'])
+# cold start (no examples) must not crash
+c3 = ConsensusPrimedCommit(make_recorder("anything"), k=3)
+a5,m5 = c3.predict("some symptoms")
+print("cold start ok:", repr(a5), m5['resolution'], "num_retrieved=", m5['num_retrieved'])
+# state round-trip
+s = c.get_state(); c.set_state(s); print("state round-trip OK")
+PYEOF
+
+description: Functional smoke test of both candidates with stub LLM
+
+--- output ---
+=== CorroborationGatedCommit ===
+model=pneumonia (corroborated): pneumonia model
+model=malaria (off-manifold) -> veto: bronchial asthma fallback
+
+=== ConsensusPrimedCommit ===
+answer: bronchial asthma mode: model
+--- consensus block present in prompt? ---
+  >> **Retrieved precedent summary:**
+  >> Among the 3 most similar past cases, the recorded answers were: bronchial asthma (x2), pneumonia (x1).
+  >> - Treat the specific details of the problem as your primary evidence. The precedent summary reflects surface similarity of past cases; use it mainly to break a genuine tie between closely-matched candidates, not to override clear evidence.
+cand2 model=jaundice (off-manifold) -> veto: bronchial asthma fallback
+cold start ok: 'anything' model num_retrieved= 0
+state round-trip OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

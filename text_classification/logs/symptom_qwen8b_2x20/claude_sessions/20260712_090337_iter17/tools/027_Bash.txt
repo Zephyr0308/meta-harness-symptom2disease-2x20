@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; ls -d .venv 2>/dev/null; ls ../*.toml ./*.toml 2>/dev/null; echo "--- find uv ---"; ls "$HOME/.local/bin/uv"* 2>/dev/null; ls "$HOME/.cargo/bin/uv"* 2>/dev/null; find /c<LOCAL_USER> -maxdepth 4 -name "uv.exe" 2>/dev/null | head -3; echo "--- pkg parent ---"; ls ..  | head
+
+description: Locate uv and package layout for validation
+
+--- output ---
+./pyproject.toml
+--- find uv ---
+--- pkg parent ---
+terminal_bench_2
+text_classification

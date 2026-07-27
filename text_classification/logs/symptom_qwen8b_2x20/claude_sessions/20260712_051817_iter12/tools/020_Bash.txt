@@ -1,0 +1,24 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification/data" && ls -la && echo "===" && find . -iname "*symptom*" 2>/dev/null | head
+
+
+--- output ---
+total 80
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 08:55 ..
+-rw-r--r-- 1 fader 197609   935 Jul  9 14:25 README.md
+-rw-r--r-- 1 fader 197609  1595 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 __pycache__
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 aegis2
+-rw-r--r-- 1 fader 197609  5615 Jul  9 14:25 api.py
+-rw-r--r-- 1 fader 197609  9555 Jul  9 14:25 constants.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 crime_prediction
+-rw-r--r-- 1 fader 197609  6327 Jul  9 14:25 evaluators.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 finer
+-rw-r--r-- 1 fader 197609 16509 Jul  9 14:25 loaders.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 symptom_diagnosis
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 uspto
+===
+./symptom_diagnosis

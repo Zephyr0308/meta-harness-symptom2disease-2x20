@@ -1,0 +1,81 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/recon_val.py << 'PYEOF'
+import json, re, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd().parent))  # so 'text_classification' package importable
+from text_classification.data import load_dataset_splits_3way
+from text_classification.llm import ProviderLLM
+from text_classification.agents.similarity_retrieval import SimilarityRetrieval, PROMPT_TEMPLATE
+
+CANON = ['drug reaction','allergy','chicken pox','diabetes','psoriasis','hypertension','cervical spondylosis','bronchial asthma','varicose veins','malaria','dengue','arthritis','impetigo','fungal infection','common cold','gastroesophageal reflux disease','urinary tract infection','typhoid','pneumonia','peptic ulcer disease','jaundice','migraine']
+canon_norm = {re.sub(r'\s+',' ',c.lower().strip()):c for c in CANON}
+
+def norm(v):
+    v=str(v).lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+def extract_fa(text):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+    except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"', text)
+    return m[-1] if m else text
+
+# 1. load splits exactly like inner_loop (seed 42, 200/50/212)
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+print('train',len(tr),'val',len(va))
+
+# 2. build + train frontier memory (offline: just stores)
+mem = SimilarityRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{ 'input':e['input'],'ground_truth':e['target'], **({'raw_question':e['raw_question']} if 'raw_question' in e else {})} for e in tr])
+
+# 3. cache reader
+prov = ProviderLLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1')
+KW={'temperature':0.0,'max_tokens':4096}
+def cached_response(prompt):
+    p = prov._cache_path(prompt, None, KW)
+    d = prov._load_cache(p)
+    return d['content'] if d else None
+
+# 4. reconstruct each val prompt and look up cache
+hits=0; miss=0; correct=0; confus=[]
+for e in va:
+    neighbors = mem._retrieve(e['input'])
+    prompt = PROMPT_TEMPLATE.format(examples_section=mem._format(neighbors), input=e['input'])
+    resp = cached_response(prompt)
+    if resp is None:
+        miss+=1; continue
+    hits+=1
+    fa = norm(extract_fa(resp))
+    m=re.search(r'\[diagnosis\](.*?)\[/diagnosis\]', fa)
+    if m: fa=norm(m.group(1))
+    tgt=norm(e['target'])
+    ok = (fa==tgt)
+    correct+=ok
+    if not ok:
+        confus.append((tgt, fa))
+print(f'cache hits {hits}/{len(va)}  miss {miss}')
+print(f'reconstructed val acc: {correct}/{hits} = {correct/max(hits,1):.3f}')
+print()
+print('=== MISCLASSIFICATIONS (true -> predicted) ===')
+for t,p in sorted(confus):
+    flag = '' if p in canon_norm else '  [NON-CANONICAL]'
+    print(f'  {t:35s} -> {p}{flag}')
+PYEOF
+python /tmp/recon_val.py
+
+description: Reconstruct frontier val confusion matrix from cache
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\recon_val.py", line 4, in <module>
+    from text_classification.data import load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\__init__.py", line 3, in <module>
+    from .api import load_dataset_for_eval, load_dataset_splits, load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\api.py", line 11, in <module>
+    from .loaders import load_mce_dataset, load_transfer_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\loaders.py", line 8, in <module>
+    from datasets import load_dataset
+ModuleNotFoundError: No module named 'datasets'

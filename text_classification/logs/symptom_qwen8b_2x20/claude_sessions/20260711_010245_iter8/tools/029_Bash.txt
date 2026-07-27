@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; rm -f _proto.py _proto2.py _proto3.py; echo "cleaned"
+
+description: Delete prototype scripts
+
+--- output ---
+cleaned

@@ -1,0 +1,137 @@
+Edit: agents\global_content_fallback.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        content_order: list[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident on-manifold path is unchanged from the frontier; `mentioned` (labels
+        named in the model's reasoning) and `content_order` (the global content-classifier
+        ranking of ALL classes) are consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        nbr_norm = {self._norm(l) for l in labels}
+        content_top = set(content_order[: self.content_topm])
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            nlab = self._norm(lab)
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if nlab in nbr_norm:
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {nlab}:
+                return lab, "kept-offmanifold"
+            # CONTENT RESCUE (new): the global content classifier independently ranks A in
+            # its top-M -> a holistic content model corroborates A, so keep it rather than
+            # discard a correct rare-class pick the noisy local store failed to surface.
+            if nlab in content_top:
+                return lab, "content-rescue"
+            if labels:
+                # VETO TARGET (new): fall back to the neighbourhood label the global content
+                # classifier scores best (a stronger classifier than nearest-precedent),
+                # defaulting to the nearest precedent when content gives no signal.
+                best = self._content_best(list(nbr_norm), content_order)
+                if best is not None:
+                    return self._label_norm.get(best, best), "veto"
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            # FALLBACK (new): commit the neighbourhood label with the best global content
+            # score instead of the nearest-first plurality; nearest-first if no signal.
+            best = self._content_best(list(nbr_norm), content_order)
+            if best is not None:
+                return self._label_norm.get(best, best), "fallback"
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\global_content_fallback.py has been updated successfully. (file state is current in your context — no need to Read it back)

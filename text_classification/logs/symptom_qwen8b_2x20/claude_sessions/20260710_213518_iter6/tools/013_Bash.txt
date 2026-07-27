@@ -1,0 +1,26 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== type counts ==="; cat guarded_commit_retrieval/qwen3-8b/log.jsonl | python -c "
+import sys,json
+from collections import Counter
+types=Counter()
+lines=[json.loads(l) for l in sys.stdin]
+for d in lines:
+    types[d.get('type','?')]+=1
+print('total', len(lines), 'types', dict(types))
+print()
+# show keys of an eval/prediction type
+for d in lines:
+    if d.get('type') not in ('run_start','run_end','epoch_start','epoch_end'):
+        print('SAMPLE type=',d.get('type'),'KEYS:', list(d.keys()))
+        break
+"
+
+description: Show log entry types and prediction keys
+
+--- output ---
+=== type counts ===
+total 205 types {'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+
+SAMPLE type= meta KEYS: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

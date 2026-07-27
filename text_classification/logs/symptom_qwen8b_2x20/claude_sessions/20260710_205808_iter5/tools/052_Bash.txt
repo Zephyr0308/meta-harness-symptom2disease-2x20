@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== report lines ==="; wc -l logs/symptom_qwen8b_2x20/reports/iteration_4.md; echo "=== final import/instantiate smoke test ==="; python -c "
+import sys, types, importlib, json
+from pathlib import Path
+ROOT = Path(r'<LOCAL_REPO>\reference_examples'); sys.path.insert(0,str(ROOT))
+s=types.ModuleType('text_classification.llm'); s.LLMCallable=object; sys.modules['text_classification.llm']=s
+import text_classification
+ap=types.ModuleType('text_classification.agents'); ap.__path__=[str(ROOT/'text_classification'/'agents')]; sys.modules['text_classification.agents']=ap
+from text_classification.memory_system import MemorySystem
+for name,cls in [('bm25_commit_retrieval','Bm25CommitRetrieval'),('subword_ngram_retrieval','SubwordNgramRetrieval')]:
+    m=importlib.import_module(f'text_classification.agents.{name}'); C=getattr(m,cls)
+    assert issubclass(C,MemorySystem)
+    obj=C(llm=lambda p:'{\"final_answer\":\"x\"}'); assert callable(obj.predict) and callable(obj.learn_from_batch)
+    print(f'  OK: {name}.{cls} (k={obj.k})')
+print('BOTH AGENTS IMPORT + INSTANTIATE OK')
+"
+
+description: Final report length and agent smoke test
+
+--- output ---
+=== report lines ===
+30 logs/symptom_qwen8b_2x20/reports/iteration_4.md
+=== final import/instantiate smoke test ===
+  OK: bm25_commit_retrieval.Bm25CommitRetrieval (k=8)
+  OK: subword_ngram_retrieval.SubwordNgramRetrieval (k=8)
+BOTH AGENTS IMPORT + INSTANTIATE OK

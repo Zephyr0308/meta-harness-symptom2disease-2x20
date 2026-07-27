@@ -1,0 +1,157 @@
+Bash
+
+command:
+cat > "$TEMP/proto_iter16.py" << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+EX = json.load(open(MEM, encoding="utf-8"))["examples"]
+N = len(EX)
+TOK = re.compile(r"[a-z0-9]+")
+def tok(t): return TOK.findall(t.lower())
+inputs = [e["input"] for e in EX]
+labels = [e["target"] for e in EX]
+
+def build_tfidf(texts):
+    toks=[tok(t) for t in texts]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return mat, vocab, idf
+
+# char n-gram view (boilerplate-stripped payload). Strip common affix.
+def common_prefix(strs):
+    if not strs: return ""
+    s1=min(strs); s2=max(strs); i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+def common_suffix(strs):
+    r=[s[::-1] for s in strs]; return common_prefix(r)[::-1]
+pre=common_prefix(inputs); suf=common_suffix(inputs)
+payloads=[i[len(pre):len(i)-len(suf)] for i in inputs]
+
+def char_ngrams(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower())
+    out=[]
+    for n_ in range(lo,hi+1):
+        for i in range(len(t)-n_+1): out.append(t[i:i+n_])
+    return out
+def build_char(texts):
+    toks=[char_ngrams(t) for t in texts]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r]);
+        if nrm>0: mat[r]/=nrm
+    return mat, vocab, idf
+
+Wmat,_,_ = build_tfidf(inputs)
+Cmat,_,_ = build_char(payloads)
+K=8
+
+def loo_sims(mat, i):
+    v=mat[i]
+    s=mat@v
+    s[i]=-1e9
+    return s
+
+# ---- Baseline: word-TFIDF top-K ----
+rec_word=0; top1=0
+true_support=Counter()  # raw support of true class among K when true in topK
+for i in range(N):
+    s=loo_sims(Wmat,i)
+    order=np.argsort(-s)[:K]
+    nl=[labels[j] for j in order]
+    if labels[i]==nl[0]: top1+=1
+    if labels[i] in nl:
+        rec_word+=1
+        true_support[nl.count(labels[i])]+=1
+print(f"[word] top1={top1/N:.3f} recall@8={rec_word/N:.3f}")
+print(f"[word] when-true-in-top8, raw support dist: {dict(sorted(true_support.items()))}")
+
+# ---- Multi-view union recall ----
+rec_char=0; rec_union=0
+for i in range(N):
+    sw=loo_sims(Wmat,i); sc=loo_sims(Cmat,i)
+    ow=set(int(j) for j in np.argsort(-sw)[:K]); oc=set(int(j) for j in np.argsort(-sc)[:K])
+    lw=[labels[j] for j in ow]; lc=[labels[j] for j in oc]
+    if labels[i] in lc: rec_char+=1
+    if labels[i] in (set(lw)|set(lc)): rec_union+=1
+print(f"[char] recall@8={rec_char/N:.3f}   [word|char union labels] recall@8={rec_union/N:.3f}")
+
+# ---- Graph label propagation ----
+# Build store adjacency on the fly per fold: row-normalized cosine among the 199, then
+# personalized propagation seeded by query->store sims. Compare argmax-among-supported.
+def graph_support(mat, i, K=8, hops=2, restart=0.5, mutual_k=10):
+    s=loo_sims(mat,i)  # query -> all (self=-1e9)
+    idx=[j for j in range(N) if j!=i]
+    sub=mat[idx]                       # 199 x V
+    A=sub@sub.T                        # 199x199 cosine
+    np.fill_diagonal(A,0.0)
+    # sparsify: keep top mutual_k per row
+    for r in range(A.shape[0]):
+        thr=np.sort(A[r])[-mutual_k] if A.shape[0]>mutual_k else -1
+        A[r][A[r]<thr]=0.0
+    rowsum=A.sum(1,keepdims=True); rowsum[rowsum==0]=1
+    P=A/rowsum
+    seed=s[idx].copy(); seed[seed<0]=0
+    if seed.sum()==0: seed=np.ones_like(seed)
+    seed/=seed.sum()
+    r_=seed.copy()
+    for _ in range(hops):
+        r_=restart*seed+(1-restart)*(P.T@r_)
+    # aggregate mass by label
+    mass=defaultdict(float)
+    for pos,j in enumerate(idx): mass[labels[j]]+=r_[pos]
+    # neighbourhood-supported classes (raw topK)
+    order=np.argsort(-s)[:K]; nl=[labels[j] for j in order]
+    supported=set(nl)
+    # rank supported classes by graph mass
+    ranked=sorted(supported,key=lambda c:-mass[c])
+    return nl, ranked, mass
+
+# metric: among cases where true is in topK but NOT the raw plurality,
+# does graph mass rank true class #1 among supported? (proxy for better corroboration)
+raw_plur_correct=0; graph_top_correct=0; n_true_in=0
+raw_rank_true=[]; graph_rank_true=[]
+for i in range(N):
+    nl, ranked, mass = graph_support(Wmat,i)
+    if labels[i] not in nl: continue
+    n_true_in+=1
+    # raw plurality among supported
+    cnt=Counter(nl); raw_ranked=sorted(set(nl),key=lambda c:(-cnt[c]))
+    if raw_ranked[0]==labels[i]: raw_plur_correct+=1
+    if ranked[0]==labels[i]: graph_top_correct+=1
+    raw_rank_true.append(raw_ranked.index(labels[i]))
+    graph_rank_true.append(ranked.index(labels[i]))
+print(f"[among {n_true_in} true-in-top8] raw-plurality picks true: {raw_plur_correct/n_true_in:.3f}")
+print(f"[among {n_true_in} true-in-top8] graph-mass  picks true: {graph_top_correct/n_true_in:.3f}")
+print(f"[mean rank of true among supported] raw={np.mean(raw_rank_true):.3f} graph={np.mean(graph_rank_true):.3f}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python "$TEMP/proto_iter16.py"
+
+description: Run LOO prototype: baseline, multi-view union, graph propagation
+
+--- output ---
+[word] top1=0.700 recall@8=0.890
+[word] when-true-in-top8, raw support dist: {1: 30, 2: 35, 3: 35, 4: 22, 5: 20, 6: 21, 7: 14, 8: 1}
+[char] recall@8=0.915   [word|char union labels] recall@8=0.930
+[among 178 true-in-top8] raw-plurality picks true: 0.663
+[among 178 true-in-top8] graph-mass  picks true: 0.157
+[mean rank of true among supported] raw=0.747 graph=2.185

@@ -1,0 +1,67 @@
+Bash
+
+command:
+cd /tmp/proto && cat > runnerup.py << 'PYEOF'
+import json, re
+recs=json.load(open("recs.json"))
+LABELS=["drug reaction","allergy","chicken pox","diabetes","psoriasis","hypertension",
+"cervical spondylosis","bronchial asthma","varicose veins","malaria","dengue","arthritis",
+"impetigo","fungal infection","common cold","gastroesophageal reflux disease",
+"urinary tract infection","typhoid","pneumonia","peptic ulcer disease","jaundice","migraine"]
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+def extract_field(t,f):
+    try:
+        d=json.loads(t)
+        if isinstance(d,dict) and f in d: return str(d[f])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",t)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and f in d: return str(d[f])
+        except: pass
+    return ""
+def model_label(t):
+    fa=extract_field(t,"final_answer")
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",fa,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    return norm(fa)
+from collections import Counter
+print("=== For each ERROR: is GT mentioned in reasoning? does neighborhood consensus point to GT? ===")
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"]); neigh=[norm(x) for x in r["neigh"]]
+    if ml==gt: continue
+    rz=extract_field(r["resp"],"reasoning").lower()
+    if not rz: rz=r["resp"].lower()
+    gt_in_reason= gt in rz
+    cnt=Counter(neigh); mx=max(cnt.values()); plur=[l for l in neigh if cnt[l]==mx][0]
+    print(f"GT={gt:16} model={ml:16} gt_in_reason={gt_in_reason}  neigh_plurality={plur}({cnt[plur]}/8) gt_count={cnt.get(gt,0)}")
+    # count how many times each mention
+    ments={l:rz.count(l) for l in LABELS if l in rz}
+    top=sorted(ments.items(),key=lambda x:-x[1])[:4]
+    print(f"    reasoning mentions: {top}")
+PYEOF
+python runnerup.py
+
+description: Check if GT is a considered runner-up in error reasoning
+
+--- output ---
+=== For each ERROR: is GT mentioned in reasoning? does neighborhood consensus point to GT? ===
+GT=drug reaction    model=diabetes         gt_in_reason=True  neigh_plurality=peptic ulcer disease(2/8) gt_count=0
+    reasoning mentions: [('diabetes', 2), ('drug reaction', 1)]
+GT=bronchial asthma model=pneumonia        gt_in_reason=False  neigh_plurality=bronchial asthma(4/8) gt_count=4
+    reasoning mentions: [('pneumonia', 2)]
+GT=diabetes         model=                 gt_in_reason=False  neigh_plurality=diabetes(3/8) gt_count=3
+    reasoning mentions: [('bronchial asthma', 86), ('common cold', 51), ('fungal infection', 42), ('drug reaction', 4)]
+GT=drug reaction    model=malaria          gt_in_reason=False  neigh_plurality=malaria(2/8) gt_count=0
+    reasoning mentions: [('malaria', 2)]
+GT=chicken pox      model=dengue           gt_in_reason=False  neigh_plurality=hypertension(4/8) gt_count=0
+    reasoning mentions: [('dengue', 2)]
+GT=bronchial asthma model=pneumonia        gt_in_reason=True  neigh_plurality=bronchial asthma(4/8) gt_count=4
+    reasoning mentions: [('pneumonia', 2), ('bronchial asthma', 1)]
+GT=dengue           model=malaria          gt_in_reason=True  neigh_plurality=malaria(2/8) gt_count=1
+    reasoning mentions: [('malaria', 3), ('dengue', 1), ('typhoid', 1)]
+GT=bronchial asthma model=pneumonia        gt_in_reason=True  neigh_plurality=bronchial asthma(4/8) gt_count=4
+    reasoning mentions: [('pneumonia', 3), ('bronchial asthma', 1)]
+GT=allergy          model=bronchial asthma gt_in_reason=False  neigh_plurality=hypertension(2/8) gt_count=1
+    reasoning mentions: [('bronchial asthma', 2)]

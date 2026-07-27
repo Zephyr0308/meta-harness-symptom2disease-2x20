@@ -1,0 +1,30 @@
+Edit: logs\symptom_qwen8b_2x20\pending_eval.json
+
+replace_all: False
+old_string: JSON_PLACEHOLDER
+new_string:
+{
+  "iteration": 5,
+  "candidates": [
+    {
+      "name": "bm25_commit_retrieval",
+      "file": "agents/bm25_commit_retrieval.py",
+      "hypothesis": "Ranking retrieval by Okapi BM25 (k1=1.5, b=0.75) over the boilerplate-stripped payload - adding term-frequency saturation, document-length normalisation, and a BM25 IDF that collapses toward zero for corpus-constant tokens - selects sharper, template-blind neighbours than the frontier's word TF-IDF cosine over the full input, while keeping the full-text demonstrations and the guarded output layer byte-identical. Offline leave-one-out over the 200 stored cases shows nearest-neighbour label accuracy rising 0.70 -> 0.76 and true-class recall@8 0.89 -> 0.905. Refuted if val <= 84.0 (guarded_commit_retrieval).",
+      "axis": "exploitation",
+      "base_system": "guarded_commit_retrieval",
+      "components": ["bm25-okapi", "probabilistic-retrieval", "tf-saturation", "length-normalization", "boilerplate-blind-idf", "payload-isolation", "vectors-only-strip", "guarded-commit"]
+    },
+    {
+      "name": "subword_ngram_retrieval",
+      "file": "agents/subword_ngram_retrieval.py",
+      "hypothesis": "Representing each case as a bag of character 3-5-grams (TF-IDF cosine) over the boilerplate-stripped payload matches shared morphology and word-fragments that whole-word cosine misses (different word forms / near-synonyms), giving better neighbours on short lexically-varied free-text, while demonstrations and the guarded output layer stay identical to the frontier. Offline leave-one-out shows top-1 neighbour label accuracy 0.70 -> 0.765 and recall@8 0.89 -> 0.915 - the best single ranker measured. Refuted if val <= 84.0 (guarded_commit_retrieval).",
+      "axis": "exploration",
+      "base_system": "guarded_commit_retrieval",
+      "components": ["char-ngram", "subword-features", "fuzzy-lexical-match", "morphology-robust", "tfidf-cosine", "payload-isolation", "vectors-only-strip", "guarded-commit"]
+    }
+  ]
+}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,158 @@
+Read: data\api.py
+
+
+--- output ---
+1	"""Dataset entrypoints used by inner_loop.py."""
+2	
+3	from __future__ import annotations
+4	
+5	import random
+6	from collections import defaultdict
+7	from collections.abc import Callable
+8	
+9	from .constants import MCE_TASKS, TRANSFER_TASKS
+10	from .evaluators import get_evaluator
+11	from .loaders import load_mce_dataset, load_transfer_dataset
+12	
+13	
+14	def _balanced_subsample(examples: list[dict], num: int, seed: int = 42) -> list[dict]:
+15	    by_label = defaultdict(list)
+16	    for example in examples:
+17	        by_label[example["target"]].append(example)
+18	    rng = random.Random(seed)
+19	    for label in by_label:
+20	        rng.shuffle(by_label[label])
+21	
+22	    labels = sorted(by_label)
+23	    base = num // len(labels)
+24	    remainder = num % len(labels)
+25	    result = []
+26	    for index, label in enumerate(labels):
+27	        take = base + (1 if index < remainder else 0)
+28	        result.extend(by_label[label][:take])
+29	
+30	    if len(result) < num:
+31	        used = {id(example) for example in result}
+32	        for label in labels:
+33	            for example in by_label[label]:
+34	                if id(example) in used:
+35	                    continue
+36	                result.append(example)
+37	                used.add(id(example))
+38	                if len(result) >= num:
+39	                    break
+40	            if len(result) >= num:
+41	                break
+42	
+43	    rng.shuffle(result)
+44	    return result[:num]
+45	
+46	
+47	def _with_context(examples: list[dict]) -> list[dict]:
+48	    result = []
+49	    for example in examples:
+50	        text = example["input"]
+51	        if example.get("context"):
+52	            text = f"{example['context']}\n\n{text}"
+53	        result.append({"input": text, "target": example["target"]})
+54	    return result
+55	
+56	
+57	def load_dataset_for_eval(
+58	    task: str,
+59	    num_examples: int | None = None,
+60	    shuffle_seed: int | None = None,
+61	) -> tuple[list[dict], Callable]:
+62	    if task in MCE_TASKS:
+63	        examples = _with_context(load_mce_dataset(task))
+64	    elif task in TRANSFER_TASKS:
+65	        examples = _with_context(load_transfer_dataset(task))
+66	    else:
+67	        raise ValueError(f"Unknown task: {task}")
+68	
+69	    if shuffle_seed is not None:
+70	        random.Random(shuffle_seed).shuffle(examples)
+71	    if num_examples is not None:
+72	        examples = examples[:num_examples]
+73	    return examples, get_evaluator(task)
+74	
+75	
+76	def load_dataset_splits(
+77	    task: str,
+78	    num_train: int,
+79	    num_test: int = 20,
+80	    shuffle_seed: int = 42,
+81	) -> tuple[list[dict], list[dict], Callable]:
+82	    evaluator = get_evaluator(task)
+83	
+84	    if task in MCE_TASKS:
+85	        train_examples = _with_context(load_mce_dataset(task, split="train"))
+86	        test_examples = _with_context(load_mce_dataset(task, split="test"))
+87	        if num_train > len(train_examples) or num_test > len(test_examples):
+88	            raise ValueError(f"Requested too many examples for {task}")
+89	        random.Random(shuffle_seed).shuffle(train_examples)
+90	        random.Random(shuffle_seed).shuffle(test_examples)
+91	        return train_examples[:num_train], test_examples[:num_test], evaluator
+92	
+93	    if task in TRANSFER_TASKS:
+94	        train_examples = _with_context(load_transfer_dataset(task, split="train"))
+95	        test_examples = _with_context(load_transfer_dataset(task, split="test"))
+96	        if num_train > len(train_examples) or num_test > len(test_examples):
+97	            raise ValueError(f"Requested too many examples for {task}")
+98	        return (
+99	            _balanced_subsample(train_examples, num_train, seed=shuffle_seed),
+100	            _balanced_subsample(test_examples, num_test, seed=shuffle_seed),
+101	            evaluator,
+102	        )
+103	
+104	    raise ValueError(f"Unknown task: {task}")
+105	
+106	
+107	def load_dataset_splits_3way(
+108	    task: str,
+109	    num_train: int = 30,
+110	    num_val: int = 35,
+111	    num_test: int = 35,
+112	    shuffle_seed: int = 42,
+113	) -> tuple[list[dict], list[dict], list[dict], Callable]:
+114	    evaluator = get_evaluator(task)
+115	
+116	    if task in MCE_TASKS:
+117	        train_examples = _with_context(load_mce_dataset(task, split="train"))
+118	        val_examples = _with_context(load_mce_dataset(task, split="val"))
+119	        test_examples = _with_context(load_mce_dataset(task, split="test"))
+120	        if (
+121	            num_train > len(train_examples)
+122	            or num_val > len(val_examples)
+123	            or num_test > len(test_examples)
+124	        ):
+125	            raise ValueError(f"Requested too many examples for {task}")
+126	        random.Random(shuffle_seed).shuffle(train_examples)
+127	        random.Random(shuffle_seed).shuffle(val_examples)
+128	        random.Random(shuffle_seed).shuffle(test_examples)
+129	        return (
+130	            train_examples[:num_train],
+131	            val_examples[:num_val],
+132	            test_examples[:num_test],
+133	            evaluator,
+134	        )
+135	
+136	    if task in TRANSFER_TASKS:
+137	        train_examples = _with_context(load_transfer_dataset(task, split="train"))
+138	        val_examples = _with_context(load_transfer_dataset(task, split="val"))
+139	        test_examples = _with_context(load_transfer_dataset(task, split="test"))
+140	        if (
+141	            num_train > len(train_examples)
+142	            or num_val > len(val_examples)
+143	            or num_test > len(test_examples)
+144	        ):
+145	            raise ValueError(f"Requested too many examples for {task}")
+146	        return (
+147	            _balanced_subsample(train_examples, num_train, seed=shuffle_seed),
+148	            _balanced_subsample(val_examples, num_val, seed=shuffle_seed),
+149	            _balanced_subsample(test_examples, num_test, seed=shuffle_seed),
+150	            evaluator,
+151	        )
+152	
+153	    raise ValueError(f"Unknown task: {task}")
+154	

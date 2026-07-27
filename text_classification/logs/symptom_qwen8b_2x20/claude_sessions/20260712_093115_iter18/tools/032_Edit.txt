@@ -1,0 +1,89 @@
+Edit: agents\global_content_fallback.py [ERROR]
+
+replace_all: False
+old_string:
+"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+reliability gate that drops demonstrations on the low-signal tail, the standard demo
+prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+model's reasoning field typically NAMES the intended answer - a far better signal than
+a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+(its self-generated differential) and consults that set precisely on those degraded
+branches, disjoint from the confident content-flip path:
+
+  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+    names one or more, commit the named label with the most neighbourhood support (the
+    model's own stated answer) instead of the nearest-precedent plurality.
+  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+    prefer a candidate the reasoning actually named over blind retrieval order.
+  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+    the reasoning names THAT label and no other (the model is unambiguous), rather than
+    overriding a correct rare-class answer that the small store simply failed to retrieve.
+
+The confident model-mode path and all content gates are untouched, so proven fixes are
+preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+already unsure about. No extra LLM calls - the reasoning is read from the same response.
+General: labels are matched by their learned surface forms, nothing dataset-specific.
+"""
+
+new_string:
+"""Global-Content Fallback - a holistic content classifier as the degraded-branch oracle.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile / router
+frontier and keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN
+selection, the reliability gate/routing, the standard demo prompt, the pairwise log-odds
+margin-flip, the content off-manifold veto, the Naive-Bayes posterior gate, and the
+reasoning-trace recovery. When the model returns a clean, retrieval-corroborated,
+on-manifold answer it behaves EXACTLY like the frontier. Generation is unchanged (same
+single LLM call), and every proven content-flip is preserved.
+
+Novel mechanism vs the frontier: A GLOBAL GENERATIVE CONTENT CLASSIFIER (Bernoulli
+Naive-Bayes over the query's content-token SET, scored across ALL learned classes - not
+just the retrieved neighbourhood) used as the ORACLE on the degraded branches where the
+frontier currently guesses from retrieval order alone. Motivation (leave-one-out over the
+200-case store): retrieval geometry is exhausted on the hard tail - the nearest-neighbour
+guess is only 0.70 accurate and the k-NN plurality 0.65, while the SAME query's global
+content posterior picks the true class 0.805 overall and 0.557 on the cases the plurality
+gets wrong (vs 0.30 for nearest). Alternate retrievers (PRF, per-class-nearest, char
+n-grams) recover almost none of the off-manifold true classes because those exemplars are
+genuinely far in lexical space; only the class content statistics reach them (true class
+in the global-NB top-3 for 0.64 of off-manifold cases). So the store's content model,
+which the frontier only consults LOCALLY (to flip among neighbourhood classes), is a much
+better degraded-branch classifier than any retrieval heuristic.
+
+This system replaces the frontier's retrieval-only degraded-branch choices with that
+global content oracle, disjoint from the confident content-flip path:
+
+  * OFF-MANIFOLD RESCUE (new): keep a confident answer A that no neighbour supports when
+    the global content classifier independently ranks A in its top-`content_topm` - A is
+    corroborated by a holistic content model, so a correct rare-class pick the small store
+    failed to retrieve is not discarded. (Complements the existing reasoning-names-it keep.)
+  * VETO / FALLBACK TARGET (new): when a fallback to a supported class is unavoidable,
+    pick the neighbourhood label with the best global content score instead of the mere
+    nearest precedent - a 0.70->better-grounded target.
+  * UNUSABLE GENERATION: unchanged reasoning-recover first; if the reasoning names nothing,
+    commit the content-best supported class rather than the nearest-first plurality.
+
+Every override still requires the model's answer to be uncorroborated; the oracle only
+improves the quality of the unavoidable fallbacks and adds one content-grounded rescue.
+Confident on-manifold answers and all flip gates are untouched, so val cannot regress
+(the degraded branches fire ~0 times on clean generations); the benefit is on the noisier
+held-out distribution. No extra LLM calls - the content model is built from the store.
+General: Bernoulli-NB over content tokens is a standard classifier; nothing dataset-specific.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

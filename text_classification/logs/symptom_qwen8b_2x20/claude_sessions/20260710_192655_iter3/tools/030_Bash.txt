@@ -1,0 +1,15 @@
+Bash
+
+command:
+wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py" 2>/dev/null; echo "--- head ---"; head -5 "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"
+
+description: Check state of target file
+
+--- output ---
+151 <LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py
+--- head ---
+"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+
+Where the few-shot baseline samples demonstrations randomly (or by recency), this
+system retrieves, for each individual query, the labeled examples whose *text* is
+most similar to the current input and shows only those as demonstrations. Relevance

@@ -1,0 +1,56 @@
+Edit: agents\dense_symptom_retrieval.py
+
+replace_all: False
+old_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+new_string:
+"""Dense-Symptom Retrieval - strip shared task boilerplate so both the retrieval
+vectors and the demonstrations carry only the DISCRIMINATIVE payload of each case.
+
+In this task family every input is wrapped in an identical instruction template
+(task description, the full label list, formatting rules) around a short unique
+payload. Empirically that shared wrapper is ~80% of every stored example, so the
+frontier's k demonstrations repeat the same long boilerplate k times, and its
+TF-IDF similarity is measured largely over tokens that are constant across the
+whole corpus - diluting the payload signal that actually separates classes.
+
+Novel mechanism vs base (memory REPRESENTATION, not selection or compression):
+at learn time we detect the boilerplate GENERICALLY as the longest common prefix
+and suffix shared by the stored inputs, and strip it. The remaining payload is
+kept verbatim (no summarisation, no centroids) and used for BOTH:
+  * the TF-IDF space  -> neighbour scoring is no longer diluted by the constant
+    wrapper, so cases are ranked on payload overlap alone;
+  * the demonstrations -> each shown case is the dense "payload -> label" pair,
+    still flat and nearest-first, focusing the model's attention on the signal
+    instead of re-reading the instructions k times.
+The query is still shown in full (it needs the task instructions). Common-affix
+detection is dataset-agnostic and degrades to a no-op when inputs share no wrapper.
+A retrieval-grounded commitment layer (inherited) turns unusable generations into
+a committed label. Nothing about any dataset is hardcoded.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dense_symptom_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

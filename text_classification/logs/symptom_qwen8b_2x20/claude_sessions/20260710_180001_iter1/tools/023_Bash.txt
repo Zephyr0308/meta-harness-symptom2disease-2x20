@@ -1,0 +1,43 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== mode/epoch handling ===" && grep -n "offline\|online\|num_epochs\|def run\|def train\|_offline\|_online\|def evaluate" inner_loop.py | head -30 && echo "=== available libs ===" && python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | head -1 && python -c "import sklearn; print('sklearn', sklearn.__version__)" 2>&1 | head -1 && python -c "import sentence_transformers; print('st ok')" 2>&1 | head -1
+
+description: Check offline flow and available libraries
+
+--- output ---
+=== mode/epoch handling ===
+1:"""Inner Loop: Online and offline training with memory systems."""
+108:def _run_offline_loop(
+112:    num_epochs: int = 1,
+121:    """Run offline training: train with ground truth visible, then evaluate.
+123:    In offline mode:
+132:    total_steps = num_epochs * len(examples)
+141:    for epoch in range(num_epochs):
+201:    if best_state is not None and best_epoch < num_epochs - 1:
+220:            "num_epochs": num_epochs,
+272:        "num_epochs": num_epochs,
+276:def run_inner_loop(
+285:    mode: str = "online",
+286:    num_epochs: int = 1,
+296:        batch_size: Number of examples to predict before updating (1=fully online)
+301:        mode: "online" or "offline"
+302:            - online: predict first, then update with feedback (single pass)
+303:            - offline: train with ground truth visible, can run multiple epochs
+304:        num_epochs: Number of epochs for offline mode (ignored in online mode)
+305:        val_examples: Validation examples for early stopping in offline mode
+306:        skip_train_eval: Skip final train eval in offline mode (val-only evolve runs)
+308:    if mode == "offline":
+309:        return _run_offline_loop(
+313:            num_epochs=num_epochs,
+423:def evaluate_memory(
+534:        default=cfg["inner_loop"].get("mode", "online"),
+535:        choices=["online", "offline"],
+536:        help="Training mode: online (predict->feedback->update) or offline (train with labels->eval)",
+541:        default=cfg["inner_loop"].get("num_epochs", 1),
+542:        help="Number of epochs for offline mode (ignored in online mode)",
+682:        num_epochs=args.num_epochs if args.mode == "offline" else None,
+=== available libs ===
+numpy 2.4.2
+Traceback (most recent call last):
+Traceback (most recent call last):

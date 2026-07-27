@@ -1,0 +1,22 @@
+Bash
+
+command:
+rm -rf /tmp/proto; echo "cleaned prototypes"; cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== final validation (skill form) ==="; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.coverage_anchored_tail import *; print('OK')" 2>&1 | tail -2; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.coverage_arbitrated_commit import *; print('OK')" 2>&1 | tail -2; echo "=== confirm classes discoverable ==="; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "
+import inspect
+from text_classification.memory_system import MemorySystem
+import text_classification.agents.coverage_anchored_tail as a, text_classification.agents.coverage_arbitrated_commit as b
+for mod in (a,b):
+    cls=[o for _,o in inspect.getmembers(mod,inspect.isclass) if issubclass(o,MemorySystem) and o is not MemorySystem]
+    print(mod.__name__.split('.')[-1], '->', [c.__name__ for c in cls])
+"
+
+description: Clean up prototypes and run final validation
+
+--- output ---
+cleaned prototypes
+=== final validation (skill form) ===
+OK
+OK
+=== confirm classes discoverable ===
+coverage_anchored_tail -> ['CoverageAnchoredTail']
+coverage_arbitrated_commit -> ['CoverageArbitratedCommit']

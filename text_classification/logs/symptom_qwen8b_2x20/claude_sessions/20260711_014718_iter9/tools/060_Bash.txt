@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe - << 'PYEOF'
+import json
+path = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json"
+data = {
+  "iteration": 9,
+  "candidates": [
+    {
+      "name": "coverage_anchored_tail",
+      "file": "agents/coverage_anchored_tail.py",
+      "hypothesis": "On the low-signal tail (flat AND weak neighbourhood) the router answers demo-free because the local demos mislead; replacing that with an UNBIASED class-balanced coverage panel (one intra-class medoid per learned class) as grounding, through the byte-identical commit prompt, gives the model reference points across the whole option space without dragging it toward a locally-over-represented wrong class. The reliable path is byte-identical so it cannot regress there. LOO prototype on 40 held-out cases: 29->30 (+1, fixed a tail 'common cold'/UTI case, broke none). Refuted if val <= 90.0 (retrieval_reliability_router / pairwise_runoff_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "retrieval_reliability_router",
+      "components": ["class-coverage-panel", "intra-class-medoid", "tail-regime-grounding", "unbiased-reference-set", "conditional-evidence", "reliable-path-unchanged", "snap-commit"]
+    },
+    {
+      "name": "coverage_arbitrated_commit",
+      "file": "agents/coverage_arbitrated_commit.py",
+      "hypothesis": "Re-asking the SAME neighbourhood on contested cases is neutral-to-negative (pairwise_runoff tied, self_verification -2) because the second look is anchored on the same local evidence. Instead, when the model commits an on-manifold answer A that retrieval CONTESTS (rival R with support >= A and >= 2), take a second opinion from a STRUCTURALLY INDEPENDENT class-coverage panel (one medoid per class) and flip A->R only if that unbiased view INDEPENDENTLY lands on exactly R - a flip requires two independent evidence structures to agree. LOO prototype on 40 held-out cases: contested subset 10/12 -> 11/12 with one flip that was a win (A=dengue sup1 -> rival malaria sup7, panel independently confirmed malaria = correct); conservative agreement rule keeps regression risk low. Refuted if val <= 90.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "retrieval_reliability_router",
+      "components": ["independent-second-opinion", "cross-view-agreement", "contest-triggered", "coverage-panel-arbiter", "corroboration-by-agreement", "guarded-commit", "no-reask-of-same-neighbourhood"]
+    }
+  ]
+}
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+print("wrote", path)
+print(json.dumps(json.load(open(path, encoding="utf-8")), indent=2)[:400])
+PYEOF
+
+description: Write and verify pending_eval.json
+
+--- output ---
+wrote <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json
+{
+  "iteration": 9,
+  "candidates": [
+    {
+      "name": "coverage_anchored_tail",
+      "file": "agents/coverage_anchored_tail.py",
+      "hypothesis": "On the low-signal tail (flat AND weak neighbourhood) the router answers demo-free because the local demos mislead; replacing that with an UNBIASED class-balanced coverage panel (one intra-class medoid per learned class) as grounding, through the

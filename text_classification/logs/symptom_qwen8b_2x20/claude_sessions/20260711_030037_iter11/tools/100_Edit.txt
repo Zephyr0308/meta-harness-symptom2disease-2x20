@@ -1,0 +1,69 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+    def _build_lessons(self) -> None:
+        """Distil one contrastive lesson per mined pair via a single grounded LLM call."""
+        with self._lock:
+            if self._lessons_built_n == len(self.examples):
+                return
+            self._lessons_built_n = len(self.examples)  # set first: distil at most once
+            lessons: dict[frozenset, str] = {}
+        for nx, ny in self._mine_confusable_pairs():
+            x_lab = self._label_norm.get(nx, nx)
+            y_lab = self._label_norm.get(ny, ny)
+            x_cases = self._class_examples(nx, self.cases_per_class)
+            y_cases = self._class_examples(ny, self.cases_per_class)
+            if not x_cases or not y_cases:
+                continue
+            prompt = LESSON_TEMPLATE.format(
+                x=x_lab,
+                y=y_lab,
+                x_cases="\n".join(f"- {c}" for c in x_cases),
+                y_cases="\n".join(f"- {c}" for c in y_cases),
+            )
+            try:
+                rule = extract_json_field(self.call_llm(prompt), "final_answer").strip()
+            except Exception:
+                rule = ""
+            if rule:
+                lessons[frozenset((nx, ny))] = rule
+        with self._lock:
+            self._lessons = lessons
+
+new_string:
+    def _build_lessons(self) -> None:
+        """Distil one contrastive lesson per mined pair via a single grounded LLM call.
+        Done once, entirely under the lock, so concurrent first-predict workers all see
+        a complete lesson library (the distillation cost is a one-time <= max_pairs calls)."""
+        with self._lock:
+            if self._lessons_built_n == len(self.examples):
+                return
+            lessons: dict[frozenset, str] = {}
+            for nx, ny in self._mine_confusable_pairs():
+                x_lab = self._label_norm.get(nx, nx)
+                y_lab = self._label_norm.get(ny, ny)
+                x_cases = self._class_examples(nx, self.cases_per_class)
+                y_cases = self._class_examples(ny, self.cases_per_class)
+                if not x_cases or not y_cases:
+                    continue
+                prompt = LESSON_TEMPLATE.format(
+                    x=x_lab,
+                    y=y_lab,
+                    x_cases="\n".join(f"- {c}" for c in x_cases),
+                    y_cases="\n".join(f"- {c}" for c in y_cases),
+                )
+                try:
+                    rule = extract_json_field(
+                        self.call_llm(prompt), "final_answer"
+                    ).strip()
+                except Exception:
+                    rule = ""
+                if rule:
+                    lessons[frozenset((nx, ny))] = rule
+            self._lessons = lessons
+            self._lessons_built_n = len(self.examples)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== memory_system.py call_llm ===" && grep -n "def call_llm\|def __init__\|self._llm\|temperature\|extract_json_field\|def get_last_prompt" text_classification/memory_system.py | head -30 && echo "" && echo "=== llm.py signature ===" && grep -n "class LLMCallable\|def __call__\|temperature\|def __init__\|Protocol\|kwargs" text_classification/llm.py | head -30
+
+description: Inspect call_llm and LLMCallable signatures
+
+--- output ---
+=== memory_system.py call_llm ===
+grep: text_classification/memory_system.py: No such file or directory
+
+=== llm.py signature ===
+grep: text_classification/llm.py: No such file or directory

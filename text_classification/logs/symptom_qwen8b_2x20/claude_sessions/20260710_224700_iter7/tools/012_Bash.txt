@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"
+echo "=== First log entry (keys) ==="
+head -n 1 corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.read()); print(list(d.keys())); print('---SAMPLE VALUES---'); [print(k,':',repr(str(v)[:200])) for k,v in d.items()]"
+
+description: Inspect log.jsonl schema for frontier
+
+--- output ---
+=== First log entry (keys) ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+---SAMPLE VALUES---
+type : 'meta'
+t : '0.0'
+dataset : 'Symptom2Disease'
+memory : 'corroboration_gated_commit'
+model : 'Qwen/Qwen3-8B'
+seed : '42'
+mode : 'offline'
+num_epochs : '1'
+max_workers : '4'
+start_time : '2026-07-11T05:35:45.606703'

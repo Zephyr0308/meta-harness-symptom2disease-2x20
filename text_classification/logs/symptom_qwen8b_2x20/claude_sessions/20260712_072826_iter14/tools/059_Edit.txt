@@ -1,0 +1,52 @@
+Edit: agents\reasoning_recovery_commit.py
+
+replace_all: False
+old_string:
+        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_support": cnt[r],
+                "answer_support": sup_a,
+            }
+        return answer, None
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+new_string:
+        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_support": cnt[r],
+                "answer_support": sup_a,
+            }
+        return answer, None
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+        """Normalised labels the model NAMES in the given text (its reasoning trace).
+
+        Scans for each learned label's surface form as a substring, longest labels first
+        so a specific multi-word label is preferred over any shorter label nested inside
+        it. Returns the set of matched canonical labels in normalised form. Purely
+        surface-form matching over the learned vocabulary - no dataset knowledge.
+        """
+        t = " " + text.lower() + " "
+        found: set[str] = set()
+        for nlab in sorted(self._label_norm, key=len, reverse=True):
+            if nlab and nlab in t:
+                found.add(nlab)
+        return found
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_recovery_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

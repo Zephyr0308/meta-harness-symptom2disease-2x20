@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== ENTRY TYPES ===" && cat logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl | python -c "
+import json,sys
+from collections import Counter
+types=Counter()
+phases=Counter()
+rows=[]
+for line in sys.stdin:
+    d=json.loads(line)
+    types[d.get('type')]+=1
+    if 'phase' in d: phases[d.get('phase')]+=1
+    rows.append(d)
+print('types:', dict(types))
+print('phases:', dict(phases))
+# find a prediction entry
+for d in rows:
+    if d.get('type') in ('predict','eval','result','prediction'):
+        print()
+        print('SAMPLE PREDICTION KEYS:', list(d.keys()))
+        break
+"
+
+description: Analyze log entry types and phases
+
+--- output ---
+=== ENTRY TYPES ===
+types: {'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+phases: {}

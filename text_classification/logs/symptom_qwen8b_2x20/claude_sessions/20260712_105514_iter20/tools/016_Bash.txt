@@ -1,0 +1,77 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===cache files?==="; find . -path ./node_modules -prune -o -iname "*cache*" -print 2>/dev/null | grep -viE "\.pyc|__pycache__" | head; echo "===env / cache in llm.py==="; grep -niE "cache|sqlite|\.jsonl|diskcache" llm.py 2>/dev/null | head; echo "===_build_output & make_result==="; sed -n '80,135p' inner_loop.py
+
+description: Look for LLM cache and result-building logic
+
+--- output ---
+===cache files?===
+===env / cache in llm.py===
+28:CACHE_DIR = Path(
+31:            "TEXT_CLASSIFICATION_LLM_CACHE_DIR",
+32:            "~/.cache/text-classification/litellm",
+36:CACHE_VERSION = 1
+152:        self._cache_lock = threading.Lock()
+154:        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+165:    def _cache_path(
+169:            "version": CACHE_VERSION,
+179:        return CACHE_DIR / f"{digest}.json"
+181:    def _load_cache(self, path: Path) -> dict[str, Any] | None:
+===_build_output & make_result===
+    precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+    recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
+    if precision + recall == 0:
+        return 0.0
+    return 2 * precision * recall / (precision + recall)
+
+
+def make_result(preds: list[dict]) -> dict:
+    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+    correct = sum(1 for p in preds if p["was_correct"])
+    result = {
+        "accuracy": correct / len(preds) if preds else 0.0,
+        "correct": correct,
+        "total": len(preds),
+    }
+    # Compute rich metrics if any prediction has them
+    f1_values = [
+        p["metrics"]["f1"] for p in preds if p.get("metrics", {}).get("f1") is not None
+    ]
+    if f1_values:
+        result["avg_f1"] = sum(f1_values) / len(f1_values)
+        result["micro_f1"] = compute_micro_f1(preds)
+    else:
+        result["avg_f1"] = None
+        result["micro_f1"] = None
+    return result
+
+
+def _run_offline_loop(
+    memory: MemorySystem,
+    examples: list[dict[str, Any]],
+    check_answer: Callable[..., bool],
+    num_epochs: int = 1,
+    batch_size: int = 1,
+    max_workers: int = 32,
+    logger: JSONLLogger | None = None,
+    step_offset: int = 0,
+    collect_trajectory: bool = True,
+    val_examples: list[dict[str, Any]] | None = None,
+    skip_train_eval: bool = False,
+) -> dict[str, Any]:
+    """Run offline training: train with ground truth visible, then evaluate.
+
+    In offline mode:
+    1. Train phase: batch examples → learn_from_batch, multiple epochs
+    2. If val_examples provided: eval on val after each epoch, keep best checkpoint
+    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+       (skipped when skip_train_eval=True, e.g. val-only evolve runs)
+
+    Returns accuracy measured AFTER training (not during).
+    """
+    trajectory = [] if collect_trajectory else None
+    total_steps = num_epochs * len(examples)
+
+    # Early stopping state
+    best_val_acc = -1.0

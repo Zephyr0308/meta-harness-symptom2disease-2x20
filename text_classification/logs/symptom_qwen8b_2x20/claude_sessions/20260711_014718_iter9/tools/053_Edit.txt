@@ -1,0 +1,25 @@
+Edit: agents\coverage_arbitrated_commit.py
+
+replace_all: False
+old_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Class-coverage panel (one intra-class medoid per class), the independent
+        # second-opinion evidence source; rebuilt with the index.
+        self._coverage: str = ""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_arbitrated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

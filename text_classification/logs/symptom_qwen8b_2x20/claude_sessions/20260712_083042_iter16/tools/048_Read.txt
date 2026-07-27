@@ -1,0 +1,61 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 656
+limit: 55
+
+--- output ---
+656	            return subs[0]
+657	        if mentioned:  # unusable generation: recover the model's stated answer
+658	            supp = Counter(self._norm(n["target"]) for n in neighbors)
+659	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+660	            return self._label_norm.get(best, best)
+661	        if neighbors:  # last resort: nearest precedent
+662	            return neighbors[0]["target"]
+663	        return raw_answer.strip()
+664	
+665	    # --- MemorySystem API ----------------------------------------------------
+666	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+667	        neighbors, sims = self._retrieve(input)
+668	        gate_info: dict[str, Any] | None = None
+669	        if self._is_reliable(neighbors, sims):
+670	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+671	            prompt = PROMPT_TEMPLATE.format(
+672	                examples_section=self._format(neighbors), input=input
+673	            )
+674	            response = self.call_llm(prompt)
+675	            raw = extract_json_field(response, "final_answer")
+676	            # Parse the model's reasoning differential from the SAME response (no extra
+677	            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+678	            # a fully-malformed generation recovers via the frontier's own fallback.
+679	            reasoning = extract_json_field(response, "reasoning")
+680	            mentioned = self._mentioned(reasoning)
+681	            final, mode = self._resolve(raw, neighbors, mentioned)
+682	            route = "demos"
+683	            # --- commit gates (only on a genuine on-manifold model answer) -----
+684	            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+685	            if mode == "model":
+686	                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+687	                flipped, gate_info = self._profile_gate(final, neighbors, input)
+688	                if gate_info is not None:
+689	                    final = flipped
+690	                    mode = "profile-flip"
+691	                else:
+692	                    # 2) NEW holistic NB content-posterior gate - fires only when the
+693	                    # pairwise gate declined, so the frontier's repairs are preserved.
+694	                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+695	                    if gate_info is not None:
+696	                        final = flipped
+697	                        mode = "posterior-flip"
+698	        else:
+699	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+700	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+701	            response = self.call_llm(prompt)
+702	            raw = extract_json_field(response, "final_answer")
+703	            reasoning = extract_json_field(response, "reasoning")
+704	            mentioned = self._mentioned(reasoning)
+705	            final = self._resolve_no_demo(raw, neighbors, mentioned)
+706	            mode = "no-demo"
+707	            route = "no_demos"
+708	        return final, {
+709	            "full_response": response,
+710	            "raw_answer": raw,

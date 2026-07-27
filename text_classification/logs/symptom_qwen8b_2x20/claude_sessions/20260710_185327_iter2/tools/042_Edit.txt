@@ -1,0 +1,34 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+class SimilarityRetrieval(MemorySystem):
+    """Few-shot memory that selects demonstrations by TF-IDF cosine similarity."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+
+new_string:
+class DifferentialRetrieval(MemorySystem):
+    """Few-shot memory using MMR diversity selection + a contrastive category panel."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        lam: float = 0.7,
+        pool: int = 40,
+        df_ratio: float = 0.5,
+    ):
+        super().__init__(llm)
+        self.k = k
+        self.lam = lam  # MMR trade-off: relevance vs diversity
+        self.pool = pool  # candidate pool size fed to MMR
+        self.df_ratio = df_ratio  # drop tokens present in >= df_ratio of cases
+        self.examples: list[dict[str, str]] = []
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

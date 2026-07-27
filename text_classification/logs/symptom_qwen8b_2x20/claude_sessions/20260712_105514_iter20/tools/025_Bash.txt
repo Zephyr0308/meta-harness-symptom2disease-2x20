@@ -1,0 +1,12 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===find uv==="; ls ~/.local/bin/uv* ~/.cargo/bin/uv* 2>/dev/null; find /c<LOCAL_USER> -maxdepth 4 -iname "uv.exe" 2>/dev/null | head; echo "===venvs==="; ls -d .venv ../.venv ../../.venv 2>/dev/null; find . -maxdepth 3 -iname "litellm" -type d 2>/dev/null | head; echo "===python -m litellm check in venv pythons==="; for p in .venv/Scripts/python.exe ../.venv/Scripts/python.exe; do [ -f "$p" ] && echo "found $p"; done
+
+description: Locate uv binary and project venv
+
+--- output ---
+Exit code 1
+===find uv===
+===venvs===
+===python -m litellm check in venv pythons===

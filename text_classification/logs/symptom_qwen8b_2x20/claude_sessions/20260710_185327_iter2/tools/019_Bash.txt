@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data.py head + Symptom evaluator ===" && ls *.py; echo "---"; grep -rn "Symptom2Disease\|def.*eval\|check_answer\|DIAGNOSIS\|normalize" data.py 2>/dev/null | head -40
+
+description: Read llm.py and locate evaluator logic
+
+--- output ---
+=== data.py head + Symptom evaluator ===
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+---

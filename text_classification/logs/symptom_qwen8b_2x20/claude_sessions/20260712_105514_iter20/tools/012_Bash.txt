@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+recs=[json.loads(l) for l in open('logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/log.jsonl',encoding='utf-8')]
+tb=[r for r in recs if r.get('type')=='train_batch']
+print('train_batch count:',len(tb))
+print('keys:',list(tb[0].keys()))
+import pprint
+r=tb[0]
+for k,v in r.items():
+    s=str(v)
+    print(k,'=>',s[:300])
+"
+
+description: Inspect train_batch record content
+
+--- output ---
+train_batch count: 200
+keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+type => train_batch
+t => 0.0
+step => 0
+epoch => 0
+batch_size => 1
+train_ms => 0

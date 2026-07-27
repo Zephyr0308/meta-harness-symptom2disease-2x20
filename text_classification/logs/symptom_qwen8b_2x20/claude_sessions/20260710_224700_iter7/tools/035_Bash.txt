@@ -1,0 +1,81 @@
+Bash
+
+command:
+cat > /tmp/iter7/reason.py << 'PYEOF'
+import json,sys,hashlib
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PKG=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+sys.path.insert(0,str(PKG.parent))
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit,PROMPT_TEMPLATE
+from text_classification.memory_system import extract_json_field
+CACHE=Path.home()/".cache"/"text-classification"/"litellm"
+def cg(pr):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":pr,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    d=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()
+    p=CACHE/f"{d}.json"; return json.loads(p.read_text())["content"] if p.exists() else None
+tr,val,te,ev=load_dataset_splits_3way("Symptom2Disease",200,50,212,42)
+m=CorroborationGatedCommit(lambda p:"")
+m.set_state((PKG/"logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json").read_text());m._ensure_index()
+def show(i, tag):
+    ex=val[i]; ns=m._retrieve(ex["input"]); prompt=PROMPT_TEMPLATE.format(examples_section=m._format(ns),input=ex["input"])
+    c=cg(prompt)
+    reason=extract_json_field(c,"reasoning"); fa=extract_json_field(c,"final_answer")
+    print(f"\n===== #{i} [{tag}] GT={ex['target']!r} ; model_final={fa!r}")
+    # symptoms
+    q=ex["input"].split("## Patient Symptoms")[-1].replace("Please provide your reasoning and final diagnosis.","").strip()
+    print(f" SYMPTOMS: {q[:260]}")
+    print(f" NEIGHBOURS: {[n['target'] for n in ns]}")
+    print(f" REASONING: {reason[:700]}")
+for i in [0,4,30,31]: show(i,"ASTHMA/DENGUE ERR")
+for i in [47]: show(i,"DENGUE-correct-override")
+for i in [7,13,11]: show(i,"RECALL-FAIL")
+PYEOF
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+"$VENV" /tmp/iter7/reason.py 2>&1 | grep -vE "Warning|warn|Deprecat"
+
+description: Dump model reasoning for error cases and a correct override
+
+--- output ---
+===== #0 [ASTHMA/DENGUE ERR] GT='bronchial asthma' ; model_final='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ SYMPTOMS: I've been having trouble breathing, and I've been coughing a lot. I've been coughing up a lot of thick, mucoid sputum and have a high fever.
+ NEIGHBOURS: ['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+ REASONING: The patient presents with respiratory symptoms (trouble breathing, coughing, thick mucus) and a high fever. Previous cases with similar symptoms (cough with thick mucus, fever, difficulty breathing) were diagnosed as pneumonia. Bronchial asthma typically lacks fever. High fever indicates infection, supporting pneumonia.
+
+===== #4 [ASTHMA/DENGUE ERR] GT='bronchial asthma' ; model_final='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ SYMPTOMS: I've been having a persistent cough, trouble breathing, and fatigue. I have a fever and I've been coughing up a lot of thick, mucusy sputum. I feel pretty sick because of how tired and drained I am.
+ NEIGHBOURS: ['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+ REASONING: The patient presents with cough, trouble breathing, fever, fatigue, and thick mucus. These symptoms align with pneumonia, which often includes fever, productive cough, and systemic symptoms like fatigue and sweating. Previous cases with similar combinations (fever, thick mucus, weakness) were diagnosed as pneumonia.
+
+===== #30 [ASTHMA/DENGUE ERR] GT='bronchial asthma' ; model_final='[DIAGNOSIS]pneumonia[/DIAGNOSIS]'
+ SYMPTOMS: I have a cough that won't go away, and I'm having trouble breathing. I'm also really weak and tired, and my fever is really high. I'm coughing up a lot of mucus, and I'm really angry and frustrated.
+ NEIGHBOURS: ['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+ REASONING: The patient presents with persistent cough, trouble breathing, high fever, weakness, and copious mucus production. These symptoms align with pneumonia, which commonly involves fever, respiratory distress, and productive cough. While bronchial asthma can cause coughing and breathing difficulties, the presence of high fever and mucus production is more indicative of an infectious process like pneumonia. Previous cases with similar symptoms (fever, mucus, breathing trouble) were diagnosed as pneumonia.
+
+===== #31 [ASTHMA/DENGUE ERR] GT='dengue' ; model_final='[DIAGNOSIS]malaria[/DIAGNOSIS]'
+ SYMPTOMS: I have been experiencing a high fever for the past few days. I also feel weak and my muscles pain. I cannot work all day because of this.
+ NEIGHBOURS: ['dengue', 'malaria', 'cervical spondylosis', 'bronchial asthma', 'arthritis', 'bronchial asthma', 'typhoid', 'malaria']
+ REASONING: The patient presents with high fever, muscle pain, and weakness, which are classic symptoms of malaria. These align closely with previous cases where malaria was diagnosed for similar symptoms including fever and muscle aches. While other febrile illnesses like dengue or typhoid share some symptoms, the pattern of high fever and muscle pain most directly matches malaria.
+
+===== #47 [DENGUE-correct-override] GT='dengue' ; model_final='[DIAGNOSIS]dengue[/DIAGNOSIS]'
+ SYMPTOMS: I've been shivering and shivering and I feel cold. My fever is really high. I have rashes on my arms and red patches on my neck.
+ NEIGHBOURS: ['malaria', 'dengue', 'malaria', 'malaria', 'malaria', 'common cold', 'psoriasis', 'cervical spondylosis']
+ REASONING: The patient presents with high fever, chills, and rashes (red patches on neck and arms). These symptoms align with dengue, which commonly causes fever, chills, and a maculopapular rash. Malaria can also cause fever and chills but is less associated with widespread rashes. The presence of skin manifestations supports dengue over malaria.
+
+===== #7 [RECALL-FAIL] GT='drug reaction' ; model_final='[DIAGNOSIS]malaria[/DIAGNOSIS]'
+ SYMPTOMS: I have a lot of nausea and chest pain. My chest has been hurting for a while now. I shiver a lot and I'm really anxious.
+ NEIGHBOURS: ['peptic ulcer disease', 'hypertension', 'pneumonia', 'typhoid', 'jaundice', 'malaria', 'bronchial asthma', 'malaria']
+ REASONING: The patient's symptoms of chest pain, nausea, shivering, and anxiety align with malaria's presentation of fever, chills, nausea, and systemic symptoms. Similar cases in the examples used malaria for fever, chills, nausea, and muscle pain.
+
+===== #13 [RECALL-FAIL] GT='drug reaction' ; model_final='[DIAGNOSIS]diabetes[/DIAGNOSIS]'
+ SYMPTOMS: I have been taking this medication for a while and I have gained a lot of weight. I have also been craving different foods and have been eating more than I used to.
+ NEIGHBOURS: ['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'typhoid', 'dengue', 'hypertension', 'jaundice', 'peptic ulcer disease']
+ REASONING: The patient's symptoms of weight gain, increased appetite, and food cravings align with metabolic disturbances often seen in diabetes. While medication use is mentioned, the primary symptoms point to hyperglycemia-related effects rather than a direct drug reaction. Previous examples link increased hunger and weight changes to diabetes.
+
+===== #11 [RECALL-FAIL] GT='chicken pox' ; model_final='[DIAGNOSIS]dengue[/DIAGNOSIS]'
+ SYMPTOMS: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+ NEIGHBOURS: ['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+ REASONING: The patient presents with fever, headache, swollen lymph nodes, fatigue, and concentration issues. These symptoms align with dengue, which commonly includes fever, headache, lymphadenopathy, and systemic fatigue. Similar cases in the examples (e.g., fever, body pain, swollen lymph nodes) were diagnosed as dengue.

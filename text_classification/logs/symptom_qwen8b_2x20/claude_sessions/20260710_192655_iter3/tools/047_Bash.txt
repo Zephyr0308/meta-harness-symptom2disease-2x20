@@ -1,0 +1,34 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << "PYEOF"
+{
+  "iteration": 3,
+  "candidates": [
+    {
+      "name": "hierarchical_shortlist",
+      "file": "agents/hierarchical_shortlist.py",
+      "hypothesis": "A two-stage coarse-to-fine retriever beats single-pass top-k similarity retrieval: stage 1 shows the flat nearest cases and asks the model for a grounded ranked shortlist of candidate categories (not a final answer); stage 2 re-retrieves class-balanced focused cases for ONLY those candidates and asks for the final choice. It should win because shortlist recall from the model exceeds its single-answer accuracy, and concentrated per-candidate evidence resolves look-alike confusions. Refuted if val acc <= 82.0 (similarity_retrieval).",
+      "axis": "exploitation",
+      "base_system": "similarity_retrieval",
+      "components": ["multi-hop-retrieval", "coarse-to-fine", "llm-shortlist", "class-balanced-evidence", "focused-panel", "two-stage", "label-grounding"]
+    },
+    {
+      "name": "retrieval_ensemble_vote",
+      "file": "agents/retrieval_ensemble_vote.py",
+      "hypothesis": "Answering the query independently over three structurally diverse retrieval views (top-k nearest, a tighter high-precision nearest set, and a one-per-class coverage panel) and taking the majority vote beats a single top-k view, because the union of views raises true-class coverage (offline LOO: 0.89 -> 0.945) and voting cancels single-framing tie-break errors; ties favour the frontier NEAR view so it cannot regress below it. Refuted if val acc <= 82.0 (similarity_retrieval).",
+      "axis": "exploration",
+      "base_system": "similarity_retrieval",
+      "components": ["self-consistency", "ensemble-vote", "diverse-retrieval-views", "class-coverage", "recall-augmentation", "majority-vote"]
+    }
+  ]
+}
+PYEOF
+echo "written exit=$?"; echo "--- validate JSON ---"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('valid JSON, iter=',d['iteration'],'candidates=',[c['name'] for c in d['candidates']], 'axes=',[c['axis'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+written exit=0
+--- validate JSON ---
+valid JSON, iter= 3 candidates= ['hierarchical_shortlist', 'retrieval_ensemble_vote'] axes= ['exploitation', 'exploration']

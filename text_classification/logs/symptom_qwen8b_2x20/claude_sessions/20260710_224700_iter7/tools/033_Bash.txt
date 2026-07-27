@@ -1,0 +1,66 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+# fix the broken line by rewriting via python
+"C:\Python314\python.exe" - << 'PYFIX'
+p = r"<LOCAL_USER>\AppData\Local\Temp\iter7\recon.py"
+s = open(p, encoding="utf-8").read()
+import re
+s = re.sub(r'json.dump\(records, open\([^\n]*\), indent=1\)',
+           'json.dump(records, open(str(Path(__file__).parent / "recon_records.json"),"w"), indent=1)', s)
+open(p,"w",encoding="utf-8").write(s)
+print("fixed")
+PYFIX
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+"$VENV" /tmp/iter7/recon.py 2>&1 | grep -vE "Warning|warn|Deprecat" | sed -n '4,90p'
+
+description: Fix output line and rerun reconstruction
+
+--- output ---
+fixed
+reconstructed acc = 86.0% (43/50)
+
+=== ERRORS (frontier) ===
+
+#0 GT='bronchial asthma' mode=model
+   raw_model='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia'
+   neighbours(nearest-first)=['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+   neighbour tally={'pneumonia': 2, 'bronchial asthma': 4, 'typhoid': 1, 'common cold': 1}
+   symptoms: 
+
+#4 GT='bronchial asthma' mode=model
+   raw_model='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia'
+   neighbours(nearest-first)=['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+   neighbour tally={'bronchial asthma': 4, 'pneumonia': 4}
+   symptoms: 
+
+#7 GT='drug reaction' mode=model
+   raw_model='[DIAGNOSIS]malaria[/DIAGNOSIS]' -> final='malaria'
+   neighbours(nearest-first)=['peptic ulcer disease', 'hypertension', 'pneumonia', 'typhoid', 'jaundice', 'malaria', 'bronchial asthma', 'malaria']
+   neighbour tally={'peptic ulcer disease': 1, 'hypertension': 1, 'pneumonia': 1, 'typhoid': 1, 'jaundice': 1, 'malaria': 2, 'bronchial asthma': 1}
+   symptoms: 
+
+#11 GT='chicken pox' mode=model
+   raw_model='[DIAGNOSIS]dengue[/DIAGNOSIS]' -> final='dengue'
+   neighbours(nearest-first)=['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+   neighbour tally={'common cold': 2, 'hypertension': 4, 'dengue': 1, 'pneumonia': 1}
+   symptoms: 
+
+#13 GT='drug reaction' mode=model
+   raw_model='[DIAGNOSIS]diabetes[/DIAGNOSIS]' -> final='diabetes'
+   neighbours(nearest-first)=['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'typhoid', 'dengue', 'hypertension', 'jaundice', 'peptic ulcer disease']
+   neighbour tally={'diabetes': 1, 'peptic ulcer disease': 2, 'bronchial asthma': 1, 'typhoid': 1, 'dengue': 1, 'hypertension': 1, 'jaundice': 1}
+   symptoms: 
+
+#30 GT='bronchial asthma' mode=model
+   raw_model='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' -> final='pneumonia'
+   neighbours(nearest-first)=['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+   neighbour tally={'pneumonia': 3, 'bronchial asthma': 4, 'common cold': 1}
+   symptoms: 
+
+#31 GT='dengue' mode=model
+   raw_model='[DIAGNOSIS]malaria[/DIAGNOSIS]' -> final='malaria'
+   neighbours(nearest-first)=['dengue', 'malaria', 'cervical spondylosis', 'bronchial asthma', 'arthritis', 'bronchial asthma', 'typhoid', 'malaria']
+   neighbour tally={'dengue': 1, 'malaria': 2, 'cervical spondylosis': 1, 'bronchial asthma': 2, 'arthritis': 1, 'typhoid': 1}
+   symptoms:

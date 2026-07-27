@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+# fix unicode print, rerun (LLM calls now cached => instant)
+"C:\Python314\python.exe" - << 'PYFIX'
+p=r"<LOCAL_USER>\AppData\Local\Temp\iter7\proto2pass.py"
+s=open(p,encoding="utf-8").read()
+s=s.replace("{'front✓':>6}","{'frontOK':>6}").replace("'front✓'","'frontOK'")
+open(p,"w",encoding="utf-8").write(s)
+print("patched")
+PYFIX
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+PYTHONIOENCODING=utf-8 "$VENV" /tmp/iter7/proto2pass.py 2>&1 | grep -vE "Warning|warn|Deprecat|LiteLLM|litellm|cost|HTTP|Feedback" | tail -30
+
+description: Rerun prototype detail from cache with unicode fixed
+
+--- output ---
+patched
+
+FRONTIER: 43/50   C1(self-verify): 39/50   C2(contrastive): 40/50
+
+triggered on 14 cases:
+  i GT                   model              plur               frontOK C1              C2              
+  0 bronchial asthma     pneumonia          bronchial asthma        0 pneumonia       pneumonia       
+  3 migraine             migraine           hypertension            1 hypertension    migraine        
+ 10 psoriasis            psoriasis          cervical spondylosis      1 psoriasis       psoriasis       
+ 11 chicken pox          dengue             hypertension            0 hypertension    dengue          
+ 13 drug reaction        diabetes           peptic ulcer disease      0 diabetes        diabetes        
+ 14 peptic ulcer disease peptic ulcer disease typhoid                 1 peptic ulcer diseasepeptic ulcer disease
+ 23 diabetes             diabetes           pneumonia               1 diabetes        diabetes        
+ 29 common cold          common cold        bronchial asthma        1 common cold     bronchial asthma
+ 30 bronchial asthma     pneumonia          bronchial asthma        0 pneumonia       pneumonia       
+ 33 impetigo             impetigo           chicken pox             1 chicken pox     chicken pox     
+ 36 pneumonia            pneumonia          bronchial asthma        1 pneumonia       pneumonia       
+ 42 typhoid              typhoid            dengue                  1 dengue          typhoid         
+ 46 varicose veins       varicose veins     arthritis               1 varicose veins  varicose veins  
+ 47 dengue               dengue             malaria                 1 malaria         malaria

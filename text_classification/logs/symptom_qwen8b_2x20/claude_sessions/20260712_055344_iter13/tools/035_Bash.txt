@@ -1,0 +1,7 @@
+Bash
+
+command: sleep 1; kill %1 2>/dev/null; pkill -f "find /" 2>/dev/null; echo "cleaned up"
+description: Stop background filesystem search
+
+--- output ---
+cleaned up

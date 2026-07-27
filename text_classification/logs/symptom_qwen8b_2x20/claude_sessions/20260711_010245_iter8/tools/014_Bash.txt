@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== val_epoch structure ==="; python -c "
+import json
+with open('retrieval_reliability_router/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')=='val_epoch':
+            print('top keys:', list(d.keys()))
+            preds=d.get('predictions') or d.get('results') or d.get('details')
+            if preds:
+                print('num preds:', len(preds))
+                print('pred[0] keys:', list(preds[0].keys()))
+            break
+"
+
+description: Inspect val_epoch structure
+
+--- output ---
+=== val_epoch structure ===
+top keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']

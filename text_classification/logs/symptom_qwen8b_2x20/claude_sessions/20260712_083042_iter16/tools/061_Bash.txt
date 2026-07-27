@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== new agent files ==="; ls -la agents/payload_focus_demos.py agents/soft_consensus_commit.py; echo "=== pending_eval.json ==="; python -c "import json; d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json')); print('iter',d['iteration'],'| candidates:',[c['name'] for c in d['candidates']],'| axes:',[c['axis'] for c in d['candidates']])"; echo "=== reports coverage (iters with results vs reports) ==="; ls logs/symptom_qwen8b_2x20/reports/ | sort -V | tr '\n' ' '; echo ""; echo "=== git status of new files ==="; git status --short agents/payload_focus_demos.py agents/soft_consensus_commit.py logs/symptom_qwen8b_2x20/reports/iteration_15.md logs/symptom_qwen8b_2x20/pending_eval.json 2>/dev/null
+
+description: Final verification of all deliverables
+
+--- output ---
+=== new agent files ===
+-rw-r--r-- 1 fader 197609 30942 Jul 12 16:21 agents/payload_focus_demos.py
+-rw-r--r-- 1 fader 197609 34910 Jul 12 16:26 agents/soft_consensus_commit.py
+=== pending_eval.json ===
+iter 16 | candidates: ['payload_focus_demos', 'soft_consensus_commit'] | axes: ['exploitation', 'exploration']
+=== reports coverage (iters with results vs reports) ===
+iteration_1.md iteration_2.md iteration_3.md iteration_4.md iteration_5.md iteration_6.md iteration_7.md iteration_8.md iteration_9.md iteration_10.md iteration_11.md iteration_12.md iteration_13.md iteration_14.md iteration_15.md 
+=== git status of new files ===
+?? agents/payload_focus_demos.py
+?? agents/soft_consensus_commit.py
+?? logs/symptom_qwen8b_2x20/pending_eval.json
+?? logs/symptom_qwen8b_2x20/reports/iteration_15.md

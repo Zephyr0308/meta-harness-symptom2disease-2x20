@@ -1,0 +1,54 @@
+Read: agents\agreement_gated_arbitration.py
+
+offset: 351
+limit: 48
+
+--- output ---
+351	        unbiased second source correct the demo answer only on decisive, grounded
+352	        evidence, and the target is always a supported class (stays on the manifold)."""
+353	        a = self._norm(demo_lab)
+354	        b = self._norm(know_lab)
+355	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+356	        sup_a, sup_b = cnt.get(a, 0), cnt.get(b, 0)
+357	        # The knowledge answer must be corroborated (and not out-supported) to override.
+358	        if sup_b == 0 or sup_b < sup_a:
+359	            return demo_lab, None
+360	        self._ensure_profiles()
+361	        qt = self._content_tokens(query)
+362	        hits_a = sum(1 for w in self._distinctive(a, b) if w in qt)
+363	        hits_b = sum(1 for w in self._distinctive(b, a) if w in qt)
+364	        if (hits_b - hits_a) >= self.arb_margin:
+365	            flipped = self._label_norm.get(b, know_lab)
+366	            return flipped, {
+367	                "from": demo_lab,
+368	                "to": flipped,
+369	                "demo_support": sup_a,
+370	                "know_support": sup_b,
+371	                "hits_demo": hits_a,
+372	                "hits_know": hits_b,
+373	            }
+374	        return demo_lab, None
+375	
+376	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+377	    @staticmethod
+378	    def _norm(s: str) -> str:
+379	        s = str(s).lower().strip()
+380	        s = re.sub(r"\s+", " ", s)
+381	        return re.sub(r"[.!?]+$", "", s)
+382	
+383	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+384	        """Map a raw answer onto the learned label set.
+385	
+386	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+387	        confident single label; several matches signal a hedge to arbitrate by
+388	        retrieval; no match signals an unusable generation.
+389	        """
+390	        key = self._norm(ans)
+391	        if not key:
+392	            return None, []
+393	        if key in self._label_norm:  # exact canonical answer -> never overridden
+394	            return self._label_norm[key], [self._label_norm[key]]
+395	        # substring containment either direction (short form <-> full label, or a
+396	        # label embedded inside a tagged / verbose answer)
+397	        subs = [
+398	            canon

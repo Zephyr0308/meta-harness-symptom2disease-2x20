@@ -1,0 +1,14 @@
+Edit: agents\reasoning_corroborated_commit.py
+
+replace_all: False
+old_string:
+class ContentPosteriorCommit(MemorySystem):
+    """Router frontier + pairwise gate + a holistic Naive-Bayes content posterior gate."""
+
+new_string:
+class ReasoningCorroboratedCommit(MemorySystem):
+    """Router frontier + content gates guarded/triggered by the model's reasoning trace."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_corroborated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

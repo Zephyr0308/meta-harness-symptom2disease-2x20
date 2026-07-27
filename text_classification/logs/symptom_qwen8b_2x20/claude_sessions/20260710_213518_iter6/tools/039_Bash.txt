@@ -1,0 +1,103 @@
+Bash
+
+command:
+cd /tmp/proto && cat > trigger.py << 'PYEOF'
+import json, re
+from collections import Counter
+recs=json.load(open("recs.json"))
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+def extract_final_answer(t):
+    if not t: return ""
+    text=t.strip()
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",text)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+        except: pass
+    return t
+def model_label(t):
+    text=extract_final_answer(t)
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",text,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    return norm(text)
+
+# Trigger: model label X present but NOT the nearest; competitor Y = nearest-neighbor label
+# fires if X!=Y and count(Y)>=count(X) and both in neighborhood
+fire=0; fire_err=0; fire_corr=0; gt_recoverable=0; corr_gt_is_X=0
+rows=[]
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"]); neigh=[norm(x) for x in r["neigh"]]
+    cnt=Counter(neigh)
+    if cnt.get(ml,0)==0: continue  # off-manifold -> handled by candidate1 veto, skip
+    Y=neigh[0]  # nearest label
+    # competitor: strongest label != ml (by count, tiebreak nearest)
+    comp=None; best=-1
+    for l in neigh:
+        if l==ml: continue
+        c=cnt[l]
+        if c>best: best=c; comp=l
+    if comp is None: continue
+    trig = (comp!=ml) and (cnt[comp]>=cnt[ml])
+    base_ok = ml==gt
+    if trig:
+        fire+=1
+        opts={ml,comp}
+        if base_ok: fire_corr+=1; 
+        else: fire_err+=1
+        if gt in opts: gt_recoverable+=1
+        if base_ok and gt==ml: corr_gt_is_X+=1
+        rows.append((("ERR" if not base_ok else "OK "),gt,ml,comp,cnt[ml],cnt[comp],gt in opts))
+print(f"binary re-ask trigger fires on {fire}/50 cases: errors={fire_err}, correct={fire_corr}")
+print(f"of fired cases, GT is among the 2 options: {gt_recoverable}/{fire}")
+print(f"of fired-correct cases, GT==model(X) [re-ask must NOT flip]: {corr_gt_is_X}/{fire_corr}")
+print("\ndetail (status, gt, X=model, Y=comp, cntX, cntY, gt_in_opts):")
+for row in rows: print("  ",row)
+
+# how many total errors have GT in neighborhood (recoverable by any neigh method)?
+tot_err_gt_in=0; tot_err=0
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"]); neigh=[norm(x) for x in r["neigh"]]
+    if ml!=gt:
+        tot_err+=1
+        if gt in neigh: tot_err_gt_in+=1
+print(f"\ntotal errors={tot_err}, of which GT in neighborhood={tot_err_gt_in} (rest are retrieval misses)")
+PYEOF
+python trigger.py
+
+description: Measure focused binary re-ask trigger precision
+
+--- output ---
+binary re-ask trigger fires on 22/50 cases: errors=6, correct=16
+of fired cases, GT is among the 2 options: 19/22
+of fired-correct cases, GT==model(X) [re-ask must NOT flip]: 16/16
+
+detail (status, gt, X=model, Y=comp, cntX, cntY, gt_in_opts):
+   ('OK ', 'dengue', 'dengue', 'malaria', 1, 4, True)
+   ('ERR', 'drug reaction', 'diabetes', 'peptic ulcer disease', 1, 2, False)
+   ('ERR', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 4, 4, True)
+   ('OK ', 'typhoid', 'typhoid', 'dengue', 2, 3, True)
+   ('OK ', 'migraine', 'migraine', 'hypertension', 2, 5, True)
+   ('OK ', 'drug reaction', 'drug reaction', 'allergy', 2, 2, True)
+   ('OK ', 'varicose veins', 'varicose veins', 'arthritis', 1, 2, True)
+   ('OK ', 'hypertension', 'hypertension', 'cervical spondylosis', 3, 3, True)
+   ('ERR', 'chicken pox', 'dengue', 'hypertension', 1, 4, False)
+   ('ERR', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 2, 4, True)
+   ('OK ', 'psoriasis', 'psoriasis', 'cervical spondylosis', 2, 2, True)
+   ('OK ', 'psoriasis', 'psoriasis', 'dengue', 2, 2, True)
+   ('OK ', 'psoriasis', 'psoriasis', 'cervical spondylosis', 1, 2, True)
+   ('ERR', 'dengue', 'malaria', 'bronchial asthma', 2, 2, False)
+   ('OK ', 'urinary tract infection', 'urinary tract infection', 'hypertension', 2, 2, True)
+   ('OK ', 'peptic ulcer disease', 'peptic ulcer disease', 'typhoid', 2, 3, True)
+   ('OK ', 'varicose veins', 'varicose veins', 'allergy', 2, 2, True)
+   ('OK ', 'common cold', 'common cold', 'bronchial asthma', 2, 3, True)
+   ('OK ', 'impetigo', 'impetigo', 'chicken pox', 1, 2, True)
+   ('ERR', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 3, 4, True)
+   ('OK ', 'pneumonia', 'pneumonia', 'bronchial asthma', 3, 5, True)
+   ('OK ', 'diabetes', 'diabetes', 'pneumonia', 1, 2, True)
+
+total errors=9, of which GT in neighborhood=6 (rest are retrieval misses)

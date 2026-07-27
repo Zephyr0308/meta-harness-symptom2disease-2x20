@@ -1,0 +1,56 @@
+Bash
+
+command:
+cd /tmp/proto17 && python - << 'PYEOF' 2>&1 | tail -40
+import sys, types, json
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+ll=types.ModuleType("litellm"); ll.completion=lambda *a,**k:None; ll.completion_cost=lambda *a,**k:0.0; ll.token_counter=lambda *a,**k:0; sys.modules["litellm"]=ll
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=types.SimpleNamespace(HARMONY_GPT_OSS="x"); oh.Role=types.SimpleNamespace(ASSISTANT="a",USER="u",SYSTEM="s"); oh.load_harmony_encoding=lambda *a,**k:None; sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity")
+class _D:
+    def __add__(self,o): return self
+    def __radd__(self,o): return self
+    def __call__(self,*a,**k): return self
+ten.retry=lambda *a,**k:(lambda fn:fn)
+for nm in ("retry_if_exception","stop_after_attempt","wait_exponential","wait_random"): setattr(ten,nm,lambda *a,**k:_D())
+sys.modules["tenacity"]=ten
+from text_classification.agents.centroid_prototype_commit import CentroidPrototypeCommit
+from text_classification.agents.multiview_rescue_commit import MultiviewRescueCommit
+print("IMPORT OK")
+ex=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+class FakeLLM:
+    def __init__(self): self.answer="malaria"; self.reasoning="considers malaria and dengue"
+    def __call__(self,p): return json.dumps({"reasoning":self.reasoning,"final_answer":self.answer})
+for name,Cls in [("centroid_prototype_commit",CentroidPrototypeCommit),("multiview_rescue_commit",MultiviewRescueCommit)]:
+    print(f"\n===== {name} =====")
+    llm=FakeLLM(); s=Cls(llm)
+    for e in ex: s.learn_from_batch([{"input":e["input"],"prediction":"","ground_truth":e["target"],"was_correct":False,"metadata":{}}])
+    modes=set()
+    # exercise many queries + answers to hit multiple branches
+    import random; random.seed(0)
+    for i in random.sample(range(len(ex)),25):
+        q=ex[i]["input"]
+        for ans in (ex[i]["target"], "psoriasis", "malaria or dengue", "zzz", ex[(i+3)%len(ex)]["target"]):
+            llm.answer=ans; llm.reasoning=f"maybe {ex[i]['target']} or malaria"
+            a,m=s.predict(q); modes.add(m["resolution"])
+            assert isinstance(a,str) and len(a)>0
+    print("  branches exercised:", sorted(modes))
+    st=s.get_state(); s2=Cls(FakeLLM()); s2.set_state(st)
+    llm2=s2._llm; a4,_=s2.predict(ex[0]["input"]); print("  set_state round-trip ok, ctx_len:", s2.get_context_length())
+print("\nALL SMOKE TESTS PASSED")
+PYEOF
+
+description: Re-run validation exercising many commit branches
+
+--- output ---
+IMPORT OK
+
+===== centroid_prototype_commit =====
+  branches exercised: ['centroid-flip', 'hedge', 'hedge-reason', 'model', 'profile-flip', 'reason-recover', 'veto']
+  set_state round-trip ok, ctx_len: 6804
+
+===== multiview_rescue_commit =====
+  branches exercised: ['hedge', 'hedge-reason', 'model', 'profile-flip', 'reason-recover', 'veto']
+  set_state round-trip ok, ctx_len: 6804
+
+ALL SMOKE TESTS PASSED

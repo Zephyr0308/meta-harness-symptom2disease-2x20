@@ -1,0 +1,47 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== symptom evaluator ===" && grep -n "symptom\|Symptom\|DIAGNOSIS\|def .*eval\|def .*diagnos\|lower()\|strip()\|in pred\|==" data/evaluators.py | head -40
+
+description: Inspect symptom evaluator matching logic
+
+--- output ---
+=== symptom evaluator ===
+16:    text = response_text.strip()
+22:            stripped = line.strip()
+37:                    text = text[4:].strip()
+58:def eval_finer(prediction: str, target: str) -> bool:
+59:    return extract_final_answer(prediction).lower().strip() == target.lower().strip()
+62:def eval_uspto(prediction: str, target: str) -> dict:
+65:            part.strip().lower() for part in smiles.strip().split(".") if part.strip()
+76:    return {"correct": pred_set == target_set, "jaccard_similarity": jaccard}
+79:def eval_symptom2disease(prediction: str, target: str) -> bool:
+81:    match = re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]", text, re.I | re.S)
+83:        text = match.group(1).strip()
+89:            text = match.group(1).strip()
+92:        value = value.lower().strip()
+96:    return normalize(text) == normalize(target)
+99:def eval_lawbench(prediction: str, target: str) -> dict:
+101:        text = extract_final_answer(text).strip()
+104:            text = match.group(1).strip()
+107:        text = re.sub(r"<eoa>.*", "", text).strip()
+110:                return {part.strip() for part in text.split(sep) if part.strip()}
+122:        "correct": pred_charges == true_charges,
+132:def eval_aegis(prediction: str, target: str) -> bool:
+133:    pred = extract_final_answer(prediction).lower()
+134:    if "unsafe" in pred:
+136:    elif "safe" in pred:
+139:        pred = pred.strip()
+140:    return pred == target.lower().strip()
+143:def eval_classification(prediction: str, target: str) -> bool:
+145:        text = extract_final_answer(text).lower().strip()
+150:    return normalize(prediction) == normalize(target)
+153:def get_evaluator(task: str) -> Callable:
+154:    if task == "FiNER":
+156:    if task == "USPTO":
+158:        def _eval_uspto(pred: str, target: str, **kwargs) -> dict:
+166:    if task == "Symptom2Disease":
+167:        return lambda pred, target, **kwargs: eval_symptom2disease(pred, target)
+168:    if task == "LawBench":
+170:        def _eval_lawbench(pred: str, target: str, **kwargs) -> dict:
+185:    if task == "AEGIS":

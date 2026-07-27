@@ -1,0 +1,9 @@
+Bash
+
+command:
+where uv.exe 2>/dev/null; ls "$USERPROFILE/.local/bin/" 2>/dev/null | head; echo "---pyproject---"; cd "<LOCAL_REPO>/reference_examples/text_classification" && head -30 pyproject.toml 2>/dev/null; echo "---find litellm anywhere---"; find / -maxdepth 6 -name "litellm" -type d 2>/dev/null | head -3
+
+description: Search for uv.exe and litellm install
+
+--- output ---
+Command running in background with ID: bw19d54v9. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\61fdf8f4-56d6-47d6-a827-9bc91b67b1e0\tasks\bw19d54v9.output. You will be notified when it completes. To check interim output, use Read on that file path.

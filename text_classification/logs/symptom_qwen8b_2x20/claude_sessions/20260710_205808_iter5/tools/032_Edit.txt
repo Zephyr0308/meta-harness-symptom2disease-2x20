@@ -1,0 +1,169 @@
+Edit: agents\bm25_commit_retrieval.py
+
+replace_all: False
+old_string:
+class GuardedCommitRetrieval(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-grounded answer-commitment layer."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+new_string:
+class Bm25CommitRetrieval(MemorySystem):
+    """Okapi-BM25 few-shot retrieval (payload-scored) + guarded answer commitment."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8, k1: float = 1.5, b: float = 0.75):
+        super().__init__(llm)
+        self.k = k
+        self.k1 = k1  # term-frequency saturation
+        self.b = b  # document-length normalisation strength
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived BM25 index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._prefix = ""  # generically-detected shared boilerplate (vectors only)
+        self._suffix = ""
+        self._idf: dict[str, float] = {}
+        self._dl: np.ndarray | None = None  # per-doc payload token counts
+        self._avgdl = 0.0
+        self._postings: dict[str, list[tuple[int, int]]] = {}
+
+    # --- payload isolation (boilerplate detected generically, vectors only) --
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _affixes(self) -> tuple[str, str]:
+        """Longest common prefix/suffix over stored inputs (LCP of min & max)."""
+        texts = [e["input"] for e in self.examples]
+        if len(texts) < 2:
+            return "", ""
+
+        def lcp(strs: list[str]) -> str:
+            lo, hi = min(strs), max(strs)
+            n = 0
+            while n < len(lo) and n < len(hi) and lo[n] == hi[n]:
+                n += 1
+            return lo[:n]
+
+        prefix = lcp(texts)
+        suffix = lcp([t[::-1] for t in texts])[::-1]
+        return prefix, suffix
+
+    def _payload(self, text: str) -> str:
+        t = text
+        if self._prefix and t.startswith(self._prefix):
+            t = t[len(self._prefix):]
+        if self._suffix and t.endswith(self._suffix):
+            t = t[: len(t) - len(self._suffix)]
+        return t if t.strip() else text
+
+    # --- BM25 index ----------------------------------------------------------
+    def _build_index(self) -> None:
+        self._prefix, self._suffix = self._affixes()
+        toks = [self._tok(self._payload(e["input"])) for e in self.examples]
+        n = len(toks)
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        # BM25 IDF with +1 inside the log => always > 0 and ~0 for tokens present
+        # in nearly every document (residual boilerplate self-cancels in ranking).
+        self._idf = {
+            w: math.log(1.0 + (n - c + 0.5) / (c + 0.5)) for w, c in df.items()
+        }
+        dl = np.array([len(t) for t in toks], dtype=np.float32)
+        self._dl = dl
+        self._avgdl = float(dl.mean()) if n else 0.0
+        postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+        for d, t in enumerate(toks):
+            for w, f in Counter(t).items():
+                postings[w].append((d, f))
+        self._postings = postings
+        self._index_n = n
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._index_n != len(self.examples) and self.examples:
+                self._build_index()
+
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        n = len(self.examples)
+        scores = np.zeros(n, dtype=np.float32)
+        k1, b, avgdl = self.k1, self.b, self._avgdl
+        for w in set(self._tok(self._payload(query))):
+            iw = self._idf.get(w)
+            if iw is None:
+                continue
+            for d, f in self._postings.get(w, ()):  # only docs containing w
+                norm = 1.0 - b + b * (self._dl[d] / avgdl if avgdl else 1.0)
+                scores[d] += iw * (f * (k1 + 1.0)) / (f + k1 * norm)
+        order = np.argsort(-scores)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\bm25_commit_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

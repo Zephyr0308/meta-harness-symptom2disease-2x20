@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== val.json keys ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/val.json | python -c "
+import json,sys
+d=json.load(sys.stdin)
+print('KEYS:',list(d.keys()))
+for k,v in d.items():
+    if isinstance(v,list):
+        print(k,'-> list len',len(v))
+        if v and isinstance(v[0],dict): print('  item0 keys:', list(v[0].keys()))
+    else:
+        print(k,'->',str(v)[:120])
+"
+
+description: Examine val.json structure
+
+--- output ---
+=== val.json keys ===
+KEYS: ['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+accuracy -> 0.9
+correct -> 45
+total -> 50
+dataset -> Symptom2Disease
+memory -> agents/pairwise_runoff_commit.py
+model -> Qwen/Qwen3-8B
+seed -> 42
+mode -> offline
+num_epochs -> 1
+timestamp -> 2026-07-11T09:04:24.466735
+runtime_seconds -> 76.38
+memory_context_chars -> 5518
+llm_calls -> 130
+llm_input_tokens -> 23503
+llm_output_tokens -> 5983
+llm_total_tokens -> 29486

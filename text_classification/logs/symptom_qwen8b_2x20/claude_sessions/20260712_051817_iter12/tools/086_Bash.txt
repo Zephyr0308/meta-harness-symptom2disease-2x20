@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -rn "spec_from_file\|import_module\|MemorySystem\|issubclass\|getmembers\|load_memory\|def.*memory.*path\|__subclasses__" inner_loop.py benchmark.py | head -20
+
+
+--- output ---
+inner_loop.py:12:from .memory_system import MemorySystem
+inner_loop.py:109:    memory: MemorySystem,
+inner_loop.py:277:    memory: MemorySystem,
+inner_loop.py:424:    memory: MemorySystem,
+inner_loop.py:479:def load_memory_system(path: str, llm) -> MemorySystem:
+inner_loop.py:493:            return load_memory_system(f"agents/{path}.py", llm)
+inner_loop.py:498:    module = importlib.import_module(f".{module_path}", package="text_classification")
+inner_loop.py:500:    for _, obj in inspect.getmembers(module, inspect.isclass):
+inner_loop.py:501:        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+inner_loop.py:504:    raise ValueError(f"No MemorySystem subclass found in {path}")
+inner_loop.py:665:    memory = load_memory_system(path=args.memory, llm=llm)
+inner_loop.py:690:    if args.load_memory:
+inner_loop.py:692:        state = Path(args.load_memory).read_text()
+inner_loop.py:694:        print(f"Loaded memory state from {args.load_memory}", flush=True)

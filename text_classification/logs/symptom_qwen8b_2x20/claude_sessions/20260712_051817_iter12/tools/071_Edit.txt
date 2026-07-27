@@ -1,0 +1,32 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+
+new_string:
+# Learn-time prompt that distils STRUCTURED discriminative keyword sets (not prose) from
+# real confirmed cases of two easily-confused categories. Grounded in the cases so it
+# captures the store's own convention; general (no dataset assumptions in the template).
+KEYWORD_TEMPLATE = """You are comparing two easily-confused categories using CONFIRMED past cases.
+List the distinguishing KEYWORDS for each so they can be told apart.
+
+Confirmed "{x}" cases:
+{x_cases}
+
+Confirmed "{y}" cases:
+{y_cases}
+
+Give single words or short (<=2 word) phrases, lowercase, each typical of ONE category and not
+the other, drawn from the vocabulary these cases use. Respond ONLY in JSON:
+{{"x_keywords": ["...", "..."], "y_keywords": ["...", "..."]}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

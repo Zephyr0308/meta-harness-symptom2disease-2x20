@@ -1,0 +1,13 @@
+Bash
+
+command:
+rm -f /tmp/proto_retrieval.py /tmp/proto_centroid.py /tmp/proto_b2.py /tmp/proto_vec.py; echo "cleaned"; echo "=== numpy in s2d20venv ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import numpy; print('venv numpy', numpy.__version__)" 2>&1 | head -3; echo "=== datasets/sklearn separately ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import datasets" 2>&1 | head -1; "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import sklearn" 2>&1 | head -1
+
+description: Clean prototypes and verify numpy in eval venv
+
+--- output ---
+cleaned
+=== numpy in s2d20venv ===
+venv numpy 2.5.1
+=== datasets/sklearn separately ===
+Traceback (most recent call last):

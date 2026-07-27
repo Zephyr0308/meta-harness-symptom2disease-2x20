@@ -1,0 +1,79 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/proto/c2c.py <<'PY'
+import json, math, re
+from collections import Counter
+import numpy as np
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+EX=d['examples']; N=len(EX)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e['input'] for e in EX]; labels=[e['target'] for e in EX]; labset=sorted(set(labels))
+toks=[tok(t) for t in texts]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+def vec(t):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(t)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+MAT=np.vstack([vec(t) for t in texts]); SIM=MAT@MAT.T
+K=8
+def knn(i,k=K):
+    s=SIM[i].copy(); s[i]=-1e9; return np.argsort(-s)[:k]
+offman=[i for i in range(N) if labels[i] not in [labels[j] for j in knn(i)]]
+print(f"off-manifold n={len(offman)}; base recall@{K}={1-len(offman)/N:.3f}")
+
+# (a) Rocchio PRF: expand query with mean of top-r neighbors, re-retrieve
+def prf_recall(r=5, beta=0.5, k=K):
+    rec=0; off_rec=0
+    for i in range(N):
+        s=SIM[i].copy(); s[i]=-1e9; top=np.argsort(-s)[:r]
+        q=MAT[i]+beta*MAT[top].mean(0); q/= (np.linalg.norm(q) or 1)
+        s2=MAT@q; s2[i]=-1e9; order=np.argsort(-s2)[:k]; nl=[labels[j] for j in order]
+        if labels[i] in nl: rec+=1
+        if i in offman and labels[i] in nl: off_rec+=1
+    return rec/N, off_rec/len(offman)
+for r in (3,5):
+    tr,orr=prf_recall(r=r)
+    print(f"  PRF(r={r}): recall@{K}={tr:.3f}  off-manifold-recovered={orr:.3f}")
+
+# (b) per-class nearest: rank classes by max sim to any exemplar of that class (LOO)
+def perclass_rank(i):
+    s=SIM[i].copy(); s[i]=-1e9
+    best={}
+    for j in range(N):
+        if j==i: continue
+        l=labels[j]
+        if s[j]>best.get(l,-1): best[l]=s[j]
+    return sorted(best, key=lambda c:-best[c]), best
+tc_rank=[]; 
+for i in offman:
+    order,best=perclass_rank(i)
+    tc_rank.append(order.index(labels[i]))
+tc_rank=np.array(tc_rank)
+for M in (1,3,5,8):
+    print(f"  per-class-nearest: off-manifold true-class in top{M} = {(tc_rank<M).mean():.3f}")
+# precision: if we rescue an off-manifold answer when its per-class-best-sim rank<=M, is it right?
+# proxy: among ALL classes at rank<=3 for off-manifold queries, fraction that are the true class
+print("\n  (context) overall per-class-nearest top1 acc:", 
+      sum(1 for i in range(N) if perclass_rank(i)[0][0]==labels[i])/N)
+PY
+python /tmp/proto/c2c.py
+
+description: Test Rocchio PRF and per-class-nearest recall boosters
+
+--- output ---
+off-manifold n=22; base recall@8=0.890
+  PRF(r=3): recall@8=0.885  off-manifold-recovered=0.091
+  PRF(r=5): recall@8=0.885  off-manifold-recovered=0.091
+  per-class-nearest: off-manifold true-class in top1 = 0.000
+  per-class-nearest: off-manifold true-class in top3 = 0.000
+  per-class-nearest: off-manifold true-class in top5 = 0.045
+  per-class-nearest: off-manifold true-class in top8 = 0.273
+
+  (context) overall per-class-nearest top1 acc: 0.7

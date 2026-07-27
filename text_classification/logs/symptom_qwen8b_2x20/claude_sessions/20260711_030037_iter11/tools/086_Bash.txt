@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -m py_compile text_classification/agents/symptom_profile_commit.py && echo "COMPILE OK" && echo "=== __init__.py ===" && cat text_classification/__init__.py 2>/dev/null | head -20
+
+
+--- output ---
+COMPILE OK
+=== __init__.py ===
+"""Online text classification reference example for Meta-Harness."""
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

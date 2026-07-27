@@ -1,0 +1,9 @@
+Bash
+
+command:
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "import datasets, numpy, litellm; print('env OK')" 2>&1 | head -5
+
+description: Verify venv has required modules
+
+--- output ---
+env OK

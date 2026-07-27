@@ -1,0 +1,18 @@
+Bash [ERROR]
+
+command:
+ls -la "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports/" 2>/dev/null; echo "---PENDING---"; cat "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" 2>/dev/null
+
+description: List reports directory and show pending_eval
+
+--- output ---
+Exit code 1
+total 28
+drwxr-xr-x 1 fader 197609    0 Jul 11 05:33 .
+drwxr-xr-x 1 fader 197609    0 Jul 11 06:16 ..
+-rw-r--r-- 1 fader 197609 1447 Jul 11 02:52 iteration_1.md
+-rw-r--r-- 1 fader 197609 1616 Jul 11 03:16 iteration_2.md
+-rw-r--r-- 1 fader 197609 1611 Jul 11 04:26 iteration_3.md
+-rw-r--r-- 1 fader 197609 1674 Jul 11 04:57 iteration_4.md
+-rw-r--r-- 1 fader 197609 1558 Jul 11 05:33 iteration_5.md
+---PENDING---

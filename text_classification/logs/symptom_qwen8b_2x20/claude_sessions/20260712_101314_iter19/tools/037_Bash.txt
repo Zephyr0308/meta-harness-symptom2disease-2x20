@@ -1,0 +1,131 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto4.py << 'PYEOF'
+import sys, os, json, hashlib, types, re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+KW={"temperature":0.0,"max_tokens":4096}
+def cget(p):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":KW}
+    k=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()
+    f=CACHE/f"{k}.json"; return json.loads(f.read_text())["content"] if f.exists() else None
+from text_classification.memory_system import extract_json_field
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=[norm(e["target"]) for e in s.examples]
+S=mat@mat.T; np.fill_diagonal(S,-1)
+# per-example LOO trust = own-label support in top-K LOO neighbourhood / K
+trust=np.zeros(N)
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    trust[i]=sum(1 for j in order if labels[j]==labels[i])/K
+print("trust: mean=%.3f min=%.3f  #trust<0.25: %d"%(trust.mean(),trust.min(),(trust<0.25).sum()))
+
+def load_val():
+    rows=[json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+    out=[]
+    for ex in rows:
+        p=f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input":p,"target":ex["answer"]})
+    return out
+val=load_val()
+# For each val query: current reliability, reliability-mass, demo-correct, nodemo-correct
+print("\nidx cur_rel  relmass  trustw  true / demoOK nodemoOK")
+recs=[]
+for vi,ex in enumerate(val):
+    qv=s._vectorize(ex["input"]); sims=mat@qv; order=np.argsort(-sims)[:K]
+    nb=[s.examples[int(j)] for j in order]; sv=[float(sims[int(j)]) for j in order]
+    cur=s._is_reliable(nb,sv)
+    relmass=sum(trust[int(j)]*float(sims[int(j)]) for j in order)
+    tw=np.mean([trust[int(j)] for j in order])
+    # demo & nodemo correctness
+    dprompt=mod.PROMPT_TEMPLATE.format(examples_section=s._format(nb),input=ex["input"])
+    dr=cget(dprompt); draw=extract_json_field(dr,"final_answer") if dr else None
+    dl,_=s._snap(draw) if draw else (None,[])
+    nprompt=mod.NO_DEMO_TEMPLATE.format(input=ex["input"])
+    nr=cget(nprompt); nraw=extract_json_field(nr,"final_answer") if nr else None
+    nl,_=s._snap(nraw) if nraw else (None,[])
+    t=norm(ex["target"]); dok=dl and norm(dl)==t; nok=nl and norm(nl)==t
+    recs.append((vi,cur,relmass,tw,t,bool(dok),bool(nok)))
+# Which threshold on relmass reproduces correct routing? correct path: demo if dok, else nodemo if nok
+# Evaluate: for a given policy route=demo if relmass>=thr else nodemo, count correct
+import numpy as np
+best=None
+for thr in np.linspace(0.5,2.5,41):
+    c=0
+    for vi,cur,rm,tw,t,dok,nok in recs:
+        use_demo = rm>=thr
+        ok = dok if use_demo else nok
+        c+=ok
+    if best is None or c>best[1]: best=(thr,c)
+# current router score
+cur_c=sum((dok if cur else nok) for vi,cur,rm,tw,t,dok,nok in recs)
+print("current router correct-by-route: %d/50"%cur_c)
+print("best relmass-threshold: thr=%.3f -> %d/50"%best)
+# show tail cases (nodemo better) relmass
+print("\ncases where nodemo strictly better (should route no-demo):")
+for vi,cur,rm,tw,t,dok,nok in recs:
+    if nok and not dok: print(" vi%2d relmass=%.3f trustw=%.3f cur=%s true=%s"%(vi,rm,tw,'REL' if cur else 'TAIL',t))
+print("cases where demo strictly better (should route demo):")
+for vi,cur,rm,tw,t,dok,nok in recs:
+    if dok and not nok: print(" vi%2d relmass=%.3f trustw=%.3f cur=%s true=%s"%(vi,rm,tw,'REL' if cur else 'TAIL',t))
+PYEOF
+python _proto4.py 2>&1 | tail -45
+
+description: Prototype reliability-weighted router on val
+
+--- output ---
+trust: mean=0.391 min=0.000  #trust<0.25: 52
+
+idx cur_rel  relmass  trustw  true / demoOK nodemoOK
+current router correct-by-route: 44/50
+best relmass-threshold: thr=0.500 -> 41/50
+
+cases where nodemo strictly better (should route no-demo):
+ vi 3 relmass=1.169 trustw=0.328 cur=TAIL true=drug reaction
+ vi 9 relmass=2.152 trustw=0.484 cur=TAIL true=drug reaction
+ vi36 relmass=1.873 trustw=0.438 cur=TAIL true=dengue
+cases where demo strictly better (should route demo):
+ vi 1 relmass=2.189 trustw=0.531 cur=REL true=dengue
+ vi 5 relmass=2.608 trustw=0.516 cur=REL true=malaria
+ vi10 relmass=0.755 trustw=0.188 cur=REL true=peptic ulcer disease
+ vi12 relmass=0.610 trustw=0.156 cur=REL true=drug reaction
+ vi14 relmass=2.491 trustw=0.531 cur=REL true=hypertension
+ vi18 relmass=0.935 trustw=0.219 cur=REL true=allergy
+ vi19 relmass=3.182 trustw=0.656 cur=REL true=hypertension
+ vi22 relmass=3.036 trustw=0.609 cur=REL true=malaria
+ vi24 relmass=4.398 trustw=0.797 cur=REL true=arthritis
+ vi26 relmass=2.922 trustw=0.562 cur=REL true=fungal infection
+ vi28 relmass=2.624 trustw=0.547 cur=REL true=malaria
+ vi37 relmass=1.175 trustw=0.266 cur=REL true=typhoid
+ vi44 relmass=1.050 trustw=0.219 cur=REL true=impetigo
+ vi45 relmass=1.487 trustw=0.344 cur=REL true=fungal infection

@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+curl -s -m 6 http://127.0.0.1:8000/v1/models 2>&1 | head -c 400
+echo ""
+echo "---chat test---"
+curl -s -m 20 http://127.0.0.1:8000/v1/chat/completions -H "Content-Type: application/json" -d '{"model":"Qwen/Qwen3-8B","messages":[{"role":"user","content":"Reply with just the word OK"}],"max_tokens":10,"temperature":0}' 2>&1 | head -c 400
+
+description: Check if local Qwen server is reachable
+
+--- output ---
+{"object":"list","data":[{"id":"Qwen/Qwen3-8B","object":"model","created":1783722565,"owned_by":"vllm","root":"<REMOTE_HOME>/autodl-tmp/models/Qwen3-8B","parent":null,"max_model_len":40960,"permission":[{"id":"modelperm-a922a352d98bdef9","object":"model_permission","created":1783722565,"allow_create_engine":false,"allow_sampling":true,"allow_logprobs":true,"allow_search_indices":false,"allow_view":true,"a
+---chat test---
+{"id":"chatcmpl-b4bc382cf95bc8cb","object":"chat.completion","created":1783722566,"model":"Qwen/Qwen3-8B","choices":[{"index":0,"message":{"role":"assistant","content":"<think>\nOkay, the user wants me to reply","refusal":null,"annotations":null,"audio":null,"function_call":null,"tool_calls":[],"reasoning":null},"logprobs":null,"finish_reason":"length","stop_reason":null,"token_ids":null,"routed_e

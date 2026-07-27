@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== search for cache dirs/files ===" && find . -type d -name "*cache*" 2>/dev/null | head; find . -type f \( -name "*cache*" -o -name "*predictions*" -o -name "*val_pred*" \) 2>/dev/null | grep -v node_modules | head -20; echo "=== llm cache in logs ==="; find logs/symptom_qwen8b_2x20 -type f | grep -iv "log.jsonl\|val.json\|memory.json\|test.json" | grep -i "cache\|pred\|gen\|response" | head; echo "=== memory.json structure ==="; python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/memory.json',encoding='utf-8'))
+print('top keys:',list(d.keys()) if isinstance(d,dict) else type(d))
+"
+
+description: Search for LLM/prediction caches and inspect memory store
+
+--- output ---
+=== search for cache dirs/files ===
+./agents/__pycache__
+./data/__pycache__
+./__pycache__
+=== llm cache in logs ===
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042532_probe_sonnet/response.md
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042534_probe_opus/response.md
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042551_probe_nokey_sonnet/response.md
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042552_probe_nokey_opus/response.md
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043743_probe_after_proxy_opus/response.md
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043834_probe_explicit_proxy_opus/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/response.md
+=== memory.json structure ===
+top keys: ['examples', 'k']

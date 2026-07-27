@@ -1,0 +1,37 @@
+Bash [ERROR]
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 7,
+  "candidates": [
+    {
+      "name": "retrieval_reliability_router",
+      "file": "agents/retrieval_reliability_router.py",
+      "hypothesis": "Always feeding the k nearest cases hurts on the low-signal tail where retrieval finds no consensus AND no close match: there the demos actively mislead the model toward whichever off-topic classes are nearest. Routing only those queries to a demonstration-free knowledge-only prompt (snapping to the label set without corroborating against the untrusted neighbours), while keeping the frontier demo+corroboration path everywhere else, recovers them. Offline cache-reconstruction of the frontier val run: gate = top-label-freq<=2/8 AND max cosine<0.62 fires on 9/50, fixes 3 errors, loses 1 -> 43->45/50, robust across the 0.60-0.70 similarity band. Refuted if val <= 86.0 (corroboration_gated_commit).",
+      "axis": "exploitation",
+      "base_system": "corroboration_gated_commit",
+      "components": ["retrieval-reliability-gate", "conditional-demonstration-use", "demo-vs-nodemo-routing", "consensus-plus-similarity-signal", "knowledge-only-fallback", "label-snap", "corroboration-commit-on-reliable"]
+    },
+    {
+      "name": "dual_hypothesis_reconciliation",
+      "file": "agents/dual_hypothesis_reconciliation.py",
+      "hypothesis": "Offline reconstruction shows demonstration-grounded and knowledge-grounded answers are complementary and the frontier's errors concentrate where they would disagree, but a single-answer prompt never surfaces that tension. Eliciting a case_hypothesis and a knowledge_hypothesis and reconciling them in ONE generation - defaulting to the case hypothesis and switching only when the symptoms clearly contradict the retrieved precedents, with the off-manifold veto removed so knowledge overrides survive - will make the model weigh the trade-off deliberately and improve discrimination on disagreement cases. Refuted if val <= 86.0 (corroboration_gated_commit).",
+      "axis": "exploration",
+      "base_system": "corroboration_gated_commit",
+      "components": ["prompt-architecture", "dual-hypothesis", "case-vs-knowledge-reconciliation", "single-call", "default-to-retrieval", "off-manifold-allowed", "guarded-commit"]
+    }
+  ]
+}
+EOF
+echo "=== verify JSON parses ===" && python -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('iteration',d['iteration']); [print(' -',c['name'],'|',c['axis'],'| file exists:', __import__('os').path.exists(r'<LOCAL_REPO>\reference_examples\text_classification\\'+c['file'].replace('/','\\\\'))) for c in d['candidates']]"
+
+description: Write and verify pending_eval.json
+
+--- output ---
+Exit code 1
+=== verify JSON parses ===
+  File "<string>", line 1
+    import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('iteration',d['iteration']); [print(' -',c['name'],'|',c['axis'],'| file exists:', __import__('os').path.exists(r'<LOCAL_REPO>\reference_examples\text_classification\'+c['file'].replace('/','\'))) for c in d['candidates']]
+                                                                                                                                                                                                                                                                                                                                                    ^^^^
+SyntaxError: invalid syntax. Is this intended to be part of the string?

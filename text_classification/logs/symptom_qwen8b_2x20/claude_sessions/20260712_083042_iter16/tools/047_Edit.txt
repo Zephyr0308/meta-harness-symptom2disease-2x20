@@ -1,0 +1,87 @@
+Edit: agents\soft_consensus_commit.py
+
+replace_all: False
+old_string:
+    def _posterior_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Score every neighbourhood-supported class by the full-content NB posterior
+        and flip the committed on-manifold answer A to the posterior-best class R only
+        when retrieval also backs R and R's log-likelihood advantage over A clears an
+        absolute floor AND a per-content-token margin. R is always supported, so the
+        answer stays on the label manifold; the double margin keeps it zero-regression.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        if a not in cnt:  # only adjudicate genuine on-manifold answers
+            return answer, None
+        qt = self._content_tokens(query)
+        if not qt:
+            return answer, None
+        sup_a = cnt[a]
+        scores = {r: self._nb_loglik(qt, r) for r in cnt}  # over supported classes
+        r = max(scores, key=lambda c: scores[c])
+        if r == a:
+            return answer, None
+        adv = scores[r] - scores[a]
+        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_support": cnt[r],
+                "answer_support": sup_a,
+            }
+        return answer, None
+
+new_string:
+    def _posterior_gate(
+        self,
+        answer: str,
+        neighbors: list[dict[str, str]],
+        query: str,
+        mass: dict[str, float],
+        supported: set[str],
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Score every SUPPORTED class (union of the two views) by the full-content NB
+        posterior and flip the committed on-manifold answer A to the posterior-best class
+        R only when the consensus mass also backs R (mass[R] >= mass[A]) and R's
+        log-likelihood advantage over A clears an absolute floor AND a per-content-token
+        margin. R is always supported, so the answer stays on the label manifold; the
+        double margin keeps it conservative.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        if a not in supported:  # only adjudicate genuine on-manifold answers
+            return answer, None
+        qt = self._content_tokens(query)
+        if not qt:
+            return answer, None
+        mass_a = mass.get(a, 0.0)
+        scores = {r: self._nb_loglik(qt, r) for r in supported}
+        r = max(scores, key=lambda c: scores[c])
+        if r == a:
+            return answer, None
+        adv = scores[r] - scores[a]
+        if mass.get(r, 0.0) >= mass_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_mass": round(mass.get(r, 0.0), 3),
+                "answer_mass": round(mass_a, 3),
+            }
+        return answer, None
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\soft_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

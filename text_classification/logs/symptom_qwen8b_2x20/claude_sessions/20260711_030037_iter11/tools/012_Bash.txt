@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease" && echo "=== log.jsonl line count + first line keys ===" && for s in pairwise_runoff_commit retrieval_reliability_router; do echo "--- $s ---"; wc -l < $s/qwen3-8b/log.jsonl; head -1 $s/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print('KEYS:', list(d.keys()))"; done
+
+
+--- output ---
+=== log.jsonl line count + first line keys ===
+--- pairwise_runoff_commit ---
+205
+KEYS: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+--- retrieval_reliability_router ---
+205
+KEYS: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

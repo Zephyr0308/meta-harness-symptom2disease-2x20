@@ -1,0 +1,164 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/recon2.py << 'PYEOF'
+import json, re, sys, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+sys.path.insert(0, str(Path.cwd().parent))
+from text_classification.data import load_dataset_splits_3way
+from text_classification.llm import ProviderLLM
+from text_classification.agents.similarity_retrieval import SimilarityRetrieval, PROMPT_TEMPLATE
+
+def norm(v):
+    v=str(v).lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+def extract_fa(text):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+    except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"', text)
+    return m[-1] if m else text
+
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def build_index(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return vocab,idf,mat
+def vec(text,vocab,idf):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nrm=np.linalg.norm(v); return v/nrm if nrm>0 else v
+
+# generic common affix stripping
+def common_prefix(strs):
+    if not strs: return ""
+    p=strs[0]
+    for s in strs[1:]:
+        i=0
+        while i<len(p) and i<len(s) and p[i]==s[i]: i+=1
+        p=p[:i]
+        if not p: break
+    return p
+def common_suffix(strs):
+    return common_prefix([s[::-1] for s in strs])[::-1]
+
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+tr_inputs=[e['input'] for e in tr]; tr_labels=[e['target'] for e in tr]
+pre=common_prefix(tr_inputs); suf=common_suffix(tr_inputs)
+print(f'common prefix len={len(pre)}  common suffix len={len(suf)}')
+print(f'  prefix ends: ...{repr(pre[-40:])}')
+print(f'  suffix starts: {repr(suf[:40])}...')
+def strip_affix(s): 
+    body=s[len(pre): len(s)-len(suf)] if suf else s[len(pre):]
+    return body.strip()
+print('  example stripped body:', repr(strip_affix(tr_inputs[0])[:150]))
+avg_full=np.mean([len(x) for x in tr_inputs]); avg_strip=np.mean([len(strip_affix(x)) for x in tr_inputs])
+print(f'  avg input chars full={avg_full:.0f}  stripped={avg_strip:.0f}  ({100*avg_strip/avg_full:.0f}%)')
+
+# two indices over train
+vocabF,idfF,matF=build_index(tr_inputs)
+vocabS,idfS,matS=build_index([strip_affix(x) for x in tr_inputs])
+
+def neighbors(query_text, vocab, idf, mat, k=8):
+    sims=mat@vec(query_text,vocab,idf); order=np.argsort(-sims)[:k]
+    return [int(i) for i in order]
+
+# LOO on train: recall@8 and plurality-correct, full vs stripped
+def loo_stats(inputs, texts_for_index, vocab, idf, mat):
+    rec=0; plur=0; n=len(inputs)
+    for i in range(n):
+        sims=mat@vec(texts_for_index[i],vocab,idf); sims[i]=-1e9
+        order=np.argsort(-sims)[:8]
+        labs=[tr_labels[j] for j in order]
+        true=tr_labels[i]
+        if true in labs: rec+=1
+        if labs and Counter(labs).most_common(1)[0][0]==true: plur+=1
+    return rec/n, plur/n
+recF,plurF=loo_stats(tr_inputs, tr_inputs, vocabF, idfF, matF)
+recS,plurS=loo_stats(tr_inputs, [strip_affix(x) for x in tr_inputs], vocabS, idfS, matS)
+print(f'\nLOO train (n=200): recall@8 FULL={recF:.3f} STRIP={recS:.3f} | plurality FULL={plurF:.3f} STRIP={plurS:.3f}')
+
+# val: reconstruct preds + neighbor analysis
+mem=SimilarityRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{'input':e['input'],'ground_truth':e['target']} for e in tr])
+prov=ProviderLLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1'); KW={'temperature':0.0,'max_tokens':4096}
+def cached(prompt):
+    d=prov._load_cache(prov._cache_path(prompt,None,KW)); return d['content'] if d else None
+
+recFv=recSv=plurFv=plurSv=0; errs=[]
+for e in va:
+    neigh=mem._retrieve(e['input'])
+    prompt=PROMPT_TEMPLATE.format(examples_section=mem._format(neigh), input=e['input'])
+    resp=cached(prompt); fa=norm(extract_fa(resp)) if resp else '??'
+    m=re.search(r'\[diagnosis\](.*?)\[/diagnosis\]',fa); 
+    if m: fa=norm(m.group(1))
+    true=norm(e['target'])
+    nF=[tr_labels[j] for j in neighbors(e['input'],vocabF,idfF,matF)]
+    nS=[tr_labels[j] for j in neighbors(strip_affix(e['input']),vocabS,idfS,matS)]
+    recFv+=true in [norm(x) for x in nF]; recSv+=true in [norm(x) for x in nS]
+    plurFv+=Counter(nF).most_common(1)[0][0]==e['target']; plurSv+=Counter(nS).most_common(1)[0][0]==e['target']
+    if fa!=true:
+        errs.append((true,fa,nF,nS))
+nv=len(va)
+print(f'val (n=50): recall@8 FULL={recFv/nv:.3f} STRIP={recSv/nv:.3f} | plurality FULL={plurFv/nv:.3f} STRIP={plurSv/nv:.3f}')
+print(f'\n=== {len(errs)} ERRORS: true -> pred | FULL neighbors | STRIP neighbors ===')
+for true,fa,nF,nS in errs:
+    fa_s=(fa[:30]+'..runaway') if len(fa)>30 else fa
+    print(f'\nTRUE={true}  PRED={fa_s}')
+    print('  FULL :', Counter(nF).most_common())
+    print('  STRIP:', Counter([norm(x) for x in nS]).most_common())
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon2.py 2>&1 | grep -v "^$" | head -80
+
+description: Analyze neighbor distributions and boilerplate-strip retrieval quality
+timeout: 180000
+
+--- output ---
+common prefix len=639  common suffix len=52
+  prefix ends: ...'betes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n'
+  suffix starts: '\n\nPlease provide your reasoning and fina'...
+  example stripped body: "I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain."
+  avg input chars full=841  stripped=150  (18%)
+LOO train (n=200): recall@8 FULL=0.890 STRIP=0.895 | plurality FULL=0.650 STRIP=0.685
+val (n=50): recall@8 FULL=0.940 STRIP=0.920 | plurality FULL=0.660 STRIP=0.680
+=== 9 ERRORS: true -> pred | FULL neighbors | STRIP neighbors ===
+TRUE=bronchial asthma  PRED=pneumonia
+  FULL : [('bronchial asthma', 4), ('pneumonia', 2), ('typhoid', 1), ('common cold', 1)]
+  STRIP: [('bronchial asthma', 4), ('pneumonia', 3), ('typhoid', 1)]
+TRUE=bronchial asthma  PRED=pneumonia
+  FULL : [('bronchial asthma', 4), ('pneumonia', 4)]
+  STRIP: [('bronchial asthma', 5), ('pneumonia', 3)]
+TRUE=drug reaction  PRED=malaria
+  FULL : [('malaria', 2), ('peptic ulcer disease', 1), ('hypertension', 1), ('pneumonia', 1), ('typhoid', 1), ('jaundice', 1), ('bronchial asthma', 1)]
+  STRIP: [('malaria', 2), ('peptic ulcer disease', 1), ('jaundice', 1), ('pneumonia', 1), ('typhoid', 1), ('hypertension', 1), ('bronchial asthma', 1)]
+TRUE=chicken pox  PRED=dengue
+  FULL : [('hypertension', 4), ('common cold', 2), ('dengue', 1), ('pneumonia', 1)]
+  STRIP: [('common cold', 3), ('hypertension', 3), ('peptic ulcer disease', 1), ('arthritis', 1)]
+TRUE=drug reaction  PRED=diabetes
+  FULL : [('peptic ulcer disease', 2), ('diabetes', 1), ('bronchial asthma', 1), ('typhoid', 1), ('dengue', 1), ('hypertension', 1), ('jaundice', 1)]
+  STRIP: [('peptic ulcer disease', 2), ('bronchial asthma', 2), ('jaundice', 2), ('diabetes', 1), ('impetigo', 1)]
+TRUE=bronchial asthma  PRED=pneumonia
+  FULL : [('bronchial asthma', 4), ('pneumonia', 3), ('common cold', 1)]
+  STRIP: [('pneumonia', 4), ('bronchial asthma', 3), ('common cold', 1)]
+TRUE=dengue  PRED=malaria
+  FULL : [('malaria', 2), ('bronchial asthma', 2), ('dengue', 1), ('cervical spondylosis', 1), ('arthritis', 1), ('typhoid', 1)]
+  STRIP: [('bronchial asthma', 3), ('dengue', 2), ('malaria', 1), ('impetigo', 1), ('typhoid', 1)]
+TRUE=allergy  PRED=bronchial asthma
+  FULL : [('hypertension', 2), ('chicken pox', 2), ('allergy', 1), ('diabetes', 1), ('psoriasis', 1), ('pneumonia', 1)]
+  STRIP: [('diabetes', 4), ('allergy', 1), ('pneumonia', 1), ('hypertension', 1), ('migraine', 1)]
+TRUE=diabetes  PRED=<think> okay, let's tackle thi..runaway
+  FULL : [('diabetes', 3), ('urinary tract infection', 1), ('pneumonia', 1), ('chicken pox', 1), ('allergy', 1), ('common cold', 1)]
+  STRIP: [('diabetes', 3), ('pneumonia', 1), ('urinary tract infection', 1), ('common cold', 1), ('typhoid', 1), ('dengue', 1)]

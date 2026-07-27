@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"
+echo "=== VAL RESULTS (frontier) ==="
+cat reasoning_recovery_commit/qwen3-8b/val.json 2>/dev/null | python -c "import json,sys; d=json.load(sys.stdin); print('accuracy:', d.get('accuracy')); print('keys:', list(d.keys()))"
+echo ""
+echo "=== LOG STRUCTURE (first record keys) ==="
+head -1 reasoning_recovery_commit/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print(list(d.keys()))"
+echo ""
+echo "=== Number of log records ==="
+wc -l reasoning_recovery_commit/qwen3-8b/log.jsonl
+
+description: Inspect frontier val results and log structure
+
+--- output ---
+=== VAL RESULTS (frontier) ===
+accuracy: 0.96
+keys: ['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+
+=== LOG STRUCTURE (first record keys) ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+
+=== Number of log records ===
+205 reasoning_recovery_commit/qwen3-8b/log.jsonl

@@ -1,0 +1,13 @@
+Bash
+
+command:
+rm -rf /tmp/proto; echo "cleaned prototypes"; ls "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports/"
+
+description: Delete prototype scripts and list reports
+
+--- output ---
+cleaned prototypes
+iteration_1.md
+iteration_2.md
+iteration_3.md
+iteration_4.md

@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===offline loop: does learn_from_batch see predictions?==="; sed -n '135,230p' inner_loop.py | grep -nE "predict|learn_from_batch|was_correct|batch_results|ground_truth|for |def " | head -40
+
+description: Check whether offline learning sees predictions
+
+--- output ---
+===offline loop: does learn_from_batch see predictions?===
+7:    for epoch in range(num_epochs):
+8:        for batch_start in range(0, len(examples), batch_size):
+11:            # Create batch_results with ground truth as "prediction"
+12:            batch_results = []
+13:            for ex in batch:
+16:                    "prediction": ex["target"],  # Ground truth visible
+17:                    "ground_truth": ex["target"],
+18:                    "was_correct": True,
+20:                # Forward extra fields (e.g. raw_question) for memory systems
+21:                for k, v in ex.items():
+24:                batch_results.append(r)
+27:            memory.learn_from_batch(batch_results)
+43:        # Val eval after each epoch for early stopping
+78:    # Evaluation phase: predict on all examples (no updates)
+89:    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+91:        pred, meta = memory.predict(ex["input"])

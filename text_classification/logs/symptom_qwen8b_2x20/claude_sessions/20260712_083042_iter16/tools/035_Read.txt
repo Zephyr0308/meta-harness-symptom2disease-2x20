@@ -1,0 +1,20 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 36
+limit: 14
+
+--- output ---
+36	
+37	import json
+38	import math
+39	import re
+40	import threading
+41	from collections import Counter
+42	from typing import Any
+43	
+44	import numpy as np
+45	
+46	from ..llm import LLMCallable
+47	from ..memory_system import MemorySystem, extract_json_field
+48	
+49	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \

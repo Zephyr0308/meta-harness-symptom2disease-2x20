@@ -1,0 +1,10 @@
+Bash
+
+command:
+ls "<LOCAL_USER>\.local\bin\uv.exe" 2>/dev/null && echo "found in .local/bin"; ls "<LOCAL_USER>\.cargo\bin\uv.exe" 2>/dev/null && echo "found in cargo"; find "<LOCAL_USER>" -maxdepth 4 -name "uv.exe" 2>/dev/null | head; echo "--- venvs with litellm ---"; find "<LOCAL_REPO>" -maxdepth 4 -name "litellm" -type d 2>/dev/null | head
+
+description: Search for uv.exe and litellm venv
+
+--- output ---
+--- venvs with litellm ---
+<LOCAL_REPO>/s2d20venv/Lib/site-packages/litellm

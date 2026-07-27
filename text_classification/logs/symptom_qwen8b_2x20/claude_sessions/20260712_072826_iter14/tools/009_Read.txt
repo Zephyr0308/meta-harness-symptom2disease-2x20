@@ -1,0 +1,35 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_12.md
+
+
+--- output ---
+1	# Iteration 12 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter12: symptom_profile_commit
+4	94.0% (router + pairwise log-odds margin-flip content gate); ~3 val errors left.
+5	
+6	## What changed
+7	- `content_offmanifold_commit` (exploit): a CONTENT OFF-MANIFOLD VETO on top of the
+8	  margin-flip. After the pairwise gate declines to move on-manifold answer A, defer
+9	  A->supported rival R when A has ZERO of its A-vs-R distinctive terms in the query while
+10	  R has >=1 and support(R)>=support(A). Content analogue of the retrieval off-manifold
+11	  veto; deterministic, generation byte-identical.
+12	- `distilled_keyword_commit` (explore): LLM distils structured keyword sets per store-mined
+13	  confusable pair, applied in a deterministic commit gate (not the prompt).
+14	
+15	## Results
+16	- content_offmanifold_commit: **96.0%** (new frontier, +2 over 94.0).
+17	- distilled_keyword_commit: **94.0%** (-2 vs new frontier; ties old frontier).
+18	
+19	## Why
+20	- The veto recovered the one clean reliable-path loss where the model's class had no
+21	  lexical grounding while a comparably-supported rival did: 47->48/50, 0 breaks.
+22	- distilled_keyword tied: the commit layer avoided the prompt-perturbation that sank
+23	  contrastive_pair_lessons, but LLM keyword sets added nothing beyond the store's own
+24	  log-odds (redundant), and one flip broke a case -> net -2.
+25	
+26	## Takeaway
+27	- The deterministic, store-grounded commit/repair stack keeps compounding
+28	  (guarded->corroboration->router->margin-flip->off-manifold-veto), each near-zero-regression.
+29	- LLM-distilled knowledge stays net-neutral even in the commit layer: the store's own
+30	  doc-frequency log-odds already captures the signal. Keep generation byte-identical.
+31	

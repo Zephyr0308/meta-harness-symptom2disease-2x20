@@ -1,0 +1,16 @@
+Edit: agents\symptom_profile_commit.py
+
+replace_all: False
+old_string:
+        """Flip the committed answer A to the strongest rival B iff the query's own
+        symptom vocabulary points to B (>= margin more distinctive B-terms than A-terms)
+        and barely matches A (<= cap A-terms). B must have real neighbourhood support."""
+
+new_string:
+        """Flip the committed answer A to the strongest rival B iff the query's own
+        vocabulary points to B (>= margin more distinctive B-terms than A-terms) and
+        barely matches A (<= cap A-terms). B must have real neighbourhood support."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\symptom_profile_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

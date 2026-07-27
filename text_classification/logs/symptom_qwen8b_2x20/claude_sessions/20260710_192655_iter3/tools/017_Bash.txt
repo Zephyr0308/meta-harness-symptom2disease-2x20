@@ -1,0 +1,60 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; python -c "
+import json
+d=json.load(open('similarity_retrieval/qwen3-8b/memory.json'))
+ex=d['examples']
+print('num examples:', len(ex))
+print('keys per ex:', list(ex[0].keys()))
+print()
+print('=== raw_question sample (ex 0) ===')
+print(repr(ex[0].get('raw_question'))[:500])
+print()
+print('=== input sample (ex 0) - first 400 chars ===')
+print(ex[0]['input'][:400])
+print()
+from collections import Counter
+labs=Counter(e['target'] for e in ex)
+print('=== label distribution (', len(labs),'classes ) ===')
+for k,v in sorted(labs.items()):
+    print(f'  {k}: {v}')
+"
+
+description: Load and inspect training examples
+
+--- output ---
+num examples: 200
+keys per ex: ['input', 'target']
+
+=== raw_question sample (ex 0) ===
+None
+
+=== input sample (ex 0) - first 400 chars ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, p
+
+=== label distribution ( 22 classes ) ===
+  allergy: 10
+  arthritis: 10
+  bronchial asthma: 9
+  cervical spondylosis: 9
+  chicken pox: 10
+  common cold: 9
+  dengue: 10
+  diabetes: 10
+  drug reaction: 9
+  fungal infection: 9
+  gastroesophageal reflux disease: 9
+  hypertension: 9
+  impetigo: 10
+  jaundice: 7
+  malaria: 9
+  migraine: 7
+  peptic ulcer disease: 9
+  pneumonia: 9
+  psoriasis: 9
+  typhoid: 9
+  urinary tract infection: 9
+  varicose veins: 9

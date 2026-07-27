@@ -1,0 +1,38 @@
+Edit: agents\coverage_anchored_tail.py
+
+replace_all: False
+old_string:
+        else:
+            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+            prompt = NO_DEMO_TEMPLATE.format(input=input)
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final = self._resolve_no_demo(raw, neighbors)
+            mode = "no-demo"
+            route = "no_demos"
+        return final, {
+
+new_string:
+        else:
+            # Unreliable neighbourhood -> replace the misleading local scatter with an
+            # UNBIASED class-coverage panel (one canonical medoid per class) as grounding,
+            # through the byte-identical commit prompt, then snap only. The local
+            # neighbours are NOT used to corroborate/override (they are untrusted here).
+            self._ensure_index()
+            if self._coverage:
+                prompt = PROMPT_TEMPLATE.format(
+                    examples_section=self._coverage, input=input
+                )
+                route = "coverage"
+            else:  # cold start (no examples yet) -> pure knowledge fallback
+                prompt = NO_DEMO_TEMPLATE.format(input=input)
+                route = "no_demos"
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final = self._resolve_no_demo(raw, neighbors)
+            mode = "coverage" if self._coverage else "no-demo"
+        return final, {
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_anchored_tail.py has been updated successfully. (file state is current in your context — no need to Read it back)

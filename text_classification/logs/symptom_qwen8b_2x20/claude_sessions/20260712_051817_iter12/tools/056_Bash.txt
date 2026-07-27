@@ -1,0 +1,106 @@
+Bash
+
+command:
+cat > /tmp/proto_c2c.py << 'PYEOF'
+import json, sys, math, re
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json")); items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles(); N=sysm._norm
+
+# GLOBAL per-class discriminative profile (class-vs-rest log-odds), weighted
+def global_profile(cls, topn=20):
+    dfc=sysm._class_df.get(cls,Counter()); nc=sysm._class_n.get(cls,0)
+    restdf=Counter(); restn=0
+    for c,cnt in sysm._class_df.items():
+        if c==cls: continue
+        restdf+=cnt; restn+=sysm._class_n.get(c,0)
+    scored=[]
+    for w,cx in dfc.items():
+        if cx<2: continue
+        px=(cx+0.5)/(nc+1); py=(restdf.get(w,0)+0.5)/(restn+1); lo=math.log(px/py)
+        if lo>0.4: scored.append((lo,w))
+    scored.sort(reverse=True)
+    return dict((w,lo) for lo,w in scored[:topn])
+prof={c:global_profile(c) for c in sysm._class_df}
+def cscore(cls,qt):
+    p=prof.get(cls,{}); return sum(p[w] for w in p if w in qt)
+
+def snap(raw):
+    lab,subs=sysm._snap(raw); return lab if lab else (subs[0] if subs else raw.strip())
+
+print("=== NO-DEMO route items (9): global store-content classifier vs knowledge answer ===")
+print("cols: ok gt | knowledgeAns K | top1 content (score) | 2nd (score)")
+for r in recon:
+    if r["reliable"]: continue
+    qt=sysm._content_tokens(items[r["q"]]["input"])
+    K=snap(r["raw_nodemo"])
+    ranked=sorted(((cscore(c,qt),c) for c in prof), reverse=True)
+    (s1,c1),(s2,c2)=ranked[0],ranked[1]
+    tag = "" if r["ok"] else " <-- ERROR"
+    hit = "  top1==GT" if N(c1)==N(r["gt"]) else ""
+    print(f"  {int(r['ok'])} {r['gt']:<22} K={K:<20} top1={c1:<22}({s1:.1f}) 2nd={c2:<18}({s2:.1f}){hit}{tag}")
+
+# simulate: on no-demo, override K->top1 content class if confident (s1>=T and s1-s2>=G) and K!=top1
+def frontier_final(r):
+    it=items[r["q"]]; neigh=it["neigh"]
+    if not r["reliable"]: return sysm._resolve_no_demo(r["raw_nodemo"],neigh)
+    final,mode=sysm._resolve(r["raw_demo"],neigh)
+    if mode=="model":
+        _,gi=sysm._profile_gate(final,neigh,it["input"])
+        if gi is not None: final=gi["to"]
+    return final
+print("\n=== sweep override thresholds (no-demo route only) ===")
+for T in (2.0,2.5,3.0,3.5,4.0):
+    for G in (1.0,1.5,2.0):
+        fb=cb=0; fires=[]
+        for r in recon:
+            ff=frontier_final(r); fb+=(N(ff)==N(r["gt"]))
+            if r["reliable"]: cf=ff
+            else:
+                qt=sysm._content_tokens(items[r["q"]]["input"]); K=snap(r["raw_nodemo"])
+                ranked=sorted(((cscore(c,qt),c) for c in prof),reverse=True)
+                (s1,c1),(s2,c2)=ranked[0],ranked[1]
+                cf=ff
+                if s1>=T and (s1-s2)>=G and N(c1)!=N(K):
+                    cf=sysm._label_norm.get(c1,c1)
+                    fires.append((r["gt"],K,cf,N(cf)==N(r["gt"]),N(K)==N(r["gt"])))
+            cb+=(N(cf)==N(r["gt"]))
+        net=(cb-fb)
+        if fires: print(f"  T={T} G={G}: delta={net*2:+d}  fires={[(g,'FIX' if fx and not ffk else ('BRK' if ffk and not fx else 'neu')) for g,_,_,fx,ffk in fires]}")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/proto_c2c.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== NO-DEMO route items (9): global store-content classifier vs knowledge answer ===
+cols: ok gt | knowledgeAns K | top1 content (score) | 2nd (score)
+  1 drug reaction          K=drug reaction        top1=fungal infection      (9.4) 2nd=jaundice          (5.9)
+  1 drug reaction          K=drug reaction        top1=peptic ulcer disease  (4.3) 2nd=hypertension      (3.3)
+  1 varicose veins         K=varicose veins       top1=peptic ulcer disease  (5.0) 2nd=varicose veins    (4.1)
+  1 psoriasis              K=psoriasis            top1=varicose veins        (4.5) 2nd=psoriasis         (3.0)
+  1 psoriasis              K=psoriasis            top1=psoriasis             (9.1) 2nd=varicose veins    (6.1)  top1==GT
+  1 dengue                 K=dengue               top1=arthritis             (6.7) 2nd=malaria           (6.7)
+  1 urinary tract infection K=urinary tract infection top1=urinary tract infection(4.6) 2nd=allergy           (4.3)  top1==GT
+  1 diabetes               K=diabetes             top1=pneumonia             (2.6) 2nd=bronchial asthma  (2.6)
+  0 allergy                K=bronchial asthma     top1=migraine              (5.8) 2nd=bronchial asthma  (4.1) <-- ERROR
+
+=== sweep override thresholds (no-demo route only) ===
+  T=2.0 G=1.0: delta=-6  fires=[('drug reaction', 'BRK'), ('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=2.0 G=1.5: delta=-4  fires=[('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=2.0 G=2.0: delta=-2  fires=[('drug reaction', 'BRK')]
+  T=2.5 G=1.0: delta=-6  fires=[('drug reaction', 'BRK'), ('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=2.5 G=1.5: delta=-4  fires=[('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=2.5 G=2.0: delta=-2  fires=[('drug reaction', 'BRK')]
+  T=3.0 G=1.0: delta=-6  fires=[('drug reaction', 'BRK'), ('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=3.0 G=1.5: delta=-4  fires=[('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=3.0 G=2.0: delta=-2  fires=[('drug reaction', 'BRK')]
+  T=3.5 G=1.0: delta=-6  fires=[('drug reaction', 'BRK'), ('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=3.5 G=1.5: delta=-4  fires=[('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=3.5 G=2.0: delta=-2  fires=[('drug reaction', 'BRK')]
+  T=4.0 G=1.0: delta=-6  fires=[('drug reaction', 'BRK'), ('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=4.0 G=1.5: delta=-4  fires=[('drug reaction', 'BRK'), ('psoriasis', 'BRK'), ('allergy', 'neu')]
+  T=4.0 G=2.0: delta=-2  fires=[('drug reaction', 'BRK')]

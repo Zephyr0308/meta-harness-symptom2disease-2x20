@@ -1,0 +1,46 @@
+Read: agents\distilled_keyword_commit.py
+
+offset: 305
+limit: 40
+
+--- output ---
+305	        self._profile_cache[key] = prof
+306	        return prof
+307	
+308	    def _profile_gate(
+309	        self, answer: str, neighbors: list[dict[str, str]], query: str
+310	    ) -> tuple[str, dict[str, Any] | None]:
+311	        """Flip the committed answer A to the strongest rival B iff the query's own
+312	        vocabulary points to B (>= margin more distinctive B-terms than A-terms) and
+313	        barely matches A (<= cap A-terms). B must have real neighbourhood support."""
+314	        if not neighbors:
+315	            return answer, None
+316	        self._ensure_profiles()
+317	        a = self._norm(answer)
+318	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+319	        # strongest rival by support, nearest-first tie-break
+320	        rival = None
+321	        rival_sup = 0
+322	        for n in neighbors:
+323	            ln = self._norm(n["target"])
+324	            if ln != a and cnt[ln] > rival_sup:
+325	                rival, rival_sup = ln, cnt[ln]
+326	        if rival is None or rival_sup < self.gate_min_support:
+327	            return answer, None
+328	        qt = self._content_tokens(query)
+329	        prof_a = self._distinctive(a, rival)
+330	        prof_b = self._distinctive(rival, a)
+331	        hits_a = sum(1 for w in prof_a if w in qt)
+332	        hits_b = sum(1 for w in prof_b if w in qt)
+333	        if hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin:
+334	            flipped = self._label_norm.get(rival, rival)
+335	            return flipped, {
+336	                "from": answer,
+337	                "to": flipped,
+338	                "rival_support": rival_sup,
+339	                "hits_a": hits_a,
+340	                "hits_b": hits_b,
+341	            }
+342	        return answer, None
+343	
+344	    # --- label vocabulary + answer commitment (the new mechanism) ------------

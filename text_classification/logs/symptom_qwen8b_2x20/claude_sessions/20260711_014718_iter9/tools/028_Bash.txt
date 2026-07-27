@@ -1,0 +1,132 @@
+Bash
+
+command:
+cat > /tmp/proto/p3_llm.py << 'PYEOF'
+import json, sys, re
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.llm import LLM
+from text_classification.agents.retrieval_reliability_router import (
+    RetrievalReliabilityRouter, PROMPT_TEMPLATE, NO_DEMO_TEMPLATE)
+from text_classification.memory_system import extract_json_field
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\pairwise_runoff_commit\qwen3-8b\memory.json"
+allex = json.load(open(MEM, encoding="utf-8"))["examples"]
+memory_ex = allex[:160]
+probes = allex[160:200]
+print(f"memory={len(memory_ex)} probes={len(probes)}")
+
+llm = LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0)
+R = RetrievalReliabilityRouter(llm)
+R.set_state(json.dumps({"examples": memory_ex, "k": 8}))
+R._ensure_index()
+
+def norm(s): return R._norm(s)
+
+# ---- per-class medoids for coverage panel ----
+labs = [e["target"] for e in memory_ex]
+mat = R._mat  # normalized tfidf rows
+byclass = {}
+for i,l in enumerate(labs): byclass.setdefault(norm(l), []).append(i)
+medoid = {}
+for l, idxs in byclass.items():
+    sub = mat[idxs]
+    sims = sub @ sub.T
+    scores = sims.sum(1)
+    medoid[l] = memory_ex[idxs[int(np.argmax(scores))]]
+# canonical order = first-seen label order
+order=[]
+seen=set()
+for l in labs:
+    if norm(l) not in seen: seen.add(norm(l)); order.append(norm(l))
+COVERAGE = "\n\n".join(f"Q: {medoid[l]['input']}\nA: {medoid[l]['target']}" for l in order)
+
+def base_predict(inp):
+    nb, sims = R._retrieve(inp)
+    if R._is_reliable(nb, sims):
+        resp = llm(PROMPT_TEMPLATE.format(examples_section=R._format(nb), input=inp))
+        raw = extract_json_field(resp, "final_answer")
+        final, mode = R._resolve(raw, nb)
+        return final, ("reliable", raw, nb, sims)
+    else:
+        resp = llm(NO_DEMO_TEMPLATE.format(input=inp))
+        raw = extract_json_field(resp, "final_answer")
+        final = R._resolve_no_demo(raw, nb)
+        return final, ("tail", raw, nb, sims)
+
+def variantA_tail_coverage(inp):
+    # identical to base on reliable; on tail use coverage medoid panel
+    nb, sims = R._retrieve(inp)
+    if R._is_reliable(nb, sims):
+        return base_predict(inp)[0], "reliable"
+    resp = llm(PROMPT_TEMPLATE.format(examples_section=COVERAGE, input=inp))
+    raw = extract_json_field(resp, "final_answer")
+    final = R._resolve_no_demo(raw, nb)  # snap only, no corroborate w/ untrusted nb
+    return final, "tail-coverage"
+
+def variantB_knowledge_reconcile(inp):
+    nb, sims = R._retrieve(inp)
+    if not R._is_reliable(nb, sims):
+        return base_predict(inp)  # tail unchanged
+    # reliable path: demo answer D
+    resp = llm(PROMPT_TEMPLATE.format(examples_section=R._format(nb), input=inp))
+    D, mode = R._resolve(extract_json_field(resp,"final_answer"), nb)
+    # knowledge answer K
+    kresp = llm(NO_DEMO_TEMPLATE.format(input=inp))
+    K = R._resolve_no_demo(extract_json_field(kresp,"final_answer"), nb)
+    labels = [n["target"] for n in nb]
+    cnt = Counter(norm(l) for l in labels)
+    info = {"D":D,"K":K,"agree":norm(D)==norm(K),
+            "K_on_manifold":norm(K) in cnt, "K_sup":cnt.get(norm(K),0),
+            "D_sup":cnt.get(norm(D),0)}
+    # reconcile: switch to K only if disagree AND K on-manifold AND K better supported
+    final = D
+    if norm(D)!=norm(K) and cnt.get(norm(K),0) >= 1 and cnt.get(norm(K),0) >= cnt.get(norm(D),0):
+        final = K
+    return final, info
+
+def run(fn, tag):
+    def one(p):
+        pred, info = fn(p["input"])
+        return norm(pred)==norm(p["target"]), info, p["target"], pred
+    with ThreadPoolExecutor(max_workers=4) as exe:
+        res = list(exe.map(one, probes))
+    acc = sum(r[0] for r in res)/len(res)
+    print(f"\n[{tag}] acc={acc:.3f} ({sum(r[0] for r in res)}/{len(res)})")
+    return res
+
+base = run(base_predict, "BASELINE router")
+vA   = run(variantA_tail_coverage, "A: tail-coverage medoids")
+vB   = run(variantB_knowledge_reconcile, "B: knowledge-reconcile")
+
+# where did A differ from base on tail?
+print("\n--- A vs base (tail cases only) ---")
+for i,(b,a) in enumerate(zip(base,vA)):
+    _,binfo,tgt,bpred = b; ok_a, ainfo, _, apred = a
+    if isinstance(binfo,tuple) and binfo[0]=="tail":
+        print(f"  tgt={tgt:24s} base={bpred:22s}({b[0]}) A={apred:22s}({ok_a})")
+
+# B disagreement analysis
+print("\n--- B: D vs K disagreements (reliable path) ---")
+dis=0; k_right=0; d_right=0; switched=0; switch_win=0; switch_lose=0
+for i,(b, x) in enumerate(zip(base,vB)):
+    okb, info = b[0], x[1]
+    if isinstance(info,dict) and not info["agree"]:
+        dis+=1
+        tgt=norm(probes[i]["target"])
+        if info["K_on_manifold"] and info["K_sup"]>=info["D_sup"]:
+            switched+=1
+            if norm(info["K"])==tgt and norm(info["D"])!=tgt: switch_win+=1
+            if norm(info["K"])!=tgt and norm(info["D"])==tgt: switch_lose+=1
+        print(f"  tgt={probes[i]['target']:22s} D={info['D']:20s}(sup{info['D_sup']}) "
+              f"K={info['K']:20s}(sup{info['K_sup']},onman={info['K_on_manifold']})")
+print(f"disagreements={dis} switched={switched} switch_win={switch_win} switch_lose={switch_lose}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; timeout 500 ../../s2d20venv/Scripts/python.exe /tmp/proto/p3_llm.py 2>&1 | grep -v "WARNING\|INFO\|LiteLLM\|litellm\|HTTP" | tail -70
+
+description: Run LLM-based LOO prototype comparing frontier vs two candidate mechanisms
+
+--- output ---
+Command running in background with ID: bq759471n. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output. You will be notified when it completes. To check interim output, use Read on that file path.

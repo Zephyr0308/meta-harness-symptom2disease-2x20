@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== agents dir ===" && ls agents/*.py && echo "=== pending_eval.json valid JSON? ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import json; d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json')); print('iteration', d['iteration'], '| candidates:', [c['name'] for c in d['candidates']])"
+
+description: Confirm agent files and validate pending_eval.json
+
+--- output ---
+=== agents dir ===
+agents/__init__.py
+agents/fewshot_all.py
+agents/fewshot_memory.py
+agents/no_memory.py
+agents/prototype_shortlist.py
+agents/similarity_retrieval.py
+=== pending_eval.json valid JSON? ===
+iteration 1 | candidates: ['similarity_retrieval', 'prototype_shortlist']

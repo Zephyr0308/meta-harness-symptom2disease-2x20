@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== tree top-level ===" && ls -la && echo "=== find data ===" && find . -type d -iname "*data*" 2>/dev/null | grep -v __pycache__ | head; find . -iname "*.json" 2>/dev/null | grep -iv logs | grep -iv results | grep -i symptom | head
+
+
+--- output ---
+=== tree top-level ===
+total 211
+drwxr-xr-x 1 fader 197609     0 Jul 11 08:55 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 09:02 ..
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .claude
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:41 .empty_plugins
+-rw-r--r-- 1 fader 197609  2030 Jul  9 14:25 README.md
+-rw-r--r-- 1 fader 197609    70 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 02:03 __pycache__
+drwxr-xr-x 1 fader 197609     0 Jul 11 10:59 agents
+-rw-r--r-- 1 fader 197609 33133 Jul 11 02:03 benchmark.py
+-rw-r--r-- 1 fader 197609  1304 Jul 11 01:32 check_s2d_env.ps1
+-rw-r--r-- 1 fader 197609 25813 Jul 11 01:47 claude_wrapper.py
+-rw-r--r-- 1 fader 197609  1236 Jul 11 01:32 config.yaml
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 data
+-rw-r--r-- 1 fader 197609 31246 Jul 11 01:30 inner_loop.py
+-rw-r--r-- 1 fader 197609 13957 Jul  9 14:25 llm.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:47 logs
+-rw-r--r-- 1 fader 197609  4461 Jul  9 14:25 memory_system.py
+-rw-r--r-- 1 fader 197609 18607 Jul 11 01:39 meta_harness.py
+-rw-r--r-- 1 fader 197609   272 Jul  9 14:25 pyproject.toml
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:31 results
+-rw-r--r-- 1 fader 197609   820 Jul 11 01:32 run_s2d_evolve_20.ps1
+-rw-r--r-- 1 fader 197609   972 Jul 11 01:39 run_s2d_one_round.ps1
+-rw-r--r-- 1 fader 197609   928 Jul 11 01:32 run_s2d_smoke.ps1
+-rw-r--r-- 1 fader 197609   576 Jul 11 01:30 start_autodl_tunnel.ps1
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 tests
+-rw-r--r-- 1 fader 197609 10374 Jul  9 22:39 trace_symptom2disease_flow.py
+=== find data ===
+./data

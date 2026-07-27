@@ -1,0 +1,46 @@
+Bash
+
+command:
+cat > /tmp/proto7.py << 'PYEOF'
+import json, sys, hashlib, os
+from pathlib import Path
+from collections import Counter
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+from text_classification.memory_system import extract_json_field
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+val=[json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+inp0=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PRE=lcp(inp0); SUF=lcp([x[::-1] for x in inp0])[::-1]
+def ck(p): return hashlib.sha256(json.dumps({"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":{"temperature":0.0,"max_tokens":4096}},sort_keys=True,default=str).encode()).hexdigest()
+def llm(p):
+    f=CACHE/f"{ck(p)}.json"; return json.loads(f.read_text(encoding="utf-8"))["content"] if f.exists() else '{"reasoning":"MISS","final_answer":"MISS"}'
+S=ReciprocalNNCommit(llm); S.set_state(json.dumps({"examples":examples,"k":8})); nm=S._norm
+# Which val cases hit the branches my candidates touch: off-manifold-keep, hedge, unusable(fallback)?
+branch=Counter()
+for ex in val:
+    inp=PRE+ex["question"]+SUF; gold=nm(ex["answer"])
+    nb,si=S._retrieve(inp); pred,meta=S.predict(inp); ok=nm(pred)==gold
+    m=meta["resolution"]; branch[m]+=1
+    if m in ("veto","kept-offmanifold","recip-rescue","hedge","hedge-reason","reason-recover","fallback"):
+        print(f"  [{m}] ok={ok} route={meta['route']} gold={gold} pred={pred} raw={meta['raw_answer'][:40]}")
+print("val resolution modes:",dict(branch))
+print("\n=> Candidate 1 (off-manifold KEEP) touches: veto/kept-offmanifold/recip-rescue branch")
+print("=> Candidate 2 (degraded RECOVER) touches: hedge/unusable(fallback) branch")
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto7.py 2>&1 | tail -12
+
+description: Final val-safety check: which branches my candidates touch and their correctness
+
+--- output ---
+  [fallback] ok=True route=demos gold=diabetes pred=diabetes raw=
+val resolution modes: {'model': 36, 'no-demo': 9, 'profile-flip': 4, 'fallback': 1}
+
+=> Candidate 1 (off-manifold KEEP) touches: veto/kept-offmanifold/recip-rescue branch
+=> Candidate 2 (degraded RECOVER) touches: hedge/unusable(fallback) branch

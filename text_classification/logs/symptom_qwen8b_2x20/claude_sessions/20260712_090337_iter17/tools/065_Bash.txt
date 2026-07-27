@@ -1,0 +1,61 @@
+Bash
+
+command:
+cd /tmp/proto17 && python - << 'PYEOF' 2>&1 | tail -30
+import sys, types, json
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+ll=types.ModuleType("litellm"); ll.completion=lambda *a,**k:None; ll.completion_cost=lambda *a,**k:0.0; ll.token_counter=lambda *a,**k:0; sys.modules["litellm"]=ll
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=types.SimpleNamespace(HARMONY_GPT_OSS="x"); oh.Role=types.SimpleNamespace(ASSISTANT="a",USER="u",SYSTEM="s"); oh.load_harmony_encoding=lambda *a,**k:None; sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity")
+class _D:
+    def __add__(s,o): return s
+    def __radd__(s,o): return s
+ten.retry=lambda *a,**k:(lambda fn:fn)
+for nm in ("retry_if_exception","stop_after_attempt","wait_exponential","wait_random"): setattr(ten,nm,lambda *a,**k:_D())
+sys.modules["tenacity"]=ten
+from text_classification.agents.reasoning_recovery_commit import ReasoningRecoveryCommit as Front
+from text_classification.agents.centroid_prototype_commit import CentroidPrototypeCommit
+from text_classification.agents.multiview_rescue_commit import MultiviewRescueCommit
+ex=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+fake=lambda p: json.dumps({"reasoning":"x","final_answer":"malaria"})
+def load(Cls):
+    s=Cls(fake)
+    for e in ex: s.learn_from_batch([{"input":e["input"],"ground_truth":e["target"],"prediction":"","was_correct":False,"metadata":{}}])
+    return s
+fr=load(Front); c1=load(CentroidPrototypeCommit); c2=load(MultiviewRescueCommit)
+# 1) ctx parity: get_context_length + retrieved demo block for a query must match frontier
+print("get_context_length  frontier=%d  centroid=%d  multiview=%d"%(fr.get_context_length(),c1.get_context_length(),c2.get_context_length()))
+import numpy as np
+same_demos=0
+for i in range(0,200,7):
+    q=ex[i]["input"]
+    nf,_=fr._retrieve(q); n1,_=c1._retrieve(q); n2,_=c2._retrieve(q)
+    bf=fr._format(nf); b1=c1._format(n1); b2=c2._format(n2)
+    if bf==b1==b2: same_demos+=1
+    else: print("  DEMO MISMATCH at",i)
+print("retrieved demo block identical to frontier on %d/%d sampled queries"%(same_demos,len(range(0,200,7))))
+# 2) panel-rescue reachability: find a query+label off word-manifold but in centroid top-2
+found=None
+for i in range(len(ex)):
+    q=ex[i]["input"]; n,_=c2._retrieve(q); wl={c2._norm(x["target"]) for x in n}
+    pl=c2._prototype_labels(q); ch=c2._char_labels(q)
+    cand=(pl|ch)-wl
+    if cand:
+        lab=sorted(cand)[0]; found=(i,lab); break
+if found:
+    i,lab=found; q=ex[i]["input"]
+    llm2=lambda p: json.dumps({"reasoning":"z","final_answer":lab})
+    s=MultiviewRescueCommit(llm2)
+    for e in ex: s.learn_from_batch([{"input":e["input"],"ground_truth":e["target"],"prediction":"","was_correct":False,"metadata":{}}])
+    a,m=s.predict(q)
+    print("panel-rescue check: off-word label '%s' -> ans='%s' mode='%s'"%(lab,a,m["resolution"]))
+print("DONE")
+PYEOF
+
+description: Verify demo parity with frontier and panel-rescue reachability
+
+--- output ---
+get_context_length  frontier=6804  centroid=6804  multiview=6804
+retrieved demo block identical to frontier on 29/29 sampled queries
+panel-rescue check: off-word label 'bronchial asthma' -> ans='bronchial asthma' mode='panel-rescue'
+DONE

@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "Symptom2Disease\|symptom\|DIAGNOSIS\|diagnosis" data/loaders.py | head -40
+
+description: Find Symptom2Disease loader and evaluator wiring
+
+--- output ---
+51:        "Symptom2Disease": _load_symptom2disease,
+132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+133:    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+136:        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+140:Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+141:[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+144:[DIAGNOSIS]diabetes[/DIAGNOSIS]
+150:Please provide your reasoning and final diagnosis."""

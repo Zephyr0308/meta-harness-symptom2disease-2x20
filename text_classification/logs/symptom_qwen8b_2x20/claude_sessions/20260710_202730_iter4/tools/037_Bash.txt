@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -i "s/labs=\[norm(tr_labels\[j\]) for j in neigh\]/labs=[norm(x['target']) for x in neigh]/" /tmp/recon3.py && PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon3.py 2>&1 | grep -v "^\s*$" | head -40
+
+description: Fix neighbor label extraction and rerun
+timeout: 180000
+
+--- output ---
+BASELINE model acc: 41/50 = 0.820
+AGREE (model==plurality): 31  acc=29/31=0.94
+DISAGREE: 19  model_correct=12  plurality_correct=4  neither=3
+  -> among disagreements, overriding to plurality would net: +4 -12 = -8
+DOMINANT-plurality disagreements (pc>=4 & >=2x runner): 4  model_ok=2  plur_ok=1
+  -> selective override on dominant-disagree nets: +1 -2 = -1
+INVALID/unparseable outputs: 1  (plurality would be correct in 1)
+  -> fallback-on-invalid nets: +1

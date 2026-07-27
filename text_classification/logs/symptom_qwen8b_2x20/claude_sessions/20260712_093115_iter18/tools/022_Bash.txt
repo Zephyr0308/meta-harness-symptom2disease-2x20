@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+which python python3 py 2>/dev/null
+echo "---"
+ls .venv/Scripts/python.exe 2>/dev/null && echo "venv found"
+ls ../../.venv/Scripts/python.exe 2>/dev/null && echo "parent venv"
+echo "--- try python ---"
+python --version 2>&1 | head -1
+python3 --version 2>&1 | head -1
+
+description: Locate python interpreter
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+---
+--- try python ---
+Python 3.14.4

@@ -1,0 +1,9 @@
+Bash [ERROR]
+
+command:
+sleep 90; cat "<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output" 2>/dev/null | grep -v "WARNING\|INFO\|LiteLLM\|litellm\|HTTP\|Give Feedback\|Provider List" | tail -70
+
+description: Poll prototype output after 90s
+
+--- output ---
+<tool_use_error>Blocked: sleep 90 followed by: cat "<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output" grep -v "WARNING\|INFO\|LiteLLM\|litellm\|HTTP\|Give Feedback\|Provider List" tail -70. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>

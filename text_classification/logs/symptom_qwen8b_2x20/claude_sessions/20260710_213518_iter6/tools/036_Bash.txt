@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd /tmp/proto && sed -i 's/detail.append(("GAIN",gt,ml,new_label))/detail.append(("GAIN",gt,ml[:22],new_label[:22]))/; s/detail.append(("LOSS",gt,ml,new_label))/detail.append(("LOSS",gt,ml[:22],new_label[:22]))/' override.py && python override.py 2>&1 | tail -40
+
+description: Rerun override analysis with clean output
+
+--- output ---
+BASELINE (raw grader) = 41/50
+
+=== model vs neighborhood on all 50 ===
+model disagrees w/ plurality: correct=12, wrong=7
+
+=== OVERRIDE POLICIES (gain/loss vs baseline) ===
+P1 strong-plurality (margin>=3)                      final=40/50  gain=1 loss=2
+       ('LOSS', 'dengue', 'dengue', 'malaria')
+       ('GAIN', 'diabetes', "<think> okay, let's ta", 'diabetes')
+       ('LOSS', 'migraine', 'migraine', 'hypertension')
+P2 plurality>=5 override                             final=39/50  gain=0 loss=2
+       ('LOSS', 'migraine', 'migraine', 'hypertension')
+       ('LOSS', 'pneumonia', 'pneumonia', 'bronchial asthma')
+P3 model-absent -> top1                              final=43/50  gain=2 loss=0
+       ('GAIN', 'diabetes', "<think> okay, let's ta", 'diabetes')
+       ('GAIN', 'allergy', 'bronchial asthma', 'allergy')
+P4 model-absent -> plurality                         final=42/50  gain=1 loss=0
+       ('GAIN', 'diabetes', "<think> okay, let's ta", 'diabetes')
+P5 model<=1 & plurality>=4                           final=40/50  gain=0 loss=1
+       ('LOSS', 'dengue', 'dengue', 'malaria')

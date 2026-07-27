@@ -1,0 +1,105 @@
+Bash
+
+command:
+cat > /tmp/iter7/proto_fp.py << 'PYEOF'
+import json,sys,hashlib
+from pathlib import Path
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+PKG=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+sys.path.insert(0,str(PKG.parent))
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit,PROMPT_TEMPLATE,MAX_CHARS
+from text_classification.data.evaluators import eval_symptom2disease
+from text_classification.memory_system import extract_json_field
+from text_classification.llm import LLM
+tr,val,te,ev=load_dataset_splits_3way("Symptom2Disease",200,50,212,42)
+m=CorroborationGatedCommit(lambda p:"");m.set_state((PKG/"logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json").read_text());m._ensure_index()
+norm=m._norm
+llm=LLM(model="Qwen/Qwen3-8B",api_base="http://127.0.0.1:8000/v1",temperature=0.0)
+
+# V1: structured differential reasoning scaffold (SAME demos as frontier)
+V1_TMPL="""Solve the problem below. The examples are the most relevant solved cases retrieved from past experience - the closest matches appear first. Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- First, list the candidate answers that actually appear among the retrieved cases above.
+- For each candidate, check whether THIS problem's specific details fit it, using the retrieved cases as the reference for what each answer looks like here (not outside assumptions).
+- Choose the candidate whose retrieved cases best match this problem's specific pattern.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+def retrieve_sims(query,k=8):
+    sims=m._mat@m._vectorize(query); order=np.argsort(-sims)[:k]
+    return [(m.examples[int(i)],float(sims[int(i)])) for i in order]
+
+# V2: coverage-augmented retrieval: 6 nearest + up to 2 coverage exemplars (best exemplar of
+# highest query-similarity classes not yet represented). Keeps nearest-first core.
+def retrieve_coverage(query,core=6,total=8):
+    sims=m._mat@m._vectorize(query); order=list(np.argsort(-sims))
+    chosen=[int(i) for i in order[:core]]
+    present={norm(m.examples[i]["target"]) for i in chosen}
+    # best exemplar index per class
+    best={}
+    for idx in order:
+        idx=int(idx); nl=norm(m.examples[idx]["target"])
+        if nl not in best: best[nl]=(idx,float(sims[idx]))
+    for nl,(idx,s) in sorted(best.items(),key=lambda kv:-kv[1][1]):
+        if len(chosen)>=total: break
+        if nl not in present:
+            chosen.append(idx); present.add(nl)
+    return [m.examples[i] for i in chosen]
+
+def fmt(neigh):
+    parts,total=[],0
+    for ex in neigh:
+        q=ex.get("raw_question",ex["input"]); part=f"Q: {q}\nA: {ex['target']}"
+        if total+len(part)>MAX_CHARS: break
+        parts.append(part); total+=len(part)+2
+    return "\n\n".join(parts)
+
+def run_variant(build_prompt):
+    def one(i):
+        ex=val[i]; neigh=build_prompt(ex)
+        pr=neigh["prompt"]; ns=neigh["neigh"]
+        raw=extract_json_field(llm(pr),"final_answer")
+        fin,mode=m._resolve(raw,ns)
+        return i,eval_symptom2disease(fin,ex["target"]),fin
+    with ThreadPoolExecutor(max_workers=4) as exe:
+        res=list(exe.map(one,range(len(val))))
+    return {i:(c,f) for i,c,f in res}
+
+def bp_frontier(ex):
+    ns=m._retrieve(ex["input"]); return {"prompt":PROMPT_TEMPLATE.format(examples_section=m._format(ns),input=ex["input"]),"neigh":ns}
+def bp_v1(ex):
+    ns=m._retrieve(ex["input"]); return {"prompt":V1_TMPL.format(examples_section=m._format(ns),input=ex["input"]),"neigh":ns}
+def bp_v2(ex):
+    ns=retrieve_coverage(ex["input"]); return {"prompt":PROMPT_TEMPLATE.format(examples_section=fmt(ns),input=ex["input"]),"neigh":ns}
+
+F=run_variant(bp_frontier); V1=run_variant(bp_v1); V2=run_variant(bp_v2)
+fa=sum(c for c,_ in F.values()); v1a=sum(c for c,_ in V1.values()); v2a=sum(c for c,_ in V2.values())
+print(f"\nFRONTIER(recon):{fa}/50   V1(diff-scaffold):{v1a}/50   V2(coverage-retr):{v2a}/50")
+print("\nflips vs frontier:")
+for i in range(len(val)):
+    fc=F[i][0]; 
+    if fc!=V1[i][0] or fc!=V2[i][0]:
+        print(f" #{i} GT={val[i]['target']:<20} front={'OK' if fc else 'X'}({F[i][1][:14]:<14}) V1={'OK' if V1[i][0] else 'X'}({V1[i][1][:14]:<14}) V2={'OK' if V2[i][0] else 'X'}({V2[i][1][:14]})")
+PYEOF
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+PYTHONIOENCODING=utf-8 "$VENV" /tmp/iter7/proto_fp.py > /tmp/iter7/fp_out.txt 2>/tmp/iter7/fp_err.txt &
+echo "launched pid $!"
+
+description:
+Launch live test of V1 (differential scaffold) and V2 (coverage retrieval) over 50 val
+
+
+--- output ---
+launched pid 773

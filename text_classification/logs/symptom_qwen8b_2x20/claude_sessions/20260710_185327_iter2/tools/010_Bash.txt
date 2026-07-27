@@ -1,0 +1,85 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== val.json files ===" && for f in $(find "logs/symptom_qwen8b_2x20" -name "val.json"); do echo "--- $f ---"; cat "$f"; echo ""; done
+
+description: Read all val.json results
+
+--- output ---
+=== val.json files ===
+--- logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json ---
+{
+  "accuracy": 0.76,
+  "correct": 38,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/fewshot_all.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:19:15.441446",
+  "runtime_seconds": 907.79,
+  "memory_context_chars": 29682,
+  "llm_calls": 100,
+  "llm_input_tokens": 372429,
+  "llm_output_tokens": 31475,
+  "llm_total_tokens": 403904
+}
+--- logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json ---
+{
+  "accuracy": 0.6,
+  "correct": 30,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/no_memory.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:19:04.672907",
+  "runtime_seconds": 897.13,
+  "memory_context_chars": 191,
+  "llm_calls": 100,
+  "llm_input_tokens": 12674,
+  "llm_output_tokens": 40431,
+  "llm_total_tokens": 53105
+}
+--- logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/val.json ---
+{
+  "accuracy": 0.74,
+  "correct": 37,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/prototype_shortlist.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:30:22.872341",
+  "runtime_seconds": 659.44,
+  "memory_context_chars": 2264,
+  "llm_calls": 100,
+  "llm_input_tokens": 34897,
+  "llm_output_tokens": 30331,
+  "llm_total_tokens": 65228
+}
+--- logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/val.json ---
+{
+  "accuracy": 0.82,
+  "correct": 41,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/similarity_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:29:57.203420",
+  "runtime_seconds": 642.62,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 98850,
+  "llm_output_tokens": 23935,
+  "llm_total_tokens": 122785
+}

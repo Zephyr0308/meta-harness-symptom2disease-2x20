@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd /tmp/proto && python -c "import ast; ast.parse(open('fr.py').read()); ast.parse(open('recon.py').read()); print('both parse OK')" && python -c "import fr; print('fr imports; extract_field test:', fr.extract_field('{\"final_answer\": \"malaria\"}','final_answer'))"
+
+description: Verify prototype modules parse and import
+
+--- output ---
+both parse OK
+fr imports; extract_field test: malaria

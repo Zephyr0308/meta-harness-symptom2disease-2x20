@@ -1,0 +1,19 @@
+Edit: agents\cross_view_corroboration.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+
+new_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+CHAR_NGRAM_LO = 3
+CHAR_NGRAM_HI = 5
+WS_RE = re.compile(r"\s+")
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\cross_view_corroboration.py has been updated successfully. (file state is current in your context — no need to Read it back)

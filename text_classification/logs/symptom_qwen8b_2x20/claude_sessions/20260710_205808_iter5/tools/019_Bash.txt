@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== data dir ==="; ls data/ 2>/dev/null | head -40; echo "=== find symptom data ==="; find data -iname "*symptom*" 2>/dev/null | head; echo "=== data module ==="; ls *.py | head; python -c "import text_classification.data as d; print([x for x in dir(d) if 'load' in x or 'TASK' in x])" 2>&1 | head
+
+description: Check dataset availability and data loader API
+
+--- output ---
+=== data dir ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+=== find symptom data ===
+data/symptom_diagnosis
+=== data module ===
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import text_classification.data as d; print([x for x in dir(d) if 'load' in x or 'TASK' in x])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'text_classification'

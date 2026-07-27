@@ -1,0 +1,83 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease" && ls -la && echo "---" && for d in */; do echo "SYSTEM: $d"; ls "$d" 2>/dev/null; done
+
+
+--- output ---
+total 12
+drwxr-xr-x 1 fader 197609 0 Jul 11 11:01 .
+drwxr-xr-x 1 fader 197609 0 Jul 12 12:25 ..
+drwxr-xr-x 1 fader 197609 0 Jul 11 04:58 bm25_commit_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 05:35 consensus_primed_commit
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:59 contrastive_field_guide
+drwxr-xr-x 1 fader 197609 0 Jul 11 11:01 contrastive_pair_lessons
+drwxr-xr-x 1 fader 197609 0 Jul 11 05:35 corroboration_gated_commit
+drwxr-xr-x 1 fader 197609 0 Jul 11 09:47 coverage_anchored_tail
+drwxr-xr-x 1 fader 197609 0 Jul 11 09:48 coverage_arbitrated_commit
+drwxr-xr-x 1 fader 197609 0 Jul 11 04:27 dense_symptom_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:53 differential_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 10:22 discriminative_overlap_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 10:17 discriminative_term_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 08:33 dual_hypothesis_reconciliation
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:04 fewshot_all
+drwxr-xr-x 1 fader 197609 0 Jul 11 04:27 guarded_commit_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 03:27 hierarchical_shortlist
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:04 no_memory
+drwxr-xr-x 1 fader 197609 0 Jul 11 09:03 pairwise_runoff_commit
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:04 prototype_shortlist
+drwxr-xr-x 1 fader 197609 0 Jul 11 03:44 retrieval_ensemble_vote
+drwxr-xr-x 1 fader 197609 0 Jul 11 08:32 retrieval_reliability_router
+drwxr-xr-x 1 fader 197609 0 Jul 11 09:04 self_verification_commit
+drwxr-xr-x 1 fader 197609 0 Jul 11 02:04 similarity_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 05:03 subword_ngram_retrieval
+drwxr-xr-x 1 fader 197609 0 Jul 11 11:00 symptom_profile_commit
+---
+SYSTEM: bm25_commit_retrieval/
+qwen3-8b
+SYSTEM: consensus_primed_commit/
+qwen3-8b
+SYSTEM: contrastive_field_guide/
+qwen3-8b
+SYSTEM: contrastive_pair_lessons/
+qwen3-8b
+SYSTEM: corroboration_gated_commit/
+qwen3-8b
+SYSTEM: coverage_anchored_tail/
+qwen3-8b
+SYSTEM: coverage_arbitrated_commit/
+qwen3-8b
+SYSTEM: dense_symptom_retrieval/
+qwen3-8b
+SYSTEM: differential_retrieval/
+qwen3-8b
+SYSTEM: discriminative_overlap_retrieval/
+qwen3-8b
+SYSTEM: discriminative_term_retrieval/
+qwen3-8b
+SYSTEM: dual_hypothesis_reconciliation/
+qwen3-8b
+SYSTEM: fewshot_all/
+qwen3-8b
+SYSTEM: guarded_commit_retrieval/
+qwen3-8b
+SYSTEM: hierarchical_shortlist/
+qwen3-8b
+SYSTEM: no_memory/
+qwen3-8b
+SYSTEM: pairwise_runoff_commit/
+qwen3-8b
+SYSTEM: prototype_shortlist/
+qwen3-8b
+SYSTEM: retrieval_ensemble_vote/
+qwen3-8b
+SYSTEM: retrieval_reliability_router/
+qwen3-8b
+SYSTEM: self_verification_commit/
+qwen3-8b
+SYSTEM: similarity_retrieval/
+qwen3-8b
+SYSTEM: subword_ngram_retrieval/
+qwen3-8b
+SYSTEM: symptom_profile_commit/
+qwen3-8b

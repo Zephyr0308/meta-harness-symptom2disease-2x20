@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.8,
+  "correct": 40,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/dense_symptom_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T04:31:55.747497",
+  "runtime_seconds": 230.03,
+  "memory_context_chars": 1882,
+  "llm_calls": 100,
+  "llm_input_tokens": 33500,
+  "llm_output_tokens": 18688,
+  "llm_total_tokens": 52188
+}

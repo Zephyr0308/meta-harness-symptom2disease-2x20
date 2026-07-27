@@ -1,0 +1,99 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/proto/signals.py <<'PY'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+EX=d['examples']; N=len(EX)
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems been because able".split())
+def tok(t): return TOKEN_RE.findall(t.lower())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+texts=[e['input'] for e in EX]; labels=[e['target'] for e in EX]
+labset=sorted(set(labels))
+
+# word tfidf full input
+toks=[tok(t) for t in texts]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+def vec(t):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(t)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+MAT=np.vstack([vec(t) for t in texts])
+CT=[ctoks(t) for t in texts]
+
+K=8; FLAT=0.25; SIMF=0.62; ALPHA=1.0
+def nb_loglik_global(qt, exclude, lab):
+    # Bernoulli NB over content tokens, class doc-freq excluding index `exclude`
+    idxs=[j for j in range(N) if labels[j]==lab and j!=exclude]
+    nc=len(idxs)
+    if nc<=0: return -1e18
+    dfc=Counter()
+    for j in idxs:
+        for w in CT[j]: dfc[w]+=1
+    denom=nc+2.0*ALPHA
+    return sum(math.log((dfc.get(w,0)+ALPHA)/denom) for w in qt)
+
+tail=[]; 
+nb_tail_correct=0; near_tail_correct=0; plur_tail_correct=0
+nb_all_correct=0
+for i in range(N):
+    sims=MAT@MAT[i]; sims[i]=-1e9
+    order=np.argsort(-sims)[:K]; nl=[labels[j] for j in order]; topsim=float(sims[order[0]])
+    cnt=Counter(nl); mx=max(cnt.values()); plur=[l for l in nl if cnt[l]==mx][0]
+    flat=(mx/len(nl))<=FLAT; weak=topsim<SIMF
+    qt=CT[i]
+    nb_scores={lab: nb_loglik_global(qt,i,lab) for lab in labset}
+    nb_best=max(nb_scores,key=lambda c:nb_scores[c])
+    if nb_best==labels[i]: nb_all_correct+=1
+    if flat and weak:
+        tail.append(i)
+        if nb_best==labels[i]: nb_tail_correct+=1
+        if labels[order[0]]==labels[i]: near_tail_correct+=1
+        if plur==labels[i]: plur_tail_correct+=1
+T=len(tail)
+print(f"tail size={T}")
+print(f"GLOBAL NB content accuracy  -- all: {nb_all_correct/N:.3f}   tail: {nb_tail_correct/T:.3f}")
+print(f"nearest-neighbor accuracy   -- tail: {near_tail_correct/T:.3f}")
+print(f"plurality accuracy          -- tail: {plur_tail_correct/T:.3f}")
+
+# How confident/correct is NB when it's the top by a big margin? (potential override precision)
+print("\n--- NB margin analysis on ALL cases (top1-top2 loglik gap normalized) ---")
+def analyze():
+    rows=[]
+    for i in range(N):
+        qt=CT[i]
+        if not qt: continue
+        sc=sorted(((nb_loglik_global(qt,i,lab),lab) for lab in labset), reverse=True)
+        gap=(sc[0][0]-sc[1][0])/max(1,len(qt))
+        rows.append((gap, sc[0][1]==labels[i]))
+    rows.sort(reverse=True)
+    for frac in (0.1,0.2,0.3,0.5):
+        k=int(len(rows)*frac); sub=rows[:k]
+        acc=sum(1 for _,c in sub if c)/k
+        print(f"  top {int(frac*100)}% most-confident NB: acc={acc:.3f} (n={k}, gap>={sub[-1][0]:.3f})")
+analyze()
+PY
+python /tmp/proto/signals.py
+
+description: Test global content NB signal on the tail via LOO
+
+--- output ---
+tail size=37
+GLOBAL NB content accuracy  -- all: 0.805   tail: 0.541
+nearest-neighbor accuracy   -- tail: 0.324
+plurality accuracy          -- tail: 0.351
+
+--- NB margin analysis on ALL cases (top1-top2 loglik gap normalized) ---
+  top 10% most-confident NB: acc=1.000 (n=20, gap>=0.162)
+  top 20% most-confident NB: acc=1.000 (n=40, gap>=0.112)
+  top 30% most-confident NB: acc=1.000 (n=60, gap>=0.078)
+  top 50% most-confident NB: acc=0.970 (n=100, gap>=0.042)

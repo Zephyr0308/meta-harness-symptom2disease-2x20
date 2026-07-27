@@ -1,0 +1,20 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "from text_classification.agents.payload_focus_demos import *; print('payload_focus_demos OK')" && python -c "from text_classification.agents.soft_consensus_commit import *; print('soft_consensus_commit OK')"
+
+description: Validate both candidate modules import
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    from text_classification.agents.payload_focus_demos import *; print('payload_focus_demos OK')
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'

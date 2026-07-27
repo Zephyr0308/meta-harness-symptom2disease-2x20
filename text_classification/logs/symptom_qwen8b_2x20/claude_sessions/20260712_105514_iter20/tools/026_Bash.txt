@@ -1,0 +1,15 @@
+Bash
+
+command:
+find /c<LOCAL_USER> /c/Python314 -iname "uv.exe" 2>/dev/null | head; echo "===litellm installs==="; find /c<LOCAL_USER> -maxdepth 6 -name "litellm" -type d 2>/dev/null | head; echo "===any python with litellm via pip list==="; /c/Python314/python -m pip show litellm 2>/dev/null | head -3; echo "PATHEXT search for uv"; ls /c<LOCAL_USER>/AppData/Roaming/uv 2>/dev/null; ls /c<LOCAL_USER>/AppData/Local/uv 2>/dev/null
+
+description: Search filesystem for uv and litellm
+
+--- output ---
+/c<LOCAL_USER>/AppData/Roaming/Python/Python314/Scripts/uv.exe
+===litellm installs===
+/c<LOCAL_USER>/.cache/text-classification/litellm
+/c<LOCAL_USER>/Desktop/111/s2d20venv/Lib/site-packages/litellm
+===any python with litellm via pip list===
+PATHEXT search for uv
+cache

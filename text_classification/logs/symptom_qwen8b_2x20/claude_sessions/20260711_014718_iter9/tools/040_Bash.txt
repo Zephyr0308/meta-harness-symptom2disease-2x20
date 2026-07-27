@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; cp retrieval_reliability_router.py coverage_anchored_tail.py; cp retrieval_reliability_router.py coverage_arbitrated_commit.py; echo "copied"; ls -la coverage_*.py
+
+description: Copy frontier router to two new candidate files
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 14000 Jul 11 09:41 coverage_anchored_tail.py
+-rw-r--r-- 1 fader 197609 14000 Jul 11 09:41 coverage_arbitrated_commit.py

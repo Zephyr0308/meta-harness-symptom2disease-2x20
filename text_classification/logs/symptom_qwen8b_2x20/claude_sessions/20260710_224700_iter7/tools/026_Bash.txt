@@ -1,0 +1,49 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== loaders.py load_mce_dataset ==="
+sed -n '1,80p' data/loaders.py | grep -nE "def load_mce_dataset|split|jsonl|Path|symptom|return|for " | head -30
+echo "=== data files for symptom ==="
+find data -iname "*symptom*" -o -ipath "*symptom*" 2>/dev/null | head
+echo "=== check val.jsonl ==="
+ls -la data/symptom_diagnosis/ 2>/dev/null
+echo "=== first val row ==="
+head -n 1 data/symptom_diagnosis/val.jsonl 2>/dev/null | head -c 400
+
+description: Verify symptom data files and loader
+
+--- output ---
+=== loaders.py load_mce_dataset ===
+1:"""Loaders for kept MCE and OOD tasks."""
+6:from pathlib import Path
+25:def _load_jsonl(path: str, limit: int | None = None) -> list[dict]:
+28:        for line in handle:
+32:    return examples
+35:def _get_mce_split_path(task_dir: str, split: str) -> str:
+36:    if split in ["val", "validation", "valid"]:
+37:        val_path = Path(MCE_DATA_PATH) / task_dir / "val.jsonl"
+38:        valid_path = Path(MCE_DATA_PATH) / task_dir / "valid.jsonl"
+39:        return str(val_path if val_path.exists() else valid_path)
+40:    return str(Path(MCE_DATA_PATH) / task_dir / f"{split}.jsonl")
+43:def load_mce_dataset(
+44:    task: str, split: str = "test", limit: int | None = None
+51:        "Symptom2Disease": _load_symptom2disease,
+55:    return loaders[task](split, limit)
+58:def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+59:    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+61:    for example in data:
+=== data files for symptom ===
+data/symptom_diagnosis
+data/symptom_diagnosis/test.jsonl
+data/symptom_diagnosis/train.jsonl
+data/symptom_diagnosis/val.jsonl
+=== check val.jsonl ===
+total 104
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 ..
+-rw-r--r-- 1 fader 197609 41230 Jul  9 14:25 test.jsonl
+-rw-r--r-- 1 fader 197609 38778 Jul  9 14:25 train.jsonl
+-rw-r--r-- 1 fader 197609  9796 Jul  9 14:25 val.jsonl
+=== first val row ===
+{"question": "I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.", "answer": "cervical spondylosis"}

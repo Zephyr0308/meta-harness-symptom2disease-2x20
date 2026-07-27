@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== search any log.jsonl in run ===" && find "logs/symptom_qwen8b_2x20/" -name "log.jsonl" 2>/dev/null && echo "=== search any val.json anywhere ===" && find "logs/" -name "val.json" 2>/dev/null | head && echo "=== search any log.jsonl anywhere ===" && find "logs/" -name "log.jsonl" 2>/dev/null | head
+
+description: Search for log.jsonl and val.json files
+
+--- output ---
+=== search any log.jsonl in run ===
+=== search any val.json anywhere ===
+logs/smoke/val.json
+=== search any log.jsonl anywhere ===
+logs/smoke/log.jsonl

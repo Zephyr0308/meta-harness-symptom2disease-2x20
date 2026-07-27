@@ -1,0 +1,46 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== __init__.py ===" && cat __init__.py 2>/dev/null && echo "=== agents/__init__.py ===" && cat agents/__init__.py 2>/dev/null && echo "=== llm.py imports ===" && head -25 llm.py 2>/dev/null && echo "=== default python datasets? ===" && python -c "import datasets; print('has datasets')" 2>&1 | head -1
+
+description: Inspect package init, agents init, llm imports
+
+--- output ---
+=== __init__.py ===
+"""Online text classification reference example for Meta-Harness."""
+=== agents/__init__.py ===
+"""Built-in agents and runtime-generated candidate agents."""
+
+from .fewshot_all import FewShotAll
+from .fewshot_memory import FewShotMemory
+from .no_memory import NoMemory
+
+__all__ = ["NoMemory", "FewShotMemory", "FewShotAll"]
+=== llm.py imports ===
+"""LLM abstraction for memory systems.
+
+Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Protocol
+
+from litellm import completion as litellm_completion
+from litellm import completion_cost, token_counter
+from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+    wait_random,
+)
+
+=== default python datasets? ===
+Traceback (most recent call last):

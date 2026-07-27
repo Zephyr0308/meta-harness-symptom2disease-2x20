@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.84,
+  "correct": 42,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/discriminative_overlap_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T10:26:01.085042",
+  "runtime_seconds": 200.41,
+  "memory_context_chars": 6184,
+  "llm_calls": 100,
+  "llm_input_tokens": 82999,
+  "llm_output_tokens": 15575,
+  "llm_total_tokens": 98574
+}

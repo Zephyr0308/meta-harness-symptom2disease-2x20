@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== First log entry structure (keys) ==="; head -1 logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.read()); print(list(d.keys()))"; echo ""; echo "=== count lines ==="; wc -l logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/log.jsonl
+
+description: Inspect log.jsonl structure and line counts
+
+--- output ---
+=== First log entry structure (keys) ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+
+=== count lines ===
+   205 logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl
+   205 logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/log.jsonl
+   410 total

@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && wc -l logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl && echo "=== keys in a log line ===" && head -1 logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.read()); print(list(d.keys()))"
+
+description: Check val.json and log structure
+
+--- output ---
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl
+=== keys in a log line ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

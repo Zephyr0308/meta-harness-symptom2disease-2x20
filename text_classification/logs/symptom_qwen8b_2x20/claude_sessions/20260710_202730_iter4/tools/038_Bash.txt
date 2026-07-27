@@ -1,0 +1,101 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/recon4.py << 'PYEOF'
+import json, re, sys
+from pathlib import Path
+from collections import Counter
+sys.path.insert(0, str(Path.cwd().parent))
+from text_classification.data import load_dataset_splits_3way
+from text_classification.llm import ProviderLLM
+from text_classification.agents.similarity_retrieval import SimilarityRetrieval, PROMPT_TEMPLATE
+
+def norm(v):
+    v=str(v).lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+def extract_fa(text):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+    except: pass
+    for m in re.finditer(r'```(?:json)?\s*([\s\S]*?)\s*```', text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+        except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"', text)
+    return m[-1] if m else ""
+
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+LABELS=sorted(set(e['target'] for e in tr))
+CMAP={norm(l):l for l in LABELS}
+CSET=set(CMAP)
+
+def snap(ans):
+    key=norm(ans)
+    m=re.search(r'\[diagnosis\](.*?)\[/diagnosis\]', ans.lower(), re.S)
+    if m: key=norm(m.group(1))
+    if not key: return None,[]
+    if key in CSET: return CMAP[key],[CMAP[key]]
+    subs=[CMAP[c] for c in CSET if c in key or key in c]
+    # token-acronym match
+    if not subs:
+        toks=key.split()
+        for c in CSET:
+            cl=CMAP[c]
+            if key==''.join(w[0] for w in c.split()) and len(c.split())>1:
+                subs.append(cl)
+    if len(subs)==1: return subs[0],subs
+    return None,subs
+
+def resolve(fa, neighbors):
+    labs=[n['target'] for n in neighbors]
+    lab,subs=snap(fa)
+    if lab: return lab,'model'
+    # hedge: multiple canonical labels detected -> pick earliest in neighbor order
+    if subs:
+        ns=[norm(x) for x in labs]
+        for l in labs:
+            if l in subs: return l,'hedge'
+        return subs[0],'hedge'
+    # invalid/runaway -> plurality, nearest-first tie-break
+    if labs:
+        cnt=Counter(labs); mx=max(cnt.values())
+        for l in labs:
+            if cnt[l]==mx: return l,'fallback'
+    return fa,'model'
+
+mem=SimilarityRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{'input':e['input'],'ground_truth':e['target']} for e in tr])
+prov=ProviderLLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1'); KW={'temperature':0.0,'max_tokens':4096}
+def cached(prompt):
+    d=prov._load_cache(prov._cache_path(prompt,None,KW)); return d['content'] if d else None
+
+base_ok=new_ok=0; changed=[]; regress=[]; modes=Counter()
+for e in va:
+    neigh=mem._retrieve(e['input'])
+    prompt=PROMPT_TEMPLATE.format(examples_section=mem._format(neigh), input=e['input'])
+    resp=cached(prompt); fa=extract_fa(resp) if resp else ""
+    # baseline grade (mimic evaluator)
+    def grade(ans):
+        t=ans
+        m=re.search(r'\[diagnosis\](.*?)\[/diagnosis\]',t.lower(),re.S)
+        if m: t=m.group(1)
+        return norm(t)==norm(e['target'])
+    b=grade(fa); base_ok+=b
+    final,mode=resolve(fa,neigh); modes[mode]+=1
+    n=(norm(final)==norm(e['target'])); new_ok+=n
+    if b!=n:
+        (regress if b and not n else changed).append((norm(e['target']), fa[:25], final, mode))
+print(f'BASELINE {base_ok}/50  GUARDED-COMMIT {new_ok}/50   modes={dict(modes)}')
+print('RECOVERED:', changed)
+print('REGRESSED:', regress)
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon4.py 2>&1 | grep -v "^\s*$" | tail -20
+
+description: Simulate guarded-commit output arbitration on real val outputs
+timeout: 180000
+
+--- output ---
+BASELINE 41/50  GUARDED-COMMIT 42/50   modes={'model': 49, 'fallback': 1}
+RECOVERED: [('diabetes', '', 'diabetes', 'fallback')]
+REGRESSED: []

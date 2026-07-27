@@ -1,0 +1,36 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+    def _char_labels(self, query: str) -> set[str]:
+        """Normalised labels present in the char-view top-`char_k` neighbourhood - the
+        independent second-opinion evidence used only for cross-view corroboration."""
+        if not self.examples or self._char_mat is None:
+            return set()
+        csims = self._char_mat @ self._vectorize_char(query)
+        order = np.argsort(-csims)[: self.char_k]
+        return {self._norm(self.examples[int(i)]["target"]) for i in order}
+
+new_string:
+    def _char_labels(self, query: str) -> set[str]:
+        """Normalised labels present in the char-view top-`char_k` neighbourhood - the
+        first independent corroborator (fuzzy-lexical)."""
+        if not self.examples or self._char_mat is None:
+            return set()
+        csims = self._char_mat @ self._vectorize_char(query)
+        order = np.argsort(-csims)[: self.char_k]
+        return {self._norm(self.examples[int(i)]["target"]) for i in order}
+
+    def _cen_labels(self, query: str) -> set[str]:
+        """Normalised labels of the query's top-`cen_topn` class prototypes - the second
+        independent corroborator (dense class-geometry). High precision: the query looks
+        most like these class centroids overall."""
+        if self._cen_mat is None or not self._cen_labels:
+            return set()
+        sims = self._cen_mat @ self._pvectorize(query)
+        order = np.argsort(-sims)[: self.cen_topn]
+        return {self._cen_labels[int(i)] for i in order}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

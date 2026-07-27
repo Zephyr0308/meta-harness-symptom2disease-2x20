@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -2; python -c "import sys; sys.path.insert(0,'.'); from text_classification.agents.similarity_retrieval import SimilarityRetrieval; print('pkg import OK')" 2>&1 | tail -5
+
+description: Check numpy and package import from parent dir
+
+--- output ---
+numpy 2.4.2
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

@@ -1,0 +1,96 @@
+Bash
+
+command:
+cat > /tmp/iter7/sweep.py << 'PYEOF'
+import json,sys,hashlib
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PKG=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+sys.path.insert(0,str(PKG.parent))
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit,PROMPT_TEMPLATE
+from text_classification.data.evaluators import eval_symptom2disease
+from text_classification.memory_system import extract_json_field
+CACHE=Path.home()/".cache"/"text-classification"/"litellm"
+def cg(pr):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":pr,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    d=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest();p=CACHE/f"{d}.json"
+    return json.loads(p.read_text())["content"] if p.exists() else None
+tr,val,te,ev=load_dataset_splits_3way("Symptom2Disease",200,50,212,42)
+m=CorroborationGatedCommit(lambda p:"");m.set_state((PKG/"logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json").read_text());m._ensure_index()
+norm=m._norm
+def retr(q,k=8):
+    sims=m._mat@m._vectorize(q);order=np.argsort(-sims)[:k]
+    return [(m.examples[int(i)],float(sims[int(i)])) for i in order]
+D=[]
+for i,ex in enumerate(val):
+    ns=retr(ex["input"]);neigh=[n for n,_ in ns];sim=[s for _,s in ns];labels=[n["target"] for n in neigh]
+    prompt=PROMPT_TEMPLATE.format(examples_section=m._format(neigh),input=ex["input"])
+    raw=extract_json_field(cg(prompt),"final_answer");mlab,subs=m._snap(raw)
+    if mlab is None: mlab=(subs[0] if subs else raw)
+    cnt=Counter(norm(l) for l in labels)
+    # per-label max similarity and summed similarity
+    maxsim=Counter();sumsim=Counter()
+    for l,s in zip(labels,sim):
+        nl=norm(l); sumsim[nl]+=s
+        if s>maxsim[nl]: maxsim[nl]=s
+    top1=labels[0]  # nearest
+    D.append(dict(i=i,gt=ex["target"],mlab=mlab,labels=labels,sim=sim,cnt=cnt,maxsim=maxsim,sumsim=sumsim,top1=top1,
+                  frontier=m._resolve(raw,neigh)[0]))
+def acc(fn):
+    return sum(eval_symptom2disease(fn(d),d["gt"]) for d in D)
+print("frontier      :",acc(lambda d:d["frontier"]),"/50")
+# Rule set. All keep model by default; only override in specific contested config.
+def r_nearest_when_weak(d,gap):
+    # model minority & top-1 nearest is a DIFFERENT class whose max-sim beats model's max-sim by >=gap
+    nm=norm(d["mlab"]); nt=norm(d["top1"])
+    if nm!=nt and d["maxsim"].get(nt,0)-d["maxsim"].get(nm,0)>=gap and d["cnt"].get(nm,0)<=d["cnt"].get(nt,0):
+        return d["top1"]
+    return d["frontier"]
+for g in [0.02,0.05,0.08,0.12,0.2]:
+    print(f"nearest-when-weak gap>={g}:",acc(lambda d:r_nearest_when_weak(d,g)),"/50")
+def r_sumsim(d,ratio):
+    # override to sumsim-top when model's sumsim share < ratio of top
+    nm=norm(d["mlab"]); top=max(d["sumsim"],key=lambda k:d["sumsim"][k])
+    if top!=nm and d["sumsim"].get(nm,0) < ratio*d["sumsim"][top]:
+        return next(l for l in d["labels"] if norm(l)==top)
+    return d["frontier"]
+for r in [0.3,0.5,0.7]:
+    print(f"sumsim-share override r<{r}:",acc(lambda d:r_sumsim(d,r)),"/50")
+def r_strong_plur(d,minc,maxm):
+    # override to plurality only if plurality>=minc AND model support<=maxm AND both present
+    nm=norm(d["mlab"]);top=max(d["cnt"],key=lambda k:d["cnt"][k])
+    if top!=nm and d["cnt"][top]>=minc and d["cnt"].get(nm,0)<=maxm:
+        return next(l for l in d["labels"] if norm(l)==top)
+    return d["frontier"]
+for minc in [4,5,6]:
+    for maxm in [0,1]:
+        print(f"strong-plur minc>={minc},model<= {maxm}:",acc(lambda d:r_strong_plur(d,minc,maxm)),"/50")
+# ceiling if we perfectly overrode the 4 recoverable confusable losses
+print("\nrecall ceiling (GT in nb):",sum(any(norm(l)==norm(d['gt']) for l in d['labels']) for d in D),"/50")
+PYEOF
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+"$VENV" /tmp/iter7/sweep.py 2>&1 | grep -vE "Warning|warn|Deprecat"
+
+description: Exhaustive offline sweep of similarity/nearest/plurality decision rules
+
+--- output ---
+frontier      : 43 /50
+nearest-when-weak gap>=0.02: 39 /50
+nearest-when-weak gap>=0.05: 38 /50
+nearest-when-weak gap>=0.08: 41 /50
+nearest-when-weak gap>=0.12: 43 /50
+nearest-when-weak gap>=0.2: 43 /50
+sumsim-share override r<0.3: 41 /50
+sumsim-share override r<0.5: 37 /50
+sumsim-share override r<0.7: 34 /50
+strong-plur minc>=4,model<= 0: 43 /50
+strong-plur minc>=4,model<= 1: 42 /50
+strong-plur minc>=5,model<= 0: 43 /50
+strong-plur minc>=5,model<= 1: 43 /50
+strong-plur minc>=6,model<= 0: 43 /50
+strong-plur minc>=6,model<= 1: 43 /50
+
+recall ceiling (GT in nb): 47 /50

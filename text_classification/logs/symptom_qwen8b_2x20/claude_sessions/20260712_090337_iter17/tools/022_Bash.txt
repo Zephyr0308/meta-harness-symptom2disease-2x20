@@ -1,0 +1,15 @@
+Bash
+
+command:
+which python python3 py uv 2>/dev/null; echo "---try python---"; python -c "import numpy,sys;print('OK',numpy.__version__,sys.version.split()[0])" 2>&1 | tail -3; echo "---try py---"; py -c "import numpy,sys;print('OK',numpy.__version__,sys.version.split()[0])" 2>&1 | tail -3
+
+description: Locate a working python with numpy
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+---try python---
+OK 2.4.2 3.14.4
+---try py---
+OK 2.4.2 3.14.4

@@ -1,0 +1,11 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; grep -n "RetrievalReliabilityRouter" text_classification/agents/pairwise_runoff_commit.py || echo "no stale refs"; uv run python -c "from text_classification.agents.pairwise_runoff_commit import *; print('C1 import OK')"
+
+description: Validate C1 imports and check for stale class refs
+
+--- output ---
+Exit code 127
+no stale refs
+/usr/bin/bash: line 1: uv: command not found

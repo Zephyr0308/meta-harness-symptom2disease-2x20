@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== content_offmanifold_commit val.json keys ==="; cat content_offmanifold_commit/qwen3-8b/val.json | python -c "import sys,json; d=json.load(sys.stdin); print(list(d.keys()));"; echo "=== first log line keys ==="; head -1 content_offmanifold_commit/qwen3-8b/log.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.readline()); print(list(d.keys())); print('meta keys:', list(d.get('metadata',{}).keys()) if isinstance(d.get('metadata'),dict) else 'n/a')"
+
+description: Inspect val.json and log.jsonl schema
+
+--- output ---
+=== content_offmanifold_commit val.json keys ===
+['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+=== first log line keys ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+meta keys: n/a

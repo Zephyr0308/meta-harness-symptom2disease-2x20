@@ -1,0 +1,34 @@
+# Symptom2Disease split sizes used by the published 20-iteration run
+dataset:
+  num_train: 200
+  num_val: 50
+  num_test: 212
+  overrides: {}
+
+# Inner-loop settings
+inner_loop:
+  mode: offline
+  num_epochs: 1
+  temperature: 0.0
+  eval_interval: 0
+  batch_size: 1
+  max_workers: 4
+  seed: 42
+
+# Qwen was served through an SSH tunnel to an OpenAI-compatible endpoint.
+models:
+  - model: Qwen/Qwen3-8B
+    api_base: http://127.0.0.1:8000/v1
+
+benchmark:
+  seeds: [42]
+  concurrency: 2
+
+datasets:
+  - Symptom2Disease
+
+memory_systems:
+  baselines:
+    - no_memory
+    - fewshot_all
+  proposed: []

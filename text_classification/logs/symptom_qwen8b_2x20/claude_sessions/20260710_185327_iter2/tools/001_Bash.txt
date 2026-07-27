@@ -1,0 +1,39 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== evolution_summary.jsonl ===" && cat "logs/symptom_qwen8b_2x20/evolution_summary.jsonl" 2>/dev/null; echo ""; echo "=== frontier_val.json ===" && cat "logs/symptom_qwen8b_2x20/frontier_val.json" 2>/dev/null; echo ""; echo "=== pending_eval.json ===" && cat "logs/symptom_qwen8b_2x20/pending_eval.json" 2>/dev/null
+
+description: Read evolution state files
+
+--- output ---
+Exit code 1
+=== evolution_summary.jsonl ===
+{"iteration": 1, "system": "similarity_retrieval", "avg_val": 82.0, "axis": "exploitation", "hypothesis": "Selecting few-shot demonstrations by nearest-neighbour TF-IDF cosine similarity to each query (instead of the random/recency sampling used by fewshot_all) raises validation accuracy, because the closest solved cases give the model sharper query-specific evidence. Refuted if val acc <= fewshot_all.", "delta": 0.0, "outcome": "82.0% (+0.0)", "components": ["tfidf-retrieval", "knn-demonstrations", "relevance-selection", "few-shot"]}
+{"iteration": 1, "system": "prototype_shortlist", "avg_val": 74.0, "axis": "exploration", "hypothesis": "Compressing labeled examples into per-class TF-IDF centroids and presenting the top-ranked classes as a ranked hypothesis list (each with its most representative case) for the model to verify beats flat few-shot demonstrations, by focusing attention on the most probable classes while keeping the full label set available as a soft prior. Refuted if val acc <= fewshot_all.", "delta": -8.0, "outcome": "74.0% (-8.0)", "components": ["class-centroids", "prototype-memory", "ranked-hypotheses", "tfidf", "shortlist-rerank"]}
+
+=== frontier_val.json ===
+{
+  "Symptom2Disease": {
+    "best_system": "similarity_retrieval",
+    "accuracy": 82.0,
+    "ctx_len": 7286
+  },
+  "_pareto": [
+    {
+      "system": "similarity_retrieval",
+      "val_accuracy": 82.0,
+      "ctx_len": 7286
+    },
+    {
+      "system": "prototype_shortlist",
+      "val_accuracy": 74.0,
+      "ctx_len": 2264
+    },
+    {
+      "system": "no_memory",
+      "val_accuracy": 60.0,
+      "ctx_len": 191
+    }
+  ]
+}
+=== pending_eval.json ===

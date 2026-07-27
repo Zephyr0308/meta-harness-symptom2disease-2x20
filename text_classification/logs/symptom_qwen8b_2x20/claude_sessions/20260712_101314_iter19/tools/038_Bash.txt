@@ -1,0 +1,116 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto5.py << 'PYEOF'
+import sys, os, json, types, re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=np.array([norm(e["target"]) for e in s.examples])
+classes=sorted(set(labels)); cidx={c:i for i,c in enumerate(classes)}; C=len(classes)
+S=mat@mat.T; np.fill_diagonal(S,-1.0)
+
+# ---------- LOO accuracy of candidate signals AMONG the k-NN-supported classes ----------
+def supported(order):
+    labs=[labels[j] for j in order]; return list(dict.fromkeys(labs)), labs
+
+# plurality baseline & centroid & NB analog & label propagation
+# centroids
+cent=np.zeros((C,mat.shape[1]))
+for i in range(N): cent[cidx[labels[i]]]+=mat[i]
+for c in range(C):
+    n=np.linalg.norm(cent[c]);
+    if n>0: cent[c]/=n
+
+# Label propagation setup: symmetric kNN affinity (k=10), sim weights, over store
+kG=10
+W=np.zeros((N,N))
+for i in range(N):
+    order=np.argsort(-S[i])[:kG]
+    for j in order:
+        w=max(0.0,float(S[i][j])); W[i][j]=w; W[j][i]=max(W[j][i],w)
+d=W.sum(1); d[d==0]=1e-9; Dinv=1.0/np.sqrt(d)
+Wn=(W*Dinv).T*Dinv  # D^-1/2 W D^-1/2
+alpha=0.85
+# closed form F* = (1-a)(I-aWn)^-1 Y  (transductive)
+IA=np.linalg.inv(np.eye(N)-alpha*Wn)*(1-alpha)
+
+def lp_loo_scores(i):
+    Y=np.zeros((N,C))
+    for r in range(N):
+        if r!=i: Y[r][cidx[labels[r]]]=1.0
+    F=IA@Y
+    return F[i]  # class scores for held-out i
+
+plur_ok=cent_ok=lp_ok=0; plur_top=cent_top=lp_top=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    sup,labs=supported(order)
+    true=labels[i]
+    # plurality among supported
+    cnt=Counter(labs); plur=cnt.most_common(1)[0][0]
+    plur_top+= (plur==true)
+    # restrict to supported set for fair "among-supported" comparison
+    supset=set(sup)
+    # centroid among supported
+    caff={c:float(mat[i]@cent[cidx[c]]) for c in sup}
+    cbest=max(caff,key=caff.get); cent_top+=(cbest==true)
+    # LP among supported
+    F=lp_loo_scores(i)
+    lpaff={c:F[cidx[c]] for c in sup}
+    lbest=max(lpaff,key=lpaff.get); lp_top+=(lbest==true)
+    if true in supset:
+        plur_ok+=(plur==true); cent_ok+=(cbest==true); lp_ok+=(lbest==true)
+tot_sup=sum(1 for i in range(N) if labels[i] in set(supported(np.argsort(-S[i])[:K])[0]))
+print(f"LOO among-supported (true in top{K} for {tot_sup}/{N}):")
+print(f"  plurality : top1 overall {plur_top}/{N}  among-supported {plur_ok}/{tot_sup} = {plur_ok/tot_sup:.3f}")
+print(f"  centroid  : top1 overall {cent_top}/{N}  among-supported {cent_ok}/{tot_sup} = {cent_ok/tot_sup:.3f}")
+print(f"  labelprop : top1 overall {lp_top}/{N}  among-supported {lp_ok}/{tot_sup} = {lp_ok/tot_sup:.3f}")
+
+# ---------- reciprocal / mutual-NN off-manifold rescue potential ----------
+# For each store example i (as a 'query'), its answer=true label. word top-K support?
+# Off-manifold = true NOT in top-K neighbours. Can reciprocal-NN recover it?
+m=8
+recip_recover=0; offman=0; char_note=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    labs=set(labels[j] for j in order)
+    true=labels[i]
+    if true in labs: continue
+    offman+=1
+    # reciprocal: does ANY stored example x with label==true have i within x's top-m?
+    rec=False
+    for x in range(N):
+        if x==i or labels[x]!=true: continue
+        xorder=np.argsort(-S[x])[:m]
+        if i in xorder: rec=True; break
+    recip_recover+=rec
+print(f"\noff-manifold store cases (true not in word top{K}): {offman}/{N}")
+print(f"  reciprocal-NN would corroborate the true label for: {recip_recover}/{offman}")
+PYEOF
+python _proto5.py 2>&1 | tail -25
+
+description: Prototype label-propagation LOO accuracy and reciprocal-NN rescue
+
+--- output ---
+LOO among-supported (true in top8 for 178/200):
+  plurality : top1 overall 130/200  among-supported 130/178 = 0.730
+  centroid  : top1 overall 178/200  among-supported 178/178 = 1.000
+  labelprop : top1 overall 127/200  among-supported 127/178 = 0.713
+
+off-manifold store cases (true not in word top8): 22/200
+  reciprocal-NN would corroborate the true label for: 7/22

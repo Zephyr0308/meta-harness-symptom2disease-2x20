@@ -1,0 +1,39 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python - << 'PYEOF'
+import json
+data={
+  "iteration": 13,
+  "candidates": [
+    {
+      "name": "content_posterior_commit",
+      "file": "agents/content_posterior_commit.py",
+      "hypothesis": "The frontier's content gates are PAIRWISE and SPARSE - they compare the committed answer A against one rival at a time by counting hits from a fixed top-N distinctive-term list, discarding most of the query and never scoring classes jointly. Augmenting the stack with a HOLISTIC Bernoulli Naive-Bayes content posterior (score every neighbourhood-supported class by the log-likelihood of the query's FULL content-token set under per-class store-mined token-presence models, and flip an on-manifold model answer A to the posterior-best supported class R only when support(R)>=support(A) and R's log-likelihood advantage clears BOTH an absolute floor and a length-normalised per-token margin) recovers confusable errors the narrow term-hit gate misses and transfers to unseen phrasings the fixed term lists cannot. Applied additively AFTER the frontier's pairwise gate so its proven fixes are preserved; generation byte-identical, no extra LLM calls. Offline LOO over the 200-case store: posterior-among-supported picks the true class 0.78 (vs 0.65 plurality; 0.89 when the true class is retrieved) with 0 regressions on correct-and-supported cases at the chosen margins. Refuted if val <= 96.0 (content_offmanifold_commit).",
+      "axis": "exploitation",
+      "base_system": "content_offmanifold_commit",
+      "components": ["content-posterior","naive-bayes","full-content-loglik","joint-class-scoring","length-normalized-margin","additive-commit-gate","store-mined-profiles","deterministic-no-llm","generation-unchanged"]
+    },
+    {
+      "name": "agreement_gated_arbitration",
+      "file": "agents/agreement_gated_arbitration.py",
+      "hypothesis": "The frontier reasons ONCE per query; its residual errors are hard confusable cases a single view commits confidently. Eliciting a SECOND independent, unperturbed answer from the demo-free knowledge-only prompt (no retrieval bias) and using cross-source AGREEMENT as a free confidence signal - commit directly when the two views concur (high precision), and on disagreement keep the demo answer unless the knowledge answer is retrieval-corroborated (support >= demo's) AND content-favoured by >= arb_margin more store-mined distinctive-term hits - corrects a subset without perturbing either generation. This is the mirror-image of dual_hypothesis_reconciliation (-8), which made the MODEL reconcile both hypotheses inside ONE prompt; here each generation is clean/independent and the reconciliation is a deterministic, retrieval-and-content-grounded commit step, and it differs from same-neighbourhood re-ask (pairwise_runoff tied, self_verification -8) because the second source is structurally disjoint (demo-free). Offline: the arbiter resolves confusable disagreements 0.86 correct and the margin-2 guard yields 0 worst-case LOO regressions. One extra LLM call on the reliable path; the low-signal tail is unchanged. Refuted if val <= 96.0 (content_offmanifold_commit).",
+      "axis": "exploration",
+      "base_system": "content_offmanifold_commit",
+      "components": ["cross-source-agreement","query-by-committee","dual-independent-generation","knowledge-vs-demo","deterministic-arbitration","content-plus-retrieval-grounded","agreement-gate","unperturbed-generations"]
+    }
+  ]
+}
+p="logs/symptom_qwen8b_2x20/pending_eval.json"
+with open(p,"w",encoding="utf-8") as f:
+    json.dump(data,f,indent=2)
+# verify round-trip
+print("valid JSON:", bool(json.load(open(p,encoding="utf-8"))))
+print("candidates:", [c["name"] for c in json.load(open(p,encoding="utf-8"))["candidates"]])
+PYEOF
+
+description: Write and validate pending_eval.json
+
+--- output ---
+valid JSON: True
+candidates: ['content_posterior_commit', 'agreement_gated_arbitration']

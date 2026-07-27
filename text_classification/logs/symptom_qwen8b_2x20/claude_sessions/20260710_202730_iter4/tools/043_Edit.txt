@@ -1,0 +1,44 @@
+Edit: agents\guarded_commit_retrieval.py
+
+replace_all: False
+old_string:
+"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+
+Where the few-shot baseline samples demonstrations randomly (or by recency), this
+system retrieves, for each individual query, the labeled examples whose *text* is
+most similar to the current input and shows only those as demonstrations. Relevance
+is scored with a lightweight in-memory TF-IDF vector space (cosine similarity, no
+external models). Concentrating the in-context signal on the closest solved cases
+gives the model sharper, query-specific evidence instead of a generic sample.
+
+Novel mechanism vs base: the SELECTION ALGORITHM. The base ranks by recency/random
+seed; this ranks by nearest-neighbour cosine similarity to the query.
+"""
+
+new_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\guarded_commit_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

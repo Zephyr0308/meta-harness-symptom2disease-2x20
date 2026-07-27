@@ -1,0 +1,36 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_2.md
+
+
+--- output ---
+1	# Iteration 2 report
+2	
+3	Dataset: Symptom2Disease. Frontier entering iter2: similarity_retrieval 82.0%
+4	(TF-IDF k-NN, k=8, flat nearest-first). Baselines: no_memory 60, fewshot_all 76.
+5	
+6	## What changed
+7	- `differential_retrieval` (exploit, selection+prompt): MMR diversity selection
+8	  (relevance - redundancy) over a boilerplate-stripped TF-IDF space, survivors
+9	  regrouped into a labelled contrastive category panel.
+10	- `contrastive_field_guide` (explore, learn+memory): LLM distils a per-class
+11	  one-line signature + its nearest confusable class, shown as a field guide.
+12	
+13	## Results
+14	- differential_retrieval: **78.0%** (-4 vs frontier).
+15	- contrastive_field_guide: **74.0%** (-8 vs frontier).
+16	
+17	## Why (both regressed)
+18	- MMR forces TEXT diversity, swapping strong nearest cases for less-relevant ones.
+19	  Offline LOO confirms: KNN plurality FALLS as the neighbourhood widens (0.69@k4
+20	  -> 0.65@k8 -> 0.58@k16). Boilerplate-drop + group-by-class broke the winning
+21	  flat nearest-first ordering the LLM exploits.
+22	- Field guide repeats iter1's centroid mistake: distilling/compressing DISCARDS
+23	  the raw nearest-case signal; an 8B model's signatures are noisy.
+24	
+25	## Takeaway
+26	- Keep raw cases + flat nearest-first; don't diversify, reorganize, or summarize.
+27	- LLM already discriminates well: 82% >> ~65% KNN vote. Two untouched levers:
+28	  (a) RECALL GAP - at k=8 the true class is absent ~11% of the time (guaranteed
+29	  loss); union of 3 diverse views raises coverage to ~0.945.
+30	  (b) ROBUSTNESS on coherent confusion clusters. Attack via coverage, ensemble
+31	  voting, or coarse-to-fine refinement - NOT diversity or distillation.
+32	

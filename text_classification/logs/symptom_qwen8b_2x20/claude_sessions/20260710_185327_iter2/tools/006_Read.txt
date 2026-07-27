@@ -1,0 +1,125 @@
+Read: agents\fewshot_memory.py
+
+
+--- output ---
+1	"""Few-Shot Memory - baseline using all training examples as demonstrations.
+2	
+3	Accumulates (raw_question, ground_truth) pairs during training, uses them as
+4	few-shot context at test time. Uses raw questions (not full preprocessed prompts)
+5	to avoid repeating task context per example — matching MCE reproduce behavior.
+6	
+7	Variant:
+8	- FewShotAll: Up to 9999 examples
+9	Uses a global max_chars=50000 cap (matching MCE reproduce).
+10	"""
+11	
+12	import json
+13	import random
+14	from typing import Any
+15	
+16	from ..llm import LLMCallable
+17	from ..memory_system import MemorySystem, extract_json_field
+18	
+19	PROMPT_TEMPLATE = """Solve the problem below based on the examples provided.
+20	
+21	{examples_section}
+22	
+23	**Problem:**
+24	{input}
+25	
+26	**Instructions:**
+27	- Follow the patterns shown in the examples above
+28	- Respond in JSON format
+29	
+30	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+31	
+32	MAX_CHARS = 30000
+33	
+34	
+35	class FewShotMemory(MemorySystem):
+36	    """Few-shot baseline - accumulate all examples, use as demonstrations."""
+37	
+38	    def __init__(
+39	        self,
+40	        llm: LLMCallable,
+41	        max_examples: int = 50,
+42	    ):
+43	        super().__init__(llm)
+44	        self.max_examples = max_examples
+45	        self.examples: list[dict[str, str]] = []
+46	
+47	    def _format_examples_section(self, seed: int | None = None) -> str:
+48	        """Format examples as few-shot demonstrations, respecting global char limit.
+49	
+50	        Uses raw_question (short Q/A) when available to avoid repeating task
+51	        context per example. Falls back to full input for non-MCE datasets.
+52	
+53	        Args:
+54	            seed: If provided, randomly sample max_examples and shuffle order.
+55	                  Each eval instance should pass a different seed for diversity.
+56	        """
+57	        if not self.examples:
+58	            return ""
+59	
+60	        if seed is not None and len(self.examples) > self.max_examples:
+61	            rng = random.Random(seed)
+62	            to_use = rng.sample(self.examples, self.max_examples)
+63	        else:
+64	            to_use = self.examples[-self.max_examples :]
+65	            if seed is not None:
+66	                rng = random.Random(seed)
+67	                to_use = list(to_use)
+68	                rng.shuffle(to_use)
+69	
+70	        parts = []
+71	        total_chars = 0
+72	        for i, ex in enumerate(to_use, 1):
+73	            # Use raw_question for demos (avoids repeating task context per example)
+74	            question = ex.get("raw_question", ex["input"])
+75	            part = f"Q: {question}\nA: {ex['target']}"
+76	            if total_chars + len(part) > MAX_CHARS:
+77	                break
+78	            parts.append(part)
+79	            total_chars += len(part) + 2  # \n\n separator
+80	
+81	        return "\n\n".join(parts)
+82	
+83	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+84	        """Generate prediction using accumulated few-shot examples."""
+85	        # Use input hash as seed so each instance gets a different random sample
+86	        seed = hash(input) & 0xFFFFFFFF
+87	        examples_section = self._format_examples_section(seed=seed)
+88	        prompt = PROMPT_TEMPLATE.format(
+89	            examples_section=examples_section,
+90	            input=input,
+91	        )
+92	
+93	        response = self.call_llm(prompt)
+94	        answer = extract_json_field(response, "final_answer")
+95	
+96	        return answer, {
+97	            "full_response": response,
+98	            "num_examples": len(self.examples),
+99	        }
+100	
+101	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+102	        """Accumulate all examples with ground truth labels."""
+103	        for r in batch_results:
+104	            ex = {"input": r["input"], "target": r["ground_truth"]}
+105	            if "raw_question" in r:
+106	                ex["raw_question"] = r["raw_question"]
+107	            self.examples.append(ex)
+108	
+109	    def get_context_length(self) -> int:
+110	        """Return length of the examples section actually injected per query."""
+111	        return len(self._format_examples_section())
+112	
+113	    def get_state(self) -> str:
+114	        """Serialize memory state."""
+115	        return json.dumps({"examples": self.examples}, indent=2)
+116	
+117	    def set_state(self, state: str) -> None:
+118	        """Restore memory state from JSON."""
+119	        data = json.loads(state)
+120	        self.examples = data.get("examples", [])
+121	

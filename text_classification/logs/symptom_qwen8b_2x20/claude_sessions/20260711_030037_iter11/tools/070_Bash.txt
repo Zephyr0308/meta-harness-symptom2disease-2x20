@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "
+import sys; sys.path.insert(0, r'<LOCAL_USER>\AppData\Local\Temp\iter11')
+import re, math
+from collections import Counter
+import lib
+from lib import norm
+train=lib.load('train',200)
+TOK=re.compile(r'[a-z]+')
+# Use FULL input (with boilerplate) — as available at runtime
+def toks(t): return [w for w in TOK.findall(t.lower()) if len(w)>2]
+byc={}
+for e in train: byc.setdefault(norm(e['target']),[]).append(set(toks(e['input'])))
+def prof(X,Y,topn=10,min_df=2):
+    dfx=Counter(); dfy=Counter()
+    for s in byc.get(X,[]):
+        for w in s: dfx[w]+=1
+    for s in byc.get(Y,[]):
+        for w in s: dfy[w]+=1
+    nx=len(byc.get(X,[])); ny=len(byc.get(Y,[])); out=[]
+    for w in set(dfx):
+        if dfx[w]<min_df: continue
+        lo=math.log((dfx[w]+0.5)/(nx+1))-math.log((dfy[w]+0.5)/(ny+1))
+        if lo>0.5: out.append((lo,w))
+    out.sort(reverse=True); return [w for _,w in out[:topn]]
+print('asthma-distinctive (full-input):', prof('bronchial asthma','pneumonia'))
+print('pneumonia-distinctive(full-input):', prof('pneumonia','bronchial asthma'))
+print('NOTE: boilerplate (diagnosis, symptoms, 22 options) should be ABSENT (shared -> lo~0)')
+" 2>&1 | tail -6
+
+
+--- output ---
+asthma-distinctive (full-input): ['hard', 'this', 'deal', 'days', 'all', 'have', 'saliva', 'mucusy', 'getting', 'from']
+pneumonia-distinctive(full-input): ['sweating', 'racing', 'phlegm', 'heart', 'some', 'sick', 'chills', 'lately', 'chest', 'brown']
+NOTE: boilerplate (diagnosis, symptoms, 22 options) should be ABSENT (shared -> lo~0)
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

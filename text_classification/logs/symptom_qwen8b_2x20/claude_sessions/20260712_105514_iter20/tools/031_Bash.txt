@@ -1,0 +1,129 @@
+Bash
+
+command:
+cat > /tmp/proto.py << 'PYEOF'
+import json, math, sys
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8}))
+S._ensure_index(); S._ensure_profiles()
+M=S._mat                      # (200,V) L2-normed tfidf rows
+labels=[S._norm(e["target"]) for e in examples]
+n=len(examples); K=8
+G=M@M.T; np.fill_diagonal(G,-1.0)      # store-store sims, diag off
+
+def forward_topk(i,k=K):
+    row=G[i].copy()
+    idx=np.argsort(-row)[:k]
+    return idx
+# forward top-8 recall (LOO): true label in own top-8 neighbours?
+off=[]  # off-manifold store indices
+for i in range(n):
+    idx=forward_topk(i)
+    nl=[labels[j] for j in idx]
+    if labels[i] not in nl: off.append(i)
+print(f"store off-manifold (true label NOT in forward top-{K}): {len(off)}/{n}")
+
+# --- baselines: one-hop plurality, reciprocal-NN, centroid ---
+# centroids
+cent={}
+for c in set(labels):
+    rows=M[[i for i in range(n) if labels[i]==c]]
+    v=rows.mean(0); nrm=np.linalg.norm(v); cent[c]=v/nrm if nrm>0 else v
+classes=sorted(set(labels))
+Cmat=np.vstack([cent[c] for c in classes])
+
+# reciprocal thresholds (m=8)
+m=8
+thr=np.partition(G,n-m,axis=1)[:,n-m]
+
+def recip_backs(i):
+    sims=G[i]
+    return {labels[j] for j in np.where(sims>=thr)[0] if j!=i}
+
+# --- RWR label propagation ---
+# build sparse row-normalized adjacency over store (top-r neighbours each)
+def build_W(r=10):
+    W=np.zeros((n,n),dtype=np.float32)
+    Gp=G.copy(); np.fill_diagonal(Gp,-1.0)
+    for i in range(n):
+        idx=np.argsort(-Gp[i])[:r]
+        w=np.clip(Gp[i][idx],0,None)
+        if w.sum()>0: W[i,idx]=w/w.sum()
+    return W
+def rwr_post(i,W,alpha=0.5,T=20):
+    # seed = query(node i)'s sims to others (top-r), normalized
+    s=np.clip(G[i].copy(),0,None); s[i]=0
+    idx=np.argsort(-s)[:10]; mask=np.zeros(n); mask[idx]=s[idx]
+    if mask.sum()==0: return {}
+    s=mask/mask.sum()
+    rvec=s.copy()
+    for _ in range(T):
+        rvec=(1-alpha)*(W.T@rvec)+alpha*s
+    lab=defaultdict(float)
+    for j in range(n):
+        if j!=i: lab[labels[j]]+=rvec[j]
+    return lab
+
+W=build_W(10)
+
+# ---- evaluate OVERALL LOO top-1 ----
+def topk_plurality(i):
+    idx=forward_topk(i); nl=[labels[j] for j in idx]
+    return Counter(nl).most_common(1)[0][0]
+def centroid_pred(i):
+    aff=Cmat@M[i]; return classes[int(np.argmax(aff))]
+def rwr_pred(i,alpha):
+    lab=rwr_post(i,W,alpha=alpha)
+    return max(lab,key=lab.get) if lab else topk_plurality(i)
+
+acc_plur=np.mean([topk_plurality(i)==labels[i] for i in range(n)])
+acc_cent=np.mean([centroid_pred(i)==labels[i] for i in range(n)])
+for a in (0.3,0.5,0.7):
+    acc=np.mean([rwr_pred(i,a)==labels[i] for i in range(n)])
+    print(f"RWR alpha={a} overall LOO top1: {acc:.3f}")
+print(f"one-hop plurality LOO top1: {acc_plur:.3f}")
+print(f"centroid LOO top1:          {acc_cent:.3f}")
+
+# ---- OFF-MANIFOLD recovery + precision (keep-only rescue view) ----
+# For each off-manifold case, does the signal RANK the true label in top-2? and how many WRONG labels does it back (top-2)?
+def rank_labels_rwr(i,alpha=0.5):
+    lab=rwr_post(i,W,alpha=alpha); return sorted(lab,key=lab.get,reverse=True)
+def eval_rescue(name,backer_topset):
+    rec=0; wrong=0
+    for i in off:
+        bs=backer_topset(i)
+        if labels[i] in bs: rec+=1
+        wrong+=len([b for b in bs if b!=labels[i]])
+    print(f"  {name}: recover {rec}/{len(off)}  avg_wrong_backed/case={wrong/len(off):.2f}")
+print("\nOFF-MANIFOLD rescue (recover true label; fewer wrong-backed = higher precision):")
+eval_rescue("reciprocal-NN(all)", lambda i: recip_backs(i))
+eval_rescue("RWR top2 a=0.5",     lambda i: set(rank_labels_rwr(i,0.5)[:2]))
+eval_rescue("RWR top2 a=0.3",     lambda i: set(rank_labels_rwr(i,0.3)[:2]))
+eval_rescue("RWR top1 a=0.5",     lambda i: set(rank_labels_rwr(i,0.5)[:1]))
+eval_rescue("centroid top2",      lambda i: set([classes[j] for j in np.argsort(-(Cmat@M[i]))[:2]]))
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto.py 2>&1 | tail -40
+
+description: LOO prototype: RWR label propagation vs baselines for overall + off-manifold
+
+--- output ---
+store off-manifold (true label NOT in forward top-8): 22/200
+RWR alpha=0.3 overall LOO top1: 0.460
+RWR alpha=0.5 overall LOO top1: 0.545
+RWR alpha=0.7 overall LOO top1: 0.580
+one-hop plurality LOO top1: 0.650
+centroid LOO top1:          1.000
+
+OFF-MANIFOLD rescue (recover true label; fewer wrong-backed = higher precision):
+  reciprocal-NN(all): recover 7/22  avg_wrong_backed/case=3.09
+  RWR top2 a=0.5: recover 0/22  avg_wrong_backed/case=2.00
+  RWR top2 a=0.3: recover 0/22  avg_wrong_backed/case=2.00
+  RWR top1 a=0.5: recover 0/22  avg_wrong_backed/case=1.00
+  centroid top2: recover 22/22  avg_wrong_backed/case=1.00

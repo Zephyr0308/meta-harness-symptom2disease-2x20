@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== val.json accuracies for key systems ==="; for s in content_offmanifold_commit content_posterior_commit reasoning_corroborated_commit reasoning_recovery_commit retrieval_reliability_router symptom_profile_commit; do echo -n "$s: "; cat $s/qwen3-8b/val.json 2>/dev/null | python -c "import sys,json; d=json.load(sys.stdin); print('acc=',d.get('accuracy'),'n=',d.get('num_correct'),'/',d.get('num_total'))" 2>/dev/null || echo "(parse fail)"; done
+
+description: Print val accuracies for frontier systems
+
+--- output ---
+=== val.json accuracies for key systems ===
+content_offmanifold_commit: acc= 0.96 n= None / None
+content_posterior_commit: acc= 0.96 n= None / None
+reasoning_corroborated_commit: acc= 0.96 n= None / None
+reasoning_recovery_commit: acc= 0.96 n= None / None
+retrieval_reliability_router: acc= 0.9 n= None / None
+symptom_profile_commit: acc= 0.94 n= None / None

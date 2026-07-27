@@ -1,0 +1,75 @@
+Bash
+
+command:
+cat > /tmp/proto/tail.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+train,val=recon.make_splits(); F=fr.Frontier(train)
+def mentioned(reasoning):
+    rl=reasoning.lower(); found=[]
+    for lab in sorted(F._label_norm,key=len,reverse=True):
+        if lab in rl: found.append(F._label_norm[lab])
+    return list(dict.fromkeys(found))
+print("=== NO-DEMO TAIL CASES ===")
+tail_ok=0; tail_n=0
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]; nb,sims=F.retrieve(inp)
+    if F.reliable(nb,sims): continue
+    tail_n+=1
+    content=recon.get_cached(fr.build_nodemo(inp))
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    final=F.resolve_no_demo(raw,nb); ok=fr.norm(final)==fr.norm(tgt); tail_ok+=ok
+    qt=fr.ctoks(inp)
+    gscores={lab:F.nll(qt,lab) for lab in F._cn}
+    gbest=sorted(gscores,key=lambda l:-gscores[l])[:3]
+    ment=mentioned(reasoning)
+    tr=sorted(gscores,key=lambda l:-gscores[l]).index(fr.norm(tgt))+1
+    flag="" if ok else "  <-- WRONG"
+    print(f"[{i}] true={tgt!r} model={final!r} ok={ok}{flag}")
+    print(f"     top_sim={sims[0]:.3f} nb={[n['target'] for n in nb][:4]}")
+    print(f"     global_content_best={gbest} truth_rank={tr} mentioned={ment}")
+print(f"\nTAIL: {tail_ok}/{tail_n} correct")
+
+# how often does global content-best equal truth on tail? on full val?
+def content_best(inp):
+    qt=fr.ctoks(inp); s={lab:F.nll(qt,lab) for lab in F._cn}
+    return max(s,key=lambda l:s[l])
+cb_ok=sum(1 for ex in val if fr.norm(content_best(ex["input"]))==fr.norm(ex["target"]))
+print(f"global content-NB argmax accuracy over ALL val: {cb_ok}/{len(val)}")
+PYEOF
+cd /tmp/proto && python tail.py
+
+description: Analyze no-demo tail cases and global content signal
+
+--- output ---
+=== NO-DEMO TAIL CASES ===
+[7] true='drug reaction' model='drug reaction' ok=True
+     top_sim=0.593 nb=['peptic ulcer disease', 'hypertension', 'pneumonia', 'typhoid']
+     global_content_best=['hypertension', 'gastroesophageal reflux disease', 'peptic ulcer disease'] truth_rank=12 mentioned=['gastroesophageal reflux disease', 'peptic ulcer disease', 'drug reaction', 'malaria', 'allergy', 'dengue']
+[8] true='psoriasis' model='psoriasis' ok=True
+     top_sim=0.546 nb=['chicken pox', 'drug reaction', 'dengue', 'cervical spondylosis']
+     global_content_best=['psoriasis', 'fungal infection', 'chicken pox'] truth_rank=1 mentioned=['fungal infection', 'psoriasis']
+[10] true='psoriasis' model='psoriasis' ok=True
+     top_sim=0.604 nb=['cervical spondylosis', 'psoriasis', 'arthritis', 'cervical spondylosis']
+     global_content_best=['psoriasis', 'dengue', 'varicose veins'] truth_rank=1 mentioned=['fungal infection', 'psoriasis', 'arthritis']
+[13] true='drug reaction' model='drug reaction' ok=True
+     top_sim=0.521 nb=['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'typhoid']
+     global_content_best=['fungal infection', 'jaundice', 'gastroesophageal reflux disease'] truth_rank=18 mentioned=['fungal infection', 'drug reaction', 'hypertension', 'diabetes']
+[15] true='urinary tract infection' model='urinary tract infection' ok=True
+     top_sim=0.550 nb=['urinary tract infection', 'urinary tract infection', 'allergy', 'hypertension']
+     global_content_best=['allergy', 'urinary tract infection', 'jaundice'] truth_rank=2 mentioned=['urinary tract infection', 'diabetes']
+[23] true='diabetes' model='diabetes' ok=True
+     top_sim=0.589 nb=['psoriasis', 'pneumonia', 'hypertension', 'urinary tract infection']
+     global_content_best=['bronchial asthma', 'pneumonia', 'psoriasis'] truth_rank=21 mentioned=['diabetes']
+[31] true='dengue' model='dengue' ok=True
+     top_sim=0.605 nb=['dengue', 'malaria', 'cervical spondylosis', 'bronchial asthma']
+     global_content_best=['dengue', 'malaria', 'jaundice'] truth_rank=1 mentioned=['urinary tract infection', 'common cold', 'typhoid', 'malaria', 'dengue']
+[35] true='allergy' model='bronchial asthma' ok=False  <-- WRONG
+     top_sim=0.605 nb=['allergy', 'diabetes', 'hypertension', 'chicken pox']
+     global_content_best=['common cold', 'bronchial asthma', 'diabetes'] truth_rank=6 mentioned=['bronchial asthma', 'pneumonia']
+[46] true='varicose veins' model='varicose veins' ok=True
+     top_sim=0.517 nb=['arthritis', 'chicken pox', 'dengue', 'peptic ulcer disease']
+     global_content_best=['peptic ulcer disease', 'diabetes', 'migraine'] truth_rank=8 mentioned=['varicose veins', 'hypertension', 'diabetes']
+
+TAIL: 8/9 correct
+global content-NB argmax accuracy over ALL val: 37/50

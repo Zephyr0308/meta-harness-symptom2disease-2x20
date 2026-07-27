@@ -1,0 +1,31 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/test2.py 2>&1 | tail -30
+
+
+--- output ---
+distillation LLM calls: 8
+lessons built: 8
+lesson pairs:
+    ['cervical spondylosis', 'hypertension']
+    ['bronchial asthma', 'pneumonia']
+    ['chicken pox', 'dengue']
+    ['allergy', 'common cold']
+    ['psoriasis', 'varicose veins']
+    ['chicken pox', 'varicose veins']
+    ['diabetes', 'hypertension']
+    ['common cold', 'pneumonia']
+val cases with lesson injected: 8/50
+(stub always answers 'pneumonia' so accuracy is meaningless; 25/50)
+
+=== one injected prompt (excerpt around Key distinction) ===
+ and final diagnosis.
+A: chicken pox
+
+**Key distinction between look-alike categories:**
+- X cases show wheezing/thick white mucus without systemic signs; Y cases show chills, sweating, chest pain, racing heart, brown sputum.
+
+**Problem:**
+You are an expert me
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

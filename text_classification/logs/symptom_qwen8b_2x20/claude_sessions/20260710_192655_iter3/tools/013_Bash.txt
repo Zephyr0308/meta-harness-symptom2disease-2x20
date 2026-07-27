@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== log.jsonl structure (similarity_retrieval, first line keys) ==="; head -1 similarity_retrieval/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print(json.dumps({k:(v if not isinstance(v,str) or len(v)<200 else v[:200]+'...') for k,v in d.items()}, indent=2))"
+
+description: Inspect log.jsonl structure
+
+--- output ---
+=== log.jsonl structure (similarity_retrieval, first line keys) ===
+{
+  "type": "meta",
+  "t": 0.0,
+  "dataset": "Symptom2Disease",
+  "memory": "similarity_retrieval",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "max_workers": 4,
+  "start_time": "2026-07-11T02:19:14.580156"
+}

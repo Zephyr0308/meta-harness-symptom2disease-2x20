@@ -1,0 +1,67 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+        for nlab in sorted(self._label_norm, key=len, reverse=True):
+            if nlab and nlab in t:
+                found.add(nlab)
+        return found
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+    @staticmethod
+    def _norm(s: str) -> str:
+
+new_string:
+        for nlab in sorted(self._label_norm, key=len, reverse=True):
+            if nlab and nlab in t:
+                found.add(nlab)
+        return found
+
+    # --- discriminative content classifier (the new mechanism) ---------------
+    def _disc_scores(self, query: str) -> dict[str, float]:
+        """One-vs-rest log-odds DISCRIMINATIVE score per normalised class label.
+
+        For each learned class c, score = sum over the query's content tokens w of
+        log( P(w present | c) / P(w present | NOT c) ), where both probabilities are
+        store token-presence document-frequencies (Laplace-smoothed). Corpus-constant
+        boilerplate has P(w|c) ~= P(w|not c) (log ~= 0) and cancels. It up-weights tokens
+        frequent in c yet rare elsewhere, so it disambiguates a degraded generation far
+        better than nearest-neighbour geometry (LOO top-1 0.93 vs plurality 0.60)."""
+        self._ensure_profiles()
+        qt = self._content_tokens(query)
+        n_total = sum(self._class_n.values())
+        out: dict[str, float] = {}
+        if not qt or n_total <= 0:
+            return out
+        for c, nc in self._class_n.items():
+            dfc = self._class_df.get(c, {})
+            s = 0.0
+            for w in qt:
+                inc = dfc.get(w, 0)
+                outc = self._tot_df.get(w, 0) - inc
+                p_in = (inc + 0.5) / (nc + 1.0)
+                p_out = (outc + 0.5) / (n_total - nc + 1.0)
+                s += math.log(p_in / p_out)
+            out[c] = s
+        return out
+
+    def _disc_best(self, candidates: list[str], query: str) -> str | None:
+        """Among the given candidate labels (raw surface forms), return the one the
+        discriminative classifier scores highest for the query. Used only to break an
+        ambiguity the frontier would otherwise resolve by retrieval order/plurality."""
+        if not candidates:
+            return None
+        scores = self._disc_scores(query)
+        if not scores:
+            return None
+        scored = [(scores.get(self._norm(c), float("-inf")), c) for c in candidates]
+        scored.sort(key=lambda t: t[0], reverse=True)
+        return scored[0][1] if scored[0][0] > float("-inf") else None
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+    @staticmethod
+    def _norm(s: str) -> str:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

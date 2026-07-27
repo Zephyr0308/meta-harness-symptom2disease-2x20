@@ -1,0 +1,21 @@
+Read: agents\consensus_primed_commit.py
+
+offset: 36
+limit: 15
+
+--- output ---
+36	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+37	solved cases retrieved from past experience - the closest matches appear first. \
+38	Use them as evidence.
+39	
+40	{examples_section}
+41	
+42	**Problem:**
+43	{input}
+44	
+45	**Instructions:**
+46	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+47	- Think briefly, then commit to one answer.
+48	- "final_answer" must be a concise answer only (no explanation, no extra words).
+49	
+50	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""

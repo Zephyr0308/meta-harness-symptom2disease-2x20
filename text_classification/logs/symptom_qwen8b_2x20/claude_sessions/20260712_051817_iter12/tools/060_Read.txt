@@ -1,0 +1,11 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_11.md
+
+limit: 6
+
+--- output ---
+1	# Iteration 11 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter11: retrieval_reliability_router /
+4	pairwise_runoff_commit 90.0% (TF-IDF k-NN k=8 -> reliability gate routes demos vs demo-free +
+5	snap/corroboration commit). Iter10 established: retrieval-representation changes are 0/6; the
+6	bottleneck is the model's label-vs-prior conflict, not neighbour recall.

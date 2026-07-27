@@ -1,0 +1,60 @@
+Bash
+
+command:
+cat > /tmp/verify_c2.py << 'PYEOF'
+import json, sys, os, hashlib
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from text_classification.agents.distilled_keyword_commit import DistilledKeywordCommit
+from text_classification.llm import LLM
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+VAL=BASE+"/data/symptom_diagnosis/val.jsonl"
+CACHE="/tmp/qwen_cache.json"
+TEMPLATE = open("/tmp/tmpl.txt").read() if os.path.exists("/tmp/tmpl.txt") else None
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+cache=json.load(open(CACHE))
+def key(p): return hashlib.md5(p.encode()).hexdigest()
+real=LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0, max_workers=4)
+calls={"cached":0,"live":0}
+def cached_llm(p):
+    k=key(p)
+    if k in cache: calls["cached"]+=1; return cache[k]
+    calls["live"]+=1; out=real(p); cache[k]=out; json.dump(cache,open(CACHE,"w")); return out
+
+sysm=DistilledKeywordCommit(cached_llm); sysm.set_state(open(MEM).read())
+val=[json.loads(l) for l in open(VAL,encoding="utf-8")]
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+N=SymptomProfileCommit(lambda p:'{}')._norm
+correct=0; fires=[]
+for ex in val:
+    inp=TEMPLATE.format(q=ex["question"]); gt=ex["answer"]
+    final,meta=sysm.predict(inp)
+    ok=N(final)==N(gt); correct+=ok
+    if meta.get("keyword_gate"): fires.append((gt,meta["keyword_gate"],ok))
+print(f"llm calls: cached={calls['cached']} live={calls['live']} (live = keyword distillation)")
+print(f"distilled keyword pairs: {len(sysm._keywords)}")
+print(f"CANDIDATE2 (DistilledKeywordCommit) val accuracy: {correct}/50 = {correct*2}%  (frontier=47/50=94%)")
+print("keyword-gate fires:", fires if fires else "NONE (no-op on val, as prototyped)")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/verify_c2.py 2>&1 | grep -v "Warning\|LiteLLM\|warn\|HTTP Request"
+
+
+--- output ---
+llm calls: cached=50 live=8 (live = keyword distillation)
+distilled keyword pairs: 8
+CANDIDATE2 (DistilledKeywordCommit) val accuracy: 47/50 = 94%  (frontier=47/50=94%)
+keyword-gate fires: NONE (no-op on val, as prototyped)

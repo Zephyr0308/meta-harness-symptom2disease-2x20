@@ -1,0 +1,65 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== REPORTS ===" && ls -la logs/symptom_qwen8b_2x20/reports/ 2>/dev/null && echo "=== LOG TREE ===" && find logs/symptom_qwen8b_2x20 -maxdepth 4 -type d 2>/dev/null | head -40
+
+description: List reports and log directory tree
+
+--- output ---
+=== REPORTS ===
+total 56
+drwxr-xr-x 1 fader 197609    0 Jul 12 13:51 .
+drwxr-xr-x 1 fader 197609    0 Jul 12 14:54 ..
+-rw-r--r-- 1 fader 197609 1447 Jul 11 02:52 iteration_1.md
+-rw-r--r-- 1 fader 197609 1993 Jul 11 10:58 iteration_10.md
+-rw-r--r-- 1 fader 197609 1928 Jul 12 13:07 iteration_11.md
+-rw-r--r-- 1 fader 197609 1691 Jul 12 13:51 iteration_12.md
+-rw-r--r-- 1 fader 197609 1616 Jul 11 03:16 iteration_2.md
+-rw-r--r-- 1 fader 197609 1611 Jul 11 04:26 iteration_3.md
+-rw-r--r-- 1 fader 197609 1674 Jul 11 04:57 iteration_4.md
+-rw-r--r-- 1 fader 197609 1558 Jul 11 05:33 iteration_5.md
+-rw-r--r-- 1 fader 197609 1743 Jul 11 08:26 iteration_6.md
+-rw-r--r-- 1 fader 197609 1958 Jul 11 08:55 iteration_7.md
+-rw-r--r-- 1 fader 197609 1764 Jul 11 09:41 iteration_8.md
+-rw-r--r-- 1 fader 197609 1850 Jul 11 09:58 iteration_9.md
+=== LOG TREE ===
+logs/symptom_qwen8b_2x20
+logs/symptom_qwen8b_2x20/.launcher
+logs/symptom_qwen8b_2x20/claude_probe
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042532_probe_sonnet
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042534_probe_opus
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042551_probe_nokey_sonnet
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042552_probe_nokey_opus
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043743_probe_after_proxy_opus
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043834_probe_explicit_proxy_opus
+logs/symptom_qwen8b_2x20/claude_sessions
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174114_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_192655_iter3
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_192655_iter3/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_202730_iter4
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_202730_iter4/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_205808_iter5
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_205808_iter5/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_213518_iter6
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_213518_iter6/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_224700_iter7
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_224700_iter7/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_003242_iter7
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_003242_iter7/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_010245_iter8
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_010245_iter8/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_014718_iter9
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_014718_iter9/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_021731_iter10
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_021731_iter10/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_030037_iter11
+logs/symptom_qwen8b_2x20/claude_sessions/20260711_030037_iter11/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260712_042229_iter12

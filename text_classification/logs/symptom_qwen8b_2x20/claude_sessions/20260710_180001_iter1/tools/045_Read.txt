@@ -1,0 +1,9 @@
+Read: agents\similarity_retrieval.py
+
+offset: 26
+limit: 3
+
+--- output ---
+26	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+27	solved cases retrieved from past experience — the closest matches appear first. \
+28	Use them as evidence.

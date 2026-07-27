@@ -1,0 +1,42 @@
+Bash
+
+command:
+rm -rf /tmp/smoke; cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 15,
+  "candidates": [
+    {
+      "name": "rank_fusion_retrieval",
+      "file": "agents/rank_fusion_retrieval.py",
+      "hypothesis": "Replacing the single word-TF-IDF k-NN selector with reciprocal rank fusion (RRF) over three complementary views - word TF-IDF (full input), char 3-5-gram TF-IDF (boilerplate-stripped payload), and class-concentration-weighted word TF-IDF - for BOTH the demonstrations and every retrieval-grounded commit signal, while keeping the reliability gate/routing byte-identical on the base word space, yields a higher-recall consensus neighbourhood (LOO over the 200-case store: nearest-neighbour label acc 0.70->0.75, true-class recall@8 0.89->0.925) that is far more stable than any single alternative view (~80% of closest demos unchanged, vs ~35% moved for each single view that regressed val), improving reliable-path accuracy on the larger/noisier test set. Refuted if val < 96.0 (reasoning_recovery_commit frontier).",
+      "axis": "exploration",
+      "base_system": "reasoning_recovery_commit (router + full commit stack)",
+      "components": ["rank-fusion", "reciprocal-rank-fusion", "multi-view-retrieval", "char-ngram-payload", "concentration-weighting", "consensus-neighbourhood", "gate-on-baseline-space", "recall-augmentation"]
+    },
+    {
+      "name": "cross_view_corroboration",
+      "file": "agents/cross_view_corroboration.py",
+      "hypothesis": "The frontier's off-manifold veto overrides a confident answer that the single (noisy) word retriever fails to corroborate, sometimes discarding a correct rare-class pick. Consulting a structurally independent second view (char 3-5-gram TF-IDF over the payload) purely as a corroboration channel and KEEPING any answer that this second view backs (query-by-committee cross-view agreement), plus preferring a two-view-consensus class as the fallback/veto target, rescues those cases (LOO: the char view holds the true class for 8 cases the word top-8 misses vs 3 the other way) with zero change to generation and zero change to any proven content-flip. Refuted if val < 96.0 (reasoning_recovery_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "reasoning_recovery_commit (router + full commit stack)",
+      "components": ["cross-view-corroboration", "query-by-committee", "independent-retrieval-view", "char-ngram-payload", "off-manifold-rescue", "consensus-veto-target", "generation-unchanged", "flips-unchanged"]
+    }
+  ]
+}
+EOF
+echo "=== validate JSON + files exist ==="; PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" -c "
+import json,os
+p=r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json'
+d=json.load(open(p)); print('iteration',d['iteration'],'candidates',len(d['candidates']))
+base=r'<LOCAL_REPO>\reference_examples\text_classification'
+for c in d['candidates']:
+    fp=os.path.join(base,c['file']); print(' ',c['name'],c['axis'],'file exists:',os.path.exists(fp))
+"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+=== validate JSON + files exist ===
+iteration 15 candidates 2
+  rank_fusion_retrieval exploration file exists: True
+  cross_view_corroboration exploitation file exists: True

@@ -1,0 +1,33 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 14,
+  "candidates": [
+    {
+      "name": "reasoning_corroborated_commit",
+      "file": "agents/reasoning_corroborated_commit.py",
+      "hypothesis": "The frontier's deterministic content-gate flips look only at store token statistics and can flip to a class neither the model nor retrieval proposed; and they never use the reasoning field the model already wrote, which contains the model's own differential (offline: it names the true class on ~92% of val cases). Guarding every content flip so it is accepted only toward a class NAMED in the model's reasoning OR the strict neighbourhood plurality (suppressing spurious store-only flips), plus adding a reasoning-triggered off-manifold flip to a model-considered, neighbourhood-supported rival that the answer is lexically off-manifold from, is a strictly model-corroborated commit that removes uncorroborated flips and adds model-backed recoveries. Generation byte-identical, no extra LLM calls. Offline: zero val regression (48/50), the 3 proven asthma flips preserved via the mentioned-or-plurality guard, and the one uncorroborated common-cold flip suppressed. Refuted if val < 96.0 (content_posterior_commit / content_offmanifold_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "content_posterior_commit (router + margin-flip + off-manifold veto + NB posterior)",
+      "components": ["reasoning-trace", "self-differential", "precision-guard", "corroborated-flip", "mentioned-offmanifold-trigger", "content-commit", "model-primary", "generation-unchanged", "no-extra-llm"]
+    },
+    {
+      "name": "reasoning_recovery_commit",
+      "file": "agents/reasoning_recovery_commit.py",
+      "hypothesis": "The frontier resolves its DEGRADED-generation branches with retrieval-only heuristics that ignore the reasoning the model already wrote: an off-vocabulary/unusable final_answer falls back to the nearest-neighbour plurality, a hedged multi-label answer is broken by retrieval order, and a snapped answer with zero neighbour support is vetoed to the nearest precedent. But the reasoning field typically names the intended answer. Consulting the reasoning-mention set to recover exactly those branches - commit the most-supported named label on an unusable generation, prefer a named candidate on an uncorroborated hedge, and keep a confident answer no neighbour supports only when the reasoning names it and no other - repairs cases the commit layer currently mishandles, disjoint from and leaving untouched the confident content-flip path. Generation byte-identical, no extra LLM calls. Offline: zero val regression (48/50); the recovery is val-inert (clean val generations) and targets the noisier held-out distribution. Refuted if val < 96.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "content_posterior_commit (frontier commit stack, gates unchanged)",
+      "components": ["reasoning-trace", "generation-recovery", "unusable-answer-repair", "hedge-disambiguation", "offmanifold-survival", "commit-layer", "degraded-branch", "generation-unchanged", "no-extra-llm"]
+    }
+  ]
+}
+EOF
+echo "=== written; validating JSON ===" && python -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json',encoding='utf-8')); print('iteration',d['iteration'],'| candidates:',[c['name'] for c in d['candidates']],'| axes:',[c['axis'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+=== written; validating JSON ===
+iteration 14 | candidates: ['reasoning_corroborated_commit', 'reasoning_recovery_commit'] | axes: ['exploitation', 'exploration']

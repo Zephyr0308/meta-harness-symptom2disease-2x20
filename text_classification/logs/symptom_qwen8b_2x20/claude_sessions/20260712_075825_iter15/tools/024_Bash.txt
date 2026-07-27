@@ -1,0 +1,13 @@
+Bash
+
+command:
+kill %1 2>/dev/null; pkill -f "find / -name" 2>/dev/null; echo "cleaned"; cd "<LOCAL_REPO>\reference_examples\text_classification"; cd ..; python -c "from text_classification.memory_system import MemorySystem; print('pkg import OK')" 2>&1 | tail -3
+
+description: Kill background search and verify package import
+
+--- output ---
+cleaned
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

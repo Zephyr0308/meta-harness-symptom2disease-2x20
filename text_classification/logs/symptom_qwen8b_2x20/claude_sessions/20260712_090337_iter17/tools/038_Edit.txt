@@ -1,0 +1,122 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        cen_scores: dict[str, float],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches. On the branches
+        where the frontier falls back to a raw nearest-first / plurality guess, the class-
+        prototype affinity (`cen_scores`) picks the geometry-best supported class instead.
+        """
+        labels = [n["target"] for n in neighbors]
+        # distinct neighbour labels, nearest-first (the supported class set)
+        distinct: list[str] = []
+        for l in labels:
+            if l not in distinct:
+                distinct.append(l)
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                # PROTOTYPE TARGET: prefer the geometry-best supported class over nearest.
+                return self._prototype_pick(distinct, cen_scores) or labels[0], "veto"
+            return lab, "model"
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            # PROTOTYPE TARGET among the hedged candidates over raw first-listed.
+            return self._prototype_pick(subs, cen_scores) or subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            # PROTOTYPE TARGET: geometry-best supported class over nearest-first plurality.
+            return self._prototype_pick(distinct, cen_scores) or labels[0], "fallback"
+        return raw_answer.strip(), "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== domain-hinting words in candidate files ===" && grep -niE "diagnos|disease|symptom|medical|patient|clinical" agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py
+
+description: Scan candidates for domain-specific wording
+
+--- output ---
+=== domain-hinting words in candidate files ===
+agents/reasoning_recovery_commit.py:17:model's reasoning field typically NAMES the intended diagnosis - a far better signal than
+agents/reasoning_recovery_commit.py:24:    model's own stated diagnosis) instead of the nearest-precedent plurality.
+agents/reasoning_recovery_commit.py:493:        # label (the model's own stated diagnosis) instead of a nearest-neighbour guess.
+agents/reasoning_recovery_commit.py:514:        unusable generation is recovered from the reasoning's named diagnosis (a far
+agents/reasoning_recovery_commit.py:524:        if mentioned:  # unusable generation: recover the model's stated diagnosis

@@ -1,0 +1,11 @@
+Bash
+
+command:
+rm -f /tmp/proto_analyze.py /tmp/proto_mech.py /tmp/smoke.py /tmp/t1.txt /tmp/t2.txt; echo "cleaned tmp"; echo "--- existing pending_eval.json (if any) ---"; cat "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" 2>/dev/null || echo "(none)"
+
+description: Clean temp files and check existing pending_eval
+
+--- output ---
+cleaned tmp
+--- existing pending_eval.json (if any) ---
+(none)

@@ -1,0 +1,105 @@
+Bash
+
+command:
+mkdir -p /tmp/smoke && cat > /tmp/smoke/smoke.py << 'PYEOF'
+import json, numpy as np
+from text_classification.agents.reasoning_recovery_commit import ReasoningRecoveryCommit
+from text_classification.agents.rank_fusion_retrieval import RankFusionRetrieval
+from text_classification.agents.cross_view_corroboration import CrossViewCorroboration
+
+MEM=r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\content_offmanifold_commit\qwen3-8b\memory.json"
+store=json.load(open(MEM,encoding="utf-8"))["examples"]
+RESP={"v":""}
+def stub(prompt): return RESP["v"]
+
+def train(sys):
+    sys.learn_from_batch([{"input":e["input"],"ground_truth":e["target"]} for e in store])
+    return sys
+fr=train(ReasoningRecoveryCommit(stub))
+c1=train(RankFusionRetrieval(stub))
+c2=train(CrossViewCorroboration(stub))
+
+# 1) no-crash + routing-identity (candidate1 gate must match frontier) + cand2 vs frontier
+route_mismatch=0; c1_vs_fr_diff=0; c2_vs_fr_diff=0; c2_crossview=0
+errs=0
+demos_changed=0
+for e in store:
+    RESP["v"]=json.dumps({"reasoning":f"likely {e['target']}","final_answer":e["target"]})
+    try:
+        af,ma=fr.predict(e["input"]); a1,m1=c1.predict(e["input"]); a2,m2=c2.predict(e["input"])
+    except Exception as ex:
+        errs+=1; print("EXC:",repr(ex)[:200]); continue
+    if m1["route"]!=ma["route"]: route_mismatch+=1
+    if a1!=af: c1_vs_fr_diff+=1
+    if a2!=af: c2_vs_fr_diff+=1
+    if m2.get("resolution")=="cross-view": c2_crossview+=1
+print(f"crashes={errs}")
+print(f"[cand1] route mismatch vs frontier: {route_mismatch}/200 (must be 0)")
+print(f"[cand1] answer differs from frontier: {c1_vs_fr_diff}/200 (fused demos/support -> some diffs expected)")
+print(f"[cand2] answer differs from frontier: {c2_vs_fr_diff}/200 ; cross-view rescues fired: {c2_crossview}")
+
+# 2) off-manifold rescue test: pick a query, force stub answer to a label present in char-view but not word-view
+# find such a case for cand2
+found=0
+for e in store[:60]:
+    nb,sims=c2._retrieve(e["input"]); wl={c2._norm(n["target"]) for n in nb}
+    cl=c2._char_labels(e["input"])
+    cand=[l for l in cl if l not in wl]
+    if not cand: continue
+    target=cand[0]
+    RESP["v"]=json.dumps({"reasoning":"x","final_answer":target})
+    a2,m2=c2.predict(e["input"]); af,ma=fr.predict(e["input"])
+    if m2["resolution"]=="cross-view" and c2._norm(a2)==target and c2._norm(af)!=target:
+        found+=1
+        if found<=3: print(f"  RESCUE ok: kept off-word answer '{target}' (frontier gave '{af}')")
+    if found>=3: break
+print(f"[cand2] cross-view rescue verified on {found} constructed cases (>=1 expected)")
+
+# 3) unusable + hedge branches don't crash for all 3
+for tag,resp in [("unusable",'{"reasoning":"unsure","final_answer":"qwertyuiop"}'),
+                 ("hedge",'{"reasoning":"two options","final_answer":"typhoid or malaria"}'),
+                 ("malformed","no json here at all")]:
+    RESP["v"]=resp
+    for nm,s in [("fr",fr),("c1",c1),("c2",c2)]:
+        a,m=s.predict(store[0]["input"])
+        assert isinstance(a,str) and len(a)>0, (tag,nm)
+    print(f"branch '{tag}ning' ok")
+
+# 4) state round-trip for both candidates
+for nm,cls,sysobj in [("c1",RankFusionRetrieval,c1),("c2",CrossViewCorroboration,c2)]:
+    st=sysobj.get_state(); fresh=cls(stub); fresh.set_state(st)
+    RESP["v"]=json.dumps({"reasoning":"x","final_answer":store[5]["target"]})
+    a_old,_=sysobj.predict(store[5]["input"]); a_new,_=fresh.predict(store[5]["input"])
+    print(f"[{nm}] state round-trip: {'OK' if a_old==a_new else 'MISMATCH '+a_old+'/'+a_new}")
+
+# 5) confirm cand1 fused demos actually differ from base word top-k on some queries
+for e in store[:1]:
+    fused,base,bs=c1._retrieve(e["input"])
+    fi=[f["target"] for f in fused]; bi=[b["target"] for b in base]
+    print(f"[cand1] sample fused-demo labels={fi[:4]} base-demo labels={bi[:4]}")
+diff=0
+for e in store:
+    fused,base,bs=c1._retrieve(e["input"])
+    if [id(x) for x in fused]!=[id(x) for x in base]: diff+=1
+print(f"[cand1] queries where fused demo order != base order: {diff}/200 (RRF active)")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; PYTHONPATH="<LOCAL_REPO>\reference_examples" "$PY" /tmp/smoke/smoke.py 2>&1 | tail -30
+
+description: Functional smoke test of both candidates vs frontier
+
+--- output ---
+crashes=0
+[cand1] route mismatch vs frontier: 0/200 (must be 0)
+[cand1] answer differs from frontier: 1/200 (fused demos/support -> some diffs expected)
+[cand2] answer differs from frontier: 0/200 ; cross-view rescues fired: 0
+  RESCUE ok: kept off-word answer 'bronchial asthma' (frontier gave 'typhoid')
+  RESCUE ok: kept off-word answer 'jaundice' (frontier gave 'psoriasis')
+  RESCUE ok: kept off-word answer 'chicken pox' (frontier gave 'dengue')
+[cand2] cross-view rescue verified on 3 constructed cases (>=1 expected)
+branch 'unusablening' ok
+branch 'hedgening' ok
+branch 'malformedning' ok
+[c1] state round-trip: OK
+[c2] state round-trip: OK
+[cand1] sample fused-demo labels=['typhoid', 'typhoid', 'typhoid', 'typhoid'] base-demo labels=['typhoid', 'typhoid', 'dengue', 'malaria']
+[cand1] queries where fused demo order != base order: 198/200 (RRF active)

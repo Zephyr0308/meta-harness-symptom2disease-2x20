@@ -1,0 +1,14 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+            rescue = self._reciprocal_backs(input)
+            final, mode = self._resolve(raw, neighbors, mentioned, rescue)
+
+new_string:
+            rescue = self._reciprocal_backs(input)
+            final, mode = self._resolve(raw, neighbors, mentioned, rescue, query=input)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

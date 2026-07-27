@@ -1,0 +1,124 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto/no_mem_check.py << 'PYEOF'
+"""Reconstruct no_memory predictions from cache and compare against the frontier's
+7 errors. Tells us whether removing misleading demos (pure model knowledge) rescues
+the recall-failure / confusable cases."""
+import json, re, hashlib, os
+from pathlib import Path
+CACHE = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+def load_jsonl(p): return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+val = load_jsonl("data/symptom_diagnosis/val.jsonl")
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+NOMEM_PROMPT = """Answer the following question.
+
+{input}
+
+**Answer in this exact JSON format:**
+{{
+  "reasoning": "[Your chain of thought / reasoning process]",
+  "final_answer": "[Your concise final answer here]"
+}}
+"""
+
+def cpath(prompt, kw):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":kw}
+    d=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    return CACHE/f"{d}.json"
+def cached(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384}):
+        p=cpath(prompt,kw)
+        if p.exists(): return json.loads(p.read_text())["content"]
+    return None
+def ejf(text, field="final_answer", default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```", text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict): return str(d.get(field,default))
+        except: pass
+    for s in range(len(text)):
+        if text[s]!="{": continue
+        depth,pos,ins=1,s+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[s:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else default
+def norm(s):
+    s=str(s).lower().strip(); return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",s))
+LABELS="drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine".split(", ")
+def snap(ans):
+    key=norm(ans)
+    hits=[l for l in LABELS if norm(l) in key or key in norm(l)]
+    hits=list(dict.fromkeys(hits))
+    return hits[0] if len(hits)>=1 else ans
+
+recon=[r for r in json.load(open("_proto/recon_val.json")) if not r.get("missing")]
+err_qs={r["q"]:r for r in recon if not r["ok"]}
+
+miss=0; correct=0; total=0
+nomem_on_frontier_errors=[]
+for e in val:
+    p=NOMEM_PROMPT.format(input=TEMPLATE.format(q=e["question"]))
+    c=cached(p)
+    if c is None: miss+=1; continue
+    ans=snap(ejf(c)); ok=norm(ans)==norm(e["answer"]); correct+=ok; total+=1
+    if e["question"] in err_qs:
+        fr=err_qs[e["question"]]
+        nomem_on_frontier_errors.append((e["answer"], fr["final"], ans, ok))
+print(f"no_memory cache: {total} hits, {miss} misses; acc={correct}/{total}")
+print("\n=== no_memory on the frontier's 7 ERROR cases ===")
+fixed=0
+for gt, frontier_pick, nomem_pick, ok in nomem_on_frontier_errors:
+    tag = "FIXED" if ok else "still wrong"
+    fixed += ok
+    print(f"  GT={gt!r:22} frontier->{frontier_pick!r:14} no_memory->{nomem_pick!r:14} [{tag}]")
+print(f"\n=> no_memory would fix {fixed}/{len(nomem_on_frontier_errors)} of the frontier's errors")
+PYEOF
+python _proto/no_mem_check.py
+
+description: Check if no-demo reasoning rescues frontier errors
+
+--- output ---
+no_memory cache: 50 hits, 0 misses; acc=30/50
+
+=== no_memory on the frontier's 7 ERROR cases ===
+  GT='drug reaction'        frontier->'diabetes'     no_memory->'drug reaction' [FIXED]
+  GT='bronchial asthma'     frontier->'pneumonia'    no_memory->'pneumonia'    [still wrong]
+  GT='drug reaction'        frontier->'malaria'      no_memory->'drug reaction' [FIXED]
+  GT='chicken pox'          frontier->'dengue'       no_memory->'dengue'       [still wrong]
+  GT='bronchial asthma'     frontier->'pneumonia'    no_memory->'pneumonia'    [still wrong]
+  GT='dengue'               frontier->'malaria'      no_memory->'dengue'       [FIXED]
+  GT='bronchial asthma'     frontier->'pneumonia'    no_memory->'pneumonia'    [still wrong]
+
+=> no_memory would fix 3/7 of the frontier's errors

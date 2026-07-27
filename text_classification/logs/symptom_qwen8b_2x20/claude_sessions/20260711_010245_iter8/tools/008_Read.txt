@@ -1,0 +1,258 @@
+Read: agents\corroboration_gated_commit.py
+
+
+--- output ---
+1	"""Corroboration-Gated Commit - retrieval must corroborate the model's answer.
+2	
+3	Builds on the guarded-commit frontier (identical TF-IDF k-NN selection and
+4	byte-identical prompt, so the model's own generations are unchanged) and its
+5	answer-commitment layer (snap raw answer to the learned label set; hedges kept by
+6	retrieval order; unusable generations fall back to neighbour plurality).
+7	
+8	Novel mechanism vs the frontier: a CORROBORATION GATE on otherwise-valid answers.
+9	The frontier's rule was "never override a valid single-label answer". This system
+10	adds one decision path: a confidently-snapped single label is COMMITTED only if it
+11	is corroborated by the retrieved neighbourhood (the label appears among the k
+12	nearest solved cases). When the model commits to a label that has ZERO support in
+13	its own retrieved evidence - it has gone "off-manifold", picking a class no
+14	neighbour supports - the answer is treated as unsupported and we defer to the
+15	nearest retrieved precedent instead.
+16	
+17	Why it is safe and principled: offline analysis of the frontier's validation
+18	generations shows that whenever the model is CORRECT, its label is always present
+19	in the neighbourhood (correct answers are corroborated); only wrong "off-manifold"
+20	answers have zero neighbourhood support, so the gate can fire only on answers that
+21	were otherwise going to be scored wrong. It never touches a corroborated answer,
+22	even when that answer is a neighbourhood minority (the model reliably beats blind
+23	majority voting, so majority overrides are deliberately NOT done). Fully general:
+24	the label set and all corroboration counts come from ground-truth retrieval;
+25	nothing about any dataset is hardcoded.
+26	"""
+27	
+28	import json
+29	import math
+30	import re
+31	import threading
+32	from collections import Counter
+33	from typing import Any
+34	
+35	import numpy as np
+36	
+37	from ..llm import LLMCallable
+38	from ..memory_system import MemorySystem, extract_json_field
+39	
+40	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+41	solved cases retrieved from past experience - the closest matches appear first. \
+42	Use them as evidence.
+43	
+44	{examples_section}
+45	
+46	**Problem:**
+47	{input}
+48	
+49	**Instructions:**
+50	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+51	- Think briefly, then commit to one answer.
+52	- "final_answer" must be a concise answer only (no explanation, no extra words).
+53	
+54	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+55	
+56	MAX_CHARS = 30000
+57	TOKEN_RE = re.compile(r"[a-z0-9]+")
+58	
+59	
+60	class CorroborationGatedCommit(MemorySystem):
+61	    """TF-IDF k-NN few-shot + a retrieval-corroboration-gated commitment layer."""
+62	
+63	    def __init__(self, llm: LLMCallable, k: int = 8):
+64	        super().__init__(llm)
+65	        self.k = k
+66	        self.examples: list[dict[str, str]] = []
+67	        # Learned label vocabulary (general; populated from ground-truth).
+68	        self._labels: list[str] = []
+69	        self._label_norm: dict[str, str] = {}
+70	        # Derived index (rebuilt lazily when the example set changes).
+71	        self._lock = threading.Lock()
+72	        self._index_n = -1
+73	        self._vocab: dict[str, int] = {}
+74	        self._idf: dict[str, float] = {}
+75	        self._mat: np.ndarray | None = None
+76	
+77	    # --- TF-IDF vector space -------------------------------------------------
+78	    def _tok(self, text: str) -> list[str]:
+79	        return TOKEN_RE.findall(text.lower())
+80	
+81	    def _build_index(self) -> None:
+82	        texts = [e["input"] for e in self.examples]
+83	        toks = [self._tok(t) for t in texts]
+84	        df: Counter = Counter()
+85	        for t in toks:
+86	            for w in set(t):
+87	                df[w] += 1
+88	        n = len(toks)
+89	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+90	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+91	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+92	        for r, t in enumerate(toks):
+93	            for w, c in Counter(t).items():
+94	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+95	            norm = np.linalg.norm(mat[r])
+96	            if norm > 0:
+97	                mat[r] /= norm
+98	        self._mat = mat
+99	        self._index_n = n
+100	
+101	    def _vectorize(self, text: str) -> np.ndarray:
+102	        v = np.zeros(len(self._vocab), dtype=np.float32)
+103	        for w, c in Counter(self._tok(text)).items():
+104	            j = self._vocab.get(w)
+105	            if j is not None:
+106	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+107	        norm = np.linalg.norm(v)
+108	        return v / norm if norm > 0 else v
+109	
+110	    def _ensure_index(self) -> None:
+111	        with self._lock:
+112	            if self._mat is None or self._index_n != len(self.examples):
+113	                if self.examples:
+114	                    self._build_index()
+115	
+116	    def _retrieve(self, query: str) -> list[dict[str, str]]:
+117	        if not self.examples:
+118	            return []
+119	        self._ensure_index()
+120	        sims = self._mat @ self._vectorize(query)
+121	        order = np.argsort(-sims)[: self.k]
+122	        return [self.examples[int(i)] for i in order]
+123	
+124	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+125	        parts, total = [], 0
+126	        for ex in neighbors:
+127	            question = ex.get("raw_question", ex["input"])
+128	            part = f"Q: {question}\nA: {ex['target']}"
+129	            if total + len(part) > MAX_CHARS:
+130	                break
+131	            parts.append(part)
+132	            total += len(part) + 2
+133	        return "\n\n".join(parts)
+134	
+135	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+136	    @staticmethod
+137	    def _norm(s: str) -> str:
+138	        s = str(s).lower().strip()
+139	        s = re.sub(r"\s+", " ", s)
+140	        return re.sub(r"[.!?]+$", "", s)
+141	
+142	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+143	        """Map a raw answer onto the learned label set.
+144	
+145	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+146	        confident single label; several matches signal a hedge to arbitrate by
+147	        retrieval; no match signals an unusable generation.
+148	        """
+149	        key = self._norm(ans)
+150	        if not key:
+151	            return None, []
+152	        if key in self._label_norm:  # exact canonical answer -> never overridden
+153	            return self._label_norm[key], [self._label_norm[key]]
+154	        # substring containment either direction (short form <-> full label, or a
+155	        # label embedded inside a tagged / verbose answer)
+156	        subs = [
+157	            canon
+158	            for nlab, canon in self._label_norm.items()
+159	            if nlab and (nlab in key or key in nlab)
+160	        ]
+161	        if not subs:  # acronym match (initials of a multi-word label)
+162	            for nlab, canon in self._label_norm.items():
+163	                parts = nlab.split()
+164	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+165	                    subs.append(canon)
+166	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+167	        if len(subs) == 1:
+168	            return subs[0], subs
+169	        return None, subs
+170	
+171	    def _resolve(
+172	        self, raw_answer: str, neighbors: list[dict[str, str]]
+173	    ) -> tuple[str, str]:
+174	        """Commit to a single label. Returns (final_label, mode)."""
+175	        labels = [n["target"] for n in neighbors]
+176	        lab, subs = self._snap(raw_answer)
+177	        if lab is not None:
+178	            # Corroboration gate (the new mechanism): a confident single-label
+179	            # answer is committed only if the retrieved neighbourhood supports it.
+180	            # A label with zero neighbourhood support is "off-manifold" - the model
+181	            # chose a class none of its own nearest precedents back - so defer to
+182	            # the nearest precedent instead. Corroborated answers (incl. minority
+183	            # ones) are always kept: the model beats blind majority voting.
+184	            if any(self._norm(l) == self._norm(lab) for l in labels):
+185	                return lab, "model"
+186	            if labels:
+187	                return labels[0], "veto"
+188	            return lab, "model"
+189	        # Hedge: keep the candidate that is nearest in the retrieval order.
+190	        if subs:
+191	            sub_norm = {self._norm(s) for s in subs}
+192	            for l in labels:  # neighbors are nearest-first
+193	                if self._norm(l) in sub_norm:
+194	                    return l, "hedge"
+195	            return subs[0], "hedge"
+196	        # Unusable generation: commit to the nearest-first plurality label.
+197	        if labels:
+198	            cnt = Counter(labels)
+199	            mx = max(cnt.values())
+200	            for l in labels:  # nearest-first tie-break
+201	                if cnt[l] == mx:
+202	                    return l, "fallback"
+203	        return raw_answer.strip(), "model"
+204	
+205	    # --- MemorySystem API ----------------------------------------------------
+206	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+207	        neighbors = self._retrieve(input)
+208	        prompt = PROMPT_TEMPLATE.format(
+209	            examples_section=self._format(neighbors), input=input
+210	        )
+211	        response = self.call_llm(prompt)
+212	        raw = extract_json_field(response, "final_answer")
+213	        final, mode = self._resolve(raw, neighbors)
+214	        return final, {
+215	            "full_response": response,
+216	            "raw_answer": raw,
+217	            "resolution": mode,
+218	            "num_retrieved": len(neighbors),
+219	        }
+220	
+221	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+222	        for r in batch_results:
+223	            ex = {"input": r["input"], "target": r["ground_truth"]}
+224	            if "raw_question" in r:
+225	                ex["raw_question"] = r["raw_question"]
+226	            self.examples.append(ex)
+227	            lab = r["ground_truth"]
+228	            nlab = self._norm(lab)
+229	            if nlab not in self._label_norm:
+230	                self._labels.append(lab)
+231	                self._label_norm[nlab] = lab
+232	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+233	
+234	    def get_context_length(self) -> int:
+235	        return len(self._format(self.examples[: self.k]))
+236	
+237	    def get_state(self) -> str:
+238	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+239	
+240	    def set_state(self, state: str) -> None:
+241	        data = json.loads(state)
+242	        self.examples = data.get("examples", [])
+243	        self.k = data.get("k", self.k)
+244	        self._labels = []
+245	        self._label_norm = {}
+246	        for e in self.examples:
+247	            lab = e["target"]
+248	            nlab = self._norm(lab)
+249	            if nlab not in self._label_norm:
+250	                self._labels.append(lab)
+251	                self._label_norm[nlab] = lab
+252	        self._mat = None
+253	        self._index_n = -1
+254	

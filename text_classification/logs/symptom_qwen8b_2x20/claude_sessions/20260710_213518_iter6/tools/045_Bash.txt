@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; cp guarded_commit_retrieval.py corroboration_gated_commit.py && cp guarded_commit_retrieval.py consensus_primed_commit.py && echo "copied"
+
+description: Copy frontier system to two new candidate files
+
+--- output ---
+copied

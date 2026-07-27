@@ -1,0 +1,29 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "route": route,
+            "profile_gate": gate_info,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "route": route,
+            "profile_gate": gate_info,
+            "keyword_gate": kw_info,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

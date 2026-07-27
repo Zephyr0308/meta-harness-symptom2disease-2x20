@@ -1,0 +1,10 @@
+Read: agents\content_posterior_commit.py
+
+limit: 5
+
+--- output ---
+1	"""Content Off-Manifold Commit - a content-space veto on top of the frontier gate.
+2	
+3	Builds on the profile-commit / router frontier and keeps ALL of it byte-for-byte:
+4	the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+5	low-signal tail, the standard demo prompt, the snap/corroboration/hedge/fallback

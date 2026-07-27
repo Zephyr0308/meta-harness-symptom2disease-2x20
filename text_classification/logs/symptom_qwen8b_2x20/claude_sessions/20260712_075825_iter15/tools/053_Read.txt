@@ -1,0 +1,20 @@
+Read: agents\cross_view_corroboration.py
+
+offset: 664
+limit: 14
+
+--- output ---
+664	            route = "no_demos"
+665	        return final, {
+666	            "full_response": response,
+667	            "raw_answer": raw,
+668	            "resolution": mode,
+669	            "route": route,
+670	            "profile_gate": gate_info,
+671	            "top_sim": round(sims[0], 4) if sims else None,
+672	            "num_retrieved": len(neighbors),
+673	        }
+674	
+675	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+676	        for r in batch_results:
+677	            ex = {"input": r["input"], "target": r["ground_truth"]}

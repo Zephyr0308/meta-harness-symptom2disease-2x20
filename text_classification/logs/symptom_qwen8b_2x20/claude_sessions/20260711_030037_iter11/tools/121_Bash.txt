@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -m py_compile text_classification/agents/symptom_profile_commit.py text_classification/agents/contrastive_pair_lessons.py && echo "COMPILE OK" && python -c "
+import sys, types
+for name, attrs in [
+  ('litellm', dict(completion=lambda *a,**k:None, completion_cost=lambda *a,**k:0.0, token_counter=lambda *a,**k:0)),
+  ('openai_harmony', dict(HarmonyEncodingName=types.SimpleNamespace(HARMONY_GPT_OSS='x'), Role=types.SimpleNamespace(ASSISTANT='a'), load_harmony_encoding=lambda *a,**k:None)),
+  ('tenacity', dict(retry=lambda *a,**k:(lambda f:f), retry_if_exception=lambda *a,**k:None, stop_after_attempt=lambda *a,**k:None, wait_exponential=lambda *a,**k:0, wait_random=lambda *a,**k:0)),
+]:
+  m=types.ModuleType(name); [setattr(m,k,v) for k,v in attrs.items()]; sys.modules[name]=m
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+from text_classification.agents.contrastive_pair_lessons import ContrastivePairLessons
+print('IMPORT OK - both classes load after edits')
+" 2>&1 | tail -3
+
+
+--- output ---
+COMPILE OK
+IMPORT OK - both classes load after edits
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; uv run python -c "import numpy,sys; print('numpyOK',numpy.__version__, sys.version.split()[0])" 2>&1 | tail -5
+
+description: Confirm numpy import result
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && rm -f /tmp/recon_val.py /tmp/recon2.py /tmp/recon3.py /tmp/recon4.py /tmp/test_gcr.py /tmp/test_dense.py && echo "tmp cleaned" && PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; cd .. && "$PY" -c "
+from text_classification.agents.guarded_commit_retrieval import GuardedCommitRetrieval
+from text_classification.agents.dense_symptom_retrieval import DenseSymptomRetrieval
+from text_classification.llm import make_stub_llm
+# cold-start smoke test (no training) for both
+for C in (GuardedCommitRetrieval, DenseSymptomRetrieval):
+    m=C(llm=make_stub_llm('{\"reasoning\":\"x\",\"final_answer\":\"stub\"}'))
+    a,meta=m.predict('some new input text')
+    assert isinstance(a,str)
+    m.learn_from_batch([{'input':'sym A','prediction':'x','ground_truth':'malaria','was_correct':True},
+                        {'input':'sym B','prediction':'x','ground_truth':'dengue','was_correct':True}])
+    a,meta=m.predict('sym A like')
+    s=m.get_state(); m.set_state(s); m.get_context_length()
+    print(C.__name__, 'OK  ->', repr(a), 'mode=', meta.get('resolution'))
+print('ALL SMOKE TESTS PASS')
+"
+
+description: Clean tmp scripts and smoke-test both agents (cold start, learn, predict, state)
+
+--- output ---
+tmp cleaned
+GuardedCommitRetrieval OK  -> 'malaria' mode= fallback
+DenseSymptomRetrieval OK  -> 'malaria' mode= fallback
+ALL SMOKE TESTS PASS
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

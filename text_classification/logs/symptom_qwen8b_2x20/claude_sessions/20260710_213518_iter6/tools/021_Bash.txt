@@ -1,0 +1,45 @@
+Bash
+
+command:
+CACHE="/c<LOCAL_USER>/.cache/text-classification/litellm"; python -c "
+import json, glob, os
+from collections import Counter
+files=glob.glob(os.path.join('$CACHE','*.json'))
+# find symptom-task responses
+sym=[]
+for f in files:
+    try:
+        d=json.load(open(f,encoding='utf-8'))
+    except Exception:
+        continue
+    c=d.get('content','')
+    # symptom generations mention DIAGNOSIS or diagnosis reasoning; match by presence of final_answer json + disease-ish
+    if 'final_answer' in c or '[DIAGNOSIS]' in c:
+        sym.append(c)
+print('candidate symptom-ish responses:', len(sym))
+# Analyze failure modes
+import re
+def norm(s): return re.sub(r'\s+',' ',s.lower()).strip()
+no_json=0; has_think=0; truncated=0; total=len(sym)
+lens=[]
+for c in sym:
+    lens.append(len(c))
+    if 'final_answer' not in c: no_json+=1
+    if '<think>' in c.lower() or '</think>' in c.lower(): has_think+=1
+    # truncated: has think open but no final_answer or ends mid-word
+    if ('final_answer' not in c) and ('<think>' in c.lower()):
+        truncated+=1
+print('no final_answer field:', no_json)
+print('contains <think>:', has_think)
+print('truncated(think,no answer):', truncated)
+import statistics
+if lens: print('resp char len: min',min(lens),'median',int(statistics.median(lens)),'max',max(lens))
+"
+
+description: Mine cache for symptom generations and failure modes
+
+--- output ---
+candidate symptom-ish responses: 0
+no final_answer field: 0
+contains <think>: 0
+truncated(think,no answer): 0

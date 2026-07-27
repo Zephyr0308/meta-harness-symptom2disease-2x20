@@ -1,0 +1,7 @@
+Read: agents\reasoning_recovery_commit.py
+
+offset: 1
+limit: 1
+
+--- output ---
+1	"""Content Posterior Commit - a holistic Naive-Bayes content gate on the frontier.

@@ -1,0 +1,10 @@
+Read: agents\coverage_arbitrated_commit.py
+
+limit: 5
+
+--- output ---
+1	"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+2	
+3	Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+4	byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+5	layer) for the case where retrieval is reliable.

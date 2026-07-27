@@ -1,0 +1,77 @@
+Edit: agents\agreement_gated_arbitration.py
+
+replace_all: False
+old_string:
+"""Content Off-Manifold Commit - a content-space veto on top of the frontier gate.
+
+Builds on the profile-commit / router frontier and keeps ALL of it byte-for-byte:
+the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+low-signal tail, the standard demo prompt, the snap/corroboration/hedge/fallback
+commit layer, AND the existing log-odds discriminative-vocabulary margin-flip. The
+whole no-demo tail is untouched, and the margin-flip fires exactly as before, so the
+frontier's proven repairs are preserved.
+
+Novel mechanism vs the frontier: a CONTENT OFF-MANIFOLD VETO - the content-space
+analogue of the corroboration layer's retrieval off-manifold veto. The corroboration
+gate already vetoes an answer that NO retrieved neighbour supports (retrieval
+off-manifold) and defers to the nearest precedent. But an answer can be retrieval-
+corroborated yet still CONTENT off-manifold: the model commits a class A whose
+distinctive vocabulary (relative to a specific supported rival) the query does not
+contain AT ALL, even though that rival's distinctive vocabulary IS present. Offline
+reconstruction of the frontier's own predictions shows a clean separation: on every
+reliable case where the model correctly overrode the neighbourhood, its committed class
+had >=1 of its own distinctive terms in the query; the recoverable loss had ZERO -
+the model chose a class none of whose hallmark words appear.
+
+So after the frontier's margin-flip declines to move an on-manifold model answer A,
+this system checks each neighbourhood-supported rival R (support >= min_support and,
+as a guard, support(R) >= support(A) so retrieval also does not favour A over R): if A
+has ZERO of its A-vs-R distinctive terms in the query while R has >=1, A is judged
+content off-manifold and is vetoed in favour of the content-best such rival. Retrieval
+AND content must therefore BOTH decline to back A before it is overridden, and the
+target is always a supported class, so the answer can never leave the label manifold.
+
+Why it is principled and general: profiles are mined purely from stored inputs/labels
+via symmetric doc-frequency log-odds (no dataset hardcoding, corpus-constant boilerplate
+cancels), and the veto encodes the general notion "the model's own pick has no lexical
+grounding here while a comparably-supported neighbour does". No extra LLM calls - it is
+a deterministic post-generation commit step.
+"""
+
+new_string:
+"""Agreement-Gated Arbitration - two independent generations, committee-gated commit.
+
+Builds on the content-off-manifold / router frontier and reuses ALL of its machinery:
+the TF-IDF k-NN selection, the reliability router, both prompts (demo and knowledge-
+only) byte-for-byte, the snap/corroboration/hedge/fallback commit layer, the pairwise
+content gate, and the untouched low-signal tail. Nothing that shapes any single
+generation is changed - every prompt this system sends is one the frontier already
+sends verbatim.
+
+Novel mechanism vs the frontier: CROSS-SOURCE AGREEMENT as a confidence signal
+(a query-by-committee / co-training idea). The frontier reasons ONCE per query. On the
+reliable path this system instead elicits TWO independent, unperturbed answers to the
+same query: the demo-grounded answer (retrieved cases as evidence) and a knowledge-only
+answer (the demo-free prompt, no retrieval bias). Two views built from disjoint evidence
+sources give a free correctness signal the geometry-based router cannot see:
+  * AGREE  -> both independent sources land on the same label; commit it (high precision).
+  * DISAGREE -> the query is genuinely contested; reconcile the two candidate labels
+    DETERMINISTICALLY. The demo answer (the frontier's proven default) is kept unless the
+    knowledge answer is BOTH retrieval-corroborated (a neighbour supports it, with support
+    >= the demo answer's) AND content-favoured (more of its store-mined distinctive terms
+    appear in the query). Only then is it adopted.
+
+This is deliberately the mirror-image of dual_hypothesis_reconciliation (which regressed
+-8): that put both hypotheses into ONE prompt and asked the MODEL to reconcile them,
+perturbing the generation; here each generation is clean and independent and the
+reconciliation is a deterministic, retrieval-and-content-grounded commit step. It also
+differs from a re-ask/second-opinion on the SAME neighbourhood (pairwise_runoff tied,
+self_verification -8): the second opinion here is a structurally independent, demo-free
+source, and it can only OVERRIDE the demo answer with corroborated, content-backed
+evidence, so it stays on the label manifold. Cost: one extra LLM call on the reliable
+path; the tail is unchanged.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\agreement_gated_arbitration.py has been updated successfully. (file state is current in your context — no need to Read it back)

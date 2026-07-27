@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== dataset-name / domain leakage check (should be empty) ==="; grep -niE "symptom|disease|diagnos|medical|patient|malaria|dengue|typhoid" agents/discriminative_term_retrieval.py agents/discriminative_overlap_retrieval.py || echo "CLEAN: no dataset-specific terms"; echo ""; echo "=== confirm commit layer byte-identical to frontier (diff of _snap/_resolve region) ==="; diff <(sed -n '/def _snap/,/return raw_answer.strip(), "model"/p' agents/retrieval_reliability_router.py) <(sed -n '/def _snap/,/return raw_answer.strip(), "model"/p' agents/discriminative_term_retrieval.py) && echo "TERM commit == frontier"; diff <(sed -n '/def _snap/,/return raw_answer.strip(), "model"/p' agents/retrieval_reliability_router.py) <(sed -n '/def _snap/,/return raw_answer.strip(), "model"/p' agents/discriminative_overlap_retrieval.py) && echo "OVERLAP commit == frontier"
+
+description: Check for dataset leakage and confirm commit layer unchanged
+
+--- output ---
+=== dataset-name / domain leakage check (should be empty) ===
+agents/discriminative_term_retrieval.py:21:the floor; a term concentrated in one/few classes (a hallmark symptom) has
+agents/discriminative_term_retrieval.py:131:        hallmark symptom) -> ~1. Fully general: uses only (token, label) co-occurrence.
+agents/discriminative_overlap_retrieval.py:1:"""Discriminative-Overlap Retrieval - sparse shared-symptom matching for demos.
+agents/discriminative_overlap_retrieval.py:21:Match strength is therefore "how many high-signal symptoms do the two cases have in
+agents/discriminative_overlap_retrieval.py:104:        # discriminative "symptom" keyword. Tokens below it (option list, generic
+agents/discriminative_overlap_retrieval.py:132:        hallmark symptom) -> ~1. Fully general: uses only (token, label) co-occurrence.
+
+=== confirm commit layer byte-identical to frontier (diff of _snap/_resolve region) ===
+TERM commit == frontier
+OVERLAP commit == frontier

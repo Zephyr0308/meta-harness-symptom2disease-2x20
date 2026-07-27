@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; echo "--- stale refs to old class name? ---"; grep -n "ReasoningRecoveryCommit" agents/centroid_prototype_commit.py || echo "none"; echo "--- new class + key methods present ---"; grep -n "class CentroidPrototypeCommit\|_centroid_scores\|_prototype_pick\|_centroid_flip\|_cen_mat\|def predict\|def _resolve\b" agents/centroid_prototype_commit.py
+
+description: Check class rename and method presence
+
+--- output ---
+--- stale refs to old class name? ---
+none
+--- new class + key methods present ---
+99:class CentroidPrototypeCommit(MemorySystem):
+135:        self._cen_mat: np.ndarray | None = None  # (num_classes, |payload vocab|), L2-norm
+136:        self._cen_labels: list[str] = []  # normalised class labels aligned to _cen_mat rows
+269:        self._cen_mat = cen
+488:    def _centroid_scores(self, query: str) -> dict[str, float]:
+491:        if self._cen_mat is None or not self._cen_labels:
+494:        sims = self._cen_mat @ qv
+497:    def _prototype_pick(
+512:    def _centroid_flip(
+608:    def _resolve(
+643:                return self._prototype_pick(distinct, cen_scores) or labels[0], "veto"
+655:            return self._prototype_pick(subs, cen_scores) or subs[0], "hedge"
+665:            return self._prototype_pick(distinct, cen_scores) or labels[0], "fallback"
+695:    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+700:        cen_scores = self._centroid_scores(input)
+734:                        flipped, gate_info = self._centroid_flip(
+793:        self._cen_mat = None

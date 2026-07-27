@@ -1,0 +1,70 @@
+Bash
+
+command:
+cat > /tmp/proto/loader.py << 'PYEOF'
+import sys, types, re as _re, json as _json
+REAL="<LOCAL_REPO>/reference_examples/text_classification"
+# fake package tree
+tc=types.ModuleType("text_classification"); tc.__path__=[REAL]; tc.__package__="text_classification"
+ag=types.ModuleType("text_classification.agents"); ag.__path__=[REAL+"/agents"]; ag.__package__="text_classification.agents"
+llm=types.ModuleType("text_classification.llm")
+class LLMCallable: ...
+llm.LLMCallable=LLMCallable
+ms=types.ModuleType("text_classification.memory_system")
+class MemorySystem:
+    def __init__(self, llm): self._llm=llm
+    def call_llm(self, prompt): return self._llm(prompt)
+    def get_last_prompt_info(self): return {}
+def extract_json_field(text, field, default=""):
+    try:
+        m=_re.search(r'"%s"\s*:\s*"((?:[^"\\]|\\.)*)"'%field, text)
+        if m: return m.group(1)
+    except Exception: pass
+    return default
+ms.MemorySystem=MemorySystem; ms.extract_json_field=extract_json_field
+for n,mod in [("text_classification",tc),("text_classification.agents",ag),
+              ("text_classification.llm",llm),("text_classification.memory_system",ms)]:
+    sys.modules[n]=mod
+
+def load_agent(name):
+    path=f"{REAL}/agents/{name}.py"
+    src=open(path,encoding="utf-8").read()
+    mod=types.ModuleType(f"text_classification.agents.{name}")
+    mod.__package__="text_classification.agents"; mod.__name__=f"text_classification.agents.{name}"
+    sys.modules[mod.__name__]=mod
+    exec(compile(src,path,"exec"), mod.__dict__)
+    return mod
+PYEOF
+cat > /tmp/proto/test_c1.py << 'PYEOF'
+import sys; sys.path.insert(0,"/tmp/proto")
+from collections import Counter
+from loader import load_agent
+mod=load_agent("content_posterior_commit")
+Sys=mod.ContentPosteriorCommit
+sys_=Sys(lambda p:"")
+sys_.set_state(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read())
+sys_._ensure_index(); EX=sys_.examples
+reg=fix=0; fired=None
+for e in EX:
+    nbrs,_=sys_._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    cnt=Counter(sys_._norm(x) for x in nl); T=e["target"]
+    if sys_._norm(T) not in cnt: continue
+    out,info=sys_._posterior_gate(T, nbrs, e["input"])
+    if sys_._norm(out)!=sys_._norm(T): reg+=1
+    wrong=[l for l in nl if sys_._norm(l)!=sys_._norm(T)]
+    if wrong:
+        A=Counter(wrong).most_common(1)[0][0]
+        out2,info2=sys_._posterior_gate(A,nbrs,e["input"])
+        if sys_._norm(out2)==sys_._norm(T):
+            fix+=1
+            if fired is None: fired=info2
+print(f"[C1 real retrieval] regressions(correct flipped)={reg}  fixes(wrong->true)={fix}")
+print("example fired flip:", fired)
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/test_c1.py
+
+description: Load and unit-test C1 via minimal fake package modules
+
+--- output ---
+[C1 real retrieval] regressions(correct flipped)=0  fixes(wrong->true)=62
+example fired flip: {'from': 'dengue', 'to': 'psoriasis', 'nb_adv': 10.68, 'per_token': 0.167, 'rival_support': 4, 'answer_support': 1}

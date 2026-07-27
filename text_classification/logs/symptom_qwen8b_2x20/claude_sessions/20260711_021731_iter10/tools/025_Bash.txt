@@ -1,0 +1,108 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > /tmp/proto3.py << 'PYEOF'
+import json, math, re
+import numpy as np
+from collections import Counter
+MEM="logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json"
+ex=json.load(open(MEM))["examples"]
+texts=[e["input"] for e in ex]; labs=[e["target"] for e in ex]
+N=len(ex); K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(t) for t in texts]; tokset=[set(t) for t in toks]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}; V=len(vocab); CL=sorted(set(labs)); C=len(CL)
+def conc_over(doc_ids):
+    """concentration of each term over a given subset of docs (by label)."""
+    conc={}
+    labset=[labs[i] for i in doc_ids]
+    for w in vocab:
+        docs=[i for i in doc_ids if w in tokset[i]]
+        if not docs: conc[w]=0.0; continue
+        cl=Counter(labs[i] for i in docs); tot=sum(cl.values())
+        p=np.array([v/tot for v in cl.values()]); nz=p[p>0]
+        H=-(nz*np.log(nz)).sum()
+        ncls=len(set(labset))
+        conc[w]=1.0 - (H/math.log(ncls) if ncls>1 else 0.0)
+    return conc
+concG=conc_over(list(range(N)))
+def vec(t, weight):
+    v=np.zeros(V,dtype=np.float32)
+    for w,c in Counter(t).items(): v[vocab[w]]=(1.0+math.log(c))*weight[w]
+    n=np.linalg.norm(v)
+    return v/n if n>0 else v
+def build(weight):
+    return np.vstack([vec(t,weight) for t in toks])
+Wg={w: idf[w]*(0.3+concG[w]) for w in vocab}
+Mb=build(idf); Mg=build(Wg)
+
+def sims_row(M,i): 
+    s=M@M[i]; s[i]=-1e9; return s
+# global-conc LOO metrics + focus on baseline-wrong subset
+def top1_lab(M,i):
+    s=sims_row(M,i); j=int(np.argmax(s)); return labs[j]
+base_wrong=[i for i in range(N) if top1_lab(Mb,i)!=labs[i]]
+print(f"baseline top-1 WRONG on {len(base_wrong)}/{N} (the hard/confusable cases)")
+
+def eval_subset(scorer, subset, tag):
+    t1=0; pl=0
+    for i in subset:
+        order=scorer(i)[:K]; nl=[labs[j] for j in order]
+        if nl[0]==labs[i]: t1+=1
+        cnt=Counter(nl); mx=max(cnt.values())
+        for l in nl:
+            if cnt[l]==mx: 
+                if l==labs[i]: pl+=1
+                break
+    print(f"  [{tag}] on {len(subset)} cases: top1={t1}/{len(subset)} plurality={pl}/{len(subset)}")
+
+glob=lambda i: list(np.argsort(-sims_row(Mg,i)))
+base=lambda i: list(np.argsort(-sims_row(Mb,i)))
+
+# --- CONTRASTIVE query-adaptive weighting ---
+POOL=25
+def contrast(i):
+    # 1) coarse pool by global conc
+    order=list(np.argsort(-sims_row(Mg,i)))[:POOL]
+    # 2) candidate classes = classes in pool
+    cand=[l for l,_ in Counter(labs[j] for j in order).most_common()]
+    cand_ids=[j for j in range(N) if labs[j] in set(cand) and j!=i]
+    # 3) contrastive weights over candidate-class docs only
+    cc=conc_over(cand_ids)
+    Wc={w: idf[w]*(0.3+cc[w]) for w in vocab}
+    qv=vec(toks[i],Wc)
+    # 4) rescore pool
+    scored=[]
+    for j in order:
+        scored.append((float(qv@vec(toks[j],Wc)), j))
+    scored.sort(reverse=True)
+    return [j for _,j in scored]
+
+print("\n=== ALL cases ===")
+eval_subset(base,   list(range(N)), "baseline")
+eval_subset(glob,   list(range(N)), "global-conc")
+eval_subset(contrast,list(range(N)),"contrastive")
+print("\n=== hard subset (baseline top-1 wrong) ===")
+eval_subset(glob,   base_wrong, "global-conc")
+eval_subset(contrast,base_wrong,"contrastive")
+PYEOF
+python /tmp/proto3.py
+
+description: Prototype query-adaptive contrastive weighting vs global concentration
+
+--- output ---
+baseline top-1 WRONG on 60/200 (the hard/confusable cases)
+
+=== ALL cases ===
+  [baseline] on 200 cases: top1=140/200 plurality=130/200
+  [global-conc] on 200 cases: top1=153/200 plurality=140/200
+  [contrastive] on 200 cases: top1=148/200 plurality=137/200
+
+=== hard subset (baseline top-1 wrong) ===
+  [global-conc] on 60 cases: top1=18/60 plurality=15/60
+  [contrastive] on 60 cases: top1=17/60 plurality=14/60

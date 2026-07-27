@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "import tempfile,os; print(tempfile.gettempdir())"; echo "---"; python --version; echo "--- uv check ---"; uv --version 2>/dev/null || echo "no uv"
+
+description: Check temp dir, python and uv availability
+
+--- output ---
+<LOCAL_USER>\AppData\Local\Temp
+---
+Python 3.14.4
+--- uv check ---
+no uv

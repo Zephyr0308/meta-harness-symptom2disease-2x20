@@ -1,0 +1,83 @@
+Edit: agents\reasoning_recovery_commit.py
+
+replace_all: False
+old_string:
+"""Content Posterior Commit - a holistic Naive-Bayes content gate on the frontier.
+
+Builds on the content-off-manifold / profile-commit / router frontier and keeps ALL of
+it byte-for-byte: the TF-IDF k-NN selection, the reliability gate that drops
+demonstrations on the low-signal tail, the standard demo prompt, the
+snap/corroboration/hedge/fallback commit layer, AND the existing pairwise log-odds
+margin-flip + content off-manifold veto. Those proven repairs fire first and unchanged,
+so the frontier's fixes are strictly preserved and the generation is byte-identical.
+
+Novel mechanism vs the frontier: a HOLISTIC CONTENT POSTERIOR. Every prior content gate
+in this line is PAIRWISE and SPARSE - it compares the committed answer A against one
+rival R at a time by counting how many of a fixed top-N list of A-vs-R "distinctive
+terms" appear in the query. That throws away most of the query's words and never scores
+the classes jointly. This system instead builds, per class, a Bernoulli Naive-Bayes
+token-presence model from the stored inputs (P(term present | class), Laplace-smoothed)
+and scores EVERY neighbourhood-supported class by the log-likelihood of the query's FULL
+content-token set. It is a calibrated, joint, all-token generalisation of the narrow
+term-hit gate.
+
+The posterior is applied as one more additive commit repair, only AFTER the frontier's
+pairwise gate has declined to move an on-manifold model answer A. Among the supported
+classes it finds the posterior-best class R; it flips A->R only when retrieval also
+backs R (support(R) >= support(A)) and R's log-likelihood advantage over A clears BOTH
+an absolute floor and a per-content-token margin (length-robust, so long verbose queries
+cannot trip it on accumulated noise). Retrieval and the full-content posterior must
+therefore jointly and decisively prefer R, and R is always a supported class, so the
+answer never leaves the label manifold and A is overridden only when it is clearly the
+weaker content fit.
+
+Why it is principled and general: the per-class token model is mined purely from stored
+inputs/labels (no dataset hardcoding; corpus-constant boilerplate appears in every class
+with P~=1 and cancels in the log-likelihood-ratio). Using ALL content tokens rather than
+a fixed top-N list means the gate transfers to unseen phrasings the hand-picked term
+lists miss. Offline leave-one-out over the 200-case store: posterior-among-supported
+picks the true class 0.78 (vs 0.65 plurality; 0.89 when the true class is retrieved),
+and the margin-guarded gate makes 0 regressions on correct-and-supported cases. No extra
+LLM calls - a deterministic post-generation commit step.
+"""
+
+new_string:
+"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+reliability gate that drops demonstrations on the low-signal tail, the standard demo
+prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+model's reasoning field typically NAMES the intended diagnosis - a far better signal than
+a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+(its self-generated differential) and consults that set precisely on those degraded
+branches, disjoint from the confident content-flip path:
+
+  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+    names one or more, commit the named label with the most neighbourhood support (the
+    model's own stated diagnosis) instead of the nearest-precedent plurality.
+  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+    prefer a candidate the reasoning actually named over blind retrieval order.
+  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+    the reasoning names THAT label and no other (the model is unambiguous), rather than
+    overriding a correct rare-class answer that the small store simply failed to retrieve.
+
+The confident model-mode path and all content gates are untouched, so proven fixes are
+preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+already unsure about. No extra LLM calls - the reasoning is read from the same response.
+General: labels are matched by their learned surface forms, nothing dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_recovery_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

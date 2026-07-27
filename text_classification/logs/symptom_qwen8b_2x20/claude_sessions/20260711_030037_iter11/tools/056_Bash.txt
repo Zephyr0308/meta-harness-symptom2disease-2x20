@@ -1,0 +1,40 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/mine.py 2>&1 | tail -45
+
+
+--- output ---
+=== Top co-dominant class pairs in neighbourhoods (LOO, both>=2) ===
+   13  ('cervical spondylosis', 'hypertension')
+    9  ('bronchial asthma', 'pneumonia')
+    7  ('chicken pox', 'dengue')
+    6  ('allergy', 'common cold')
+    6  ('psoriasis', 'varicose veins')
+    5  ('chicken pox', 'varicose veins')
+    4  ('diabetes', 'hypertension')
+    4  ('common cold', 'pneumonia')
+    4  ('hypertension', 'migraine')
+    4  ('impetigo', 'varicose veins')
+    3  ('dengue', 'typhoid')
+    3  ('malaria', 'pneumonia')
+
+=== Top confusion pairs (true present but not plurality) ===
+    4  ('gastroesophageal reflux disease', 'peptic ulcer disease')
+    4  ('hypertension', 'migraine')
+    3  ('chicken pox', 'dengue')
+    3  ('chicken pox', 'peptic ulcer disease')
+    2  ('malaria', 'pneumonia')
+    2  ('dengue', 'malaria')
+    2  ('allergy', 'gastroesophageal reflux disease')
+    1  ('diabetes', 'malaria')
+    1  ('chicken pox', 'psoriasis')
+    1  ('hypertension', 'urinary tract infection')
+    1  ('impetigo', 'varicose veins')
+    1  ('diabetes', 'migraine')
+
+KNOWN confusable pairs (cooc>=3): [('allergy', 'common cold'), ('bronchial asthma', 'pneumonia'), ('cervical spondylosis', 'hypertension'), ('chicken pox', 'dengue'), ('chicken pox', 'varicose veins'), ('common cold', 'pneumonia'), ('diabetes', 'hypertension'), ('hypertension', 'migraine'), ('impetigo', 'varicose veins'), ('psoriasis', 'varicose veins')]
+
+Trigger fires on 9/41 reliable val cases; asthma/pneumonia fires=5
+(3 asthma errors all have asthma+pneumonia as the two dominant classes -> should fire)
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

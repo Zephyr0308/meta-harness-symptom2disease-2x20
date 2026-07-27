@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== fewshot_all dir ===" && ls -la "logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/" 2>/dev/null && echo "=== no_memory dir ===" && ls -la "logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/" 2>/dev/null && echo "=== launcher logs (tail) ===" && tail -20 "logs/symptom_qwen8b_2x20/.launcher/00_val_Symptom2Disease_fewshot_all_qwen3-8b.log" 2>/dev/null
+
+description: List baseline dirs and check launcher logs
+
+--- output ---
+=== fewshot_all dir ===
+total 0
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 .
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 ..
+=== no_memory dir ===
+total 0
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 .
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:40 ..
+=== launcher logs (tail) ===
+command: <LOCAL_REPO>\s2d20venv\Scripts\python.exe -m text_classification.inner_loop --memory agents/fewshot_all.py --dataset Symptom2Disease --seed 42 --model Qwen/Qwen3-8B --mode offline --val-output <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\fewshot_all\qwen3-8b\val.json --save-memory <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\fewshot_all\qwen3-8b\memory.json --log <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\fewshot_all\qwen3-8b\log.jsonl --num-train 200 --num-val 50 --num-test 212 --api-base http://127.0.0.1:8000/v1 --temperature 0.0
+PYTHONPATH: ..
+
+<LOCAL_REPO>\s2d20venv\Scripts\python.exe: Error while finding module specification for 'text_classification.inner_loop' (ModuleNotFoundError: No module named 'text_classification')
+
+exit=1
+
+============================================================
+retry 1
+============================================================
+<LOCAL_REPO>\s2d20venv\Scripts\python.exe: Error while finding module specification for 'text_classification.inner_loop' (ModuleNotFoundError: No module named 'text_classification')
+
+exit=1
+
+============================================================
+retry 2
+============================================================
+<LOCAL_REPO>\s2d20venv\Scripts\python.exe: Error while finding module specification for 'text_classification.inner_loop' (ModuleNotFoundError: No module named 'text_classification')
+
+exit=1

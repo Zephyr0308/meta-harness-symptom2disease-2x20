@@ -1,0 +1,45 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b76jmadwf.output"; until grep -q "exit=" "$OUT" 2>/dev/null; do sleep 3; done; cat "$OUT"
+
+description: Wait for and show smoke-test results
+timeout: 400000
+
+--- output ---
+=== imports ===
+both import OK
+exit=0
+
+=== coverage_anchored_tail : coverage_panel present=True classes_in_panel=22 ===
+  route=demos     res=model         pred=typhoid                tgt=dengue                 x
+  route=demos     res=model         pred=arthritis              tgt=arthritis              OK
+  route=demos     res=model         pred=hypertension           tgt=hypertension           OK
+  route=coverage  res=coverage      pred=urinary tract infection tgt=urinary tract infection OK
+  route=demos     res=model         pred=dengue                 tgt=malaria                x
+  route=demos     res=model         pred=dengue                 tgt=chicken pox            x
+  route=demos     res=model         pred=jaundice               tgt=jaundice               OK
+  route=demos     res=model         pred=diabetes               tgt=diabetes               OK
+  route=demos     res=model         pred=fungal infection       tgt=fungal infection       OK
+  route=demos     res=model         pred=urinary tract infection tgt=urinary tract infection OK
+  route=demos     res=model         pred=malaria                tgt=dengue                 x
+  route=demos     res=model         pred=cervical spondylosis   tgt=cervical spondylosis   OK
+  -> 8/12 on first 12 probes
+  get_context_length=6804  state roundtrip ok=True
+
+=== coverage_arbitrated_commit : coverage_panel present=True classes_in_panel=22 ===
+  route=demos     res=model         pred=typhoid                tgt=dengue                 x
+  route=demos     res=model         pred=arthritis              tgt=arthritis              OK
+  route=demos     res=model         pred=hypertension           tgt=hypertension           OK
+  route=no_demos  res=no-demo       pred=urinary tract infection tgt=urinary tract infection OK
+  route=demos     res=coverage-flip pred=malaria                tgt=malaria                OK  ARB{'rival_R': 'malaria', 'chosen': 'malaria'}
+  route=demos     res=coverage-keep pred=dengue                 tgt=chicken pox            x  ARB{'rival_R': 'peptic ulcer disease', 'chosen': 'dengue'}
+  route=demos     res=model         pred=jaundice               tgt=jaundice               OK
+  route=demos     res=coverage-keep pred=diabetes               tgt=diabetes               OK  ARB{'rival_R': 'malaria', 'chosen': 'diabetes'}
+  route=demos     res=model         pred=fungal infection       tgt=fungal infection       OK
+  route=demos     res=coverage-keep pred=urinary tract infection tgt=urinary tract infection OK  ARB{'rival_R': 'peptic ulcer disease', 'chosen': 'urinary tract infection'}
+  route=demos     res=model         pred=malaria                tgt=dengue                 x
+  route=demos     res=model         pred=cervical spondylosis   tgt=cervical spondylosis   OK
+  -> 9/12 on first 12 probes
+  get_context_length=6804  state roundtrip ok=True
+--- err ---

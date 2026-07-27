@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\.." && PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "from text_classification.agents.dense_symptom_retrieval import DenseSymptomRetrieval; print('IMPORT OK')"
+
+description: Validate dense_symptom import
+
+--- output ---
+IMPORT OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

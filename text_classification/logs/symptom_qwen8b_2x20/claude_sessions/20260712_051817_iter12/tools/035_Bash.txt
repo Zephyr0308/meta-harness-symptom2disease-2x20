@@ -1,0 +1,10 @@
+Bash
+
+command:
+find /c<LOCAL_USER> -maxdepth 4 -iname "uv.exe" 2>/dev/null | head -3; echo "=== litellm site-packages search ==="; find /c<LOCAL_USER>/AppData/Local/uv -maxdepth 6 -name "litellm" -type d 2>/dev/null | head -3; find /c<LOCAL_USER> -maxdepth 5 -name "litellm" -type d 2>/dev/null | grep -i site-packages | head -3
+
+
+--- output ---
+=== litellm site-packages search ===
+/c<LOCAL_USER>/AppData/Local/uv/cache/archive-v0/hSMgnEpseI9ECnzZ/litellm
+/c<LOCAL_USER>/AppData/Local/uv/cache/wheels-v6/pypi/litellm

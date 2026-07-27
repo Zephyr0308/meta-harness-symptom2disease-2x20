@@ -1,0 +1,8 @@
+Bash
+
+command:
+printf 'stub\n' > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_10.md" && echo "created"
+
+
+--- output ---
+created

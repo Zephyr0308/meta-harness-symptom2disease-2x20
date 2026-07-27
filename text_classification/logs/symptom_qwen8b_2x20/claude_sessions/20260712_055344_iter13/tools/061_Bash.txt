@@ -1,0 +1,50 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python -m py_compile agents/content_posterior_commit.py agents/agreement_gated_arbitration.py && echo "compile OK" && echo "=== leftover old class name check ===" && grep -c "ContentOffManifoldCommit" agents/content_posterior_commit.py agents/agreement_gated_arbitration.py
+cat > /tmp/proto/final.py << 'PYEOF'
+import sys; sys.path.insert(0,"/tmp/proto")
+from collections import Counter
+from loader import load_agent
+STATE=open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read()
+
+# C2 re-check with tightened arbiter
+m2=load_agent("agreement_gated_arbitration"); s=m2.AgreementGatedArbitration(lambda p:"")
+s.set_state(STATE); s._ensure_index()
+reg=fix=0
+for e in s.examples:
+    nbrs,_=s._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    cnt=Counter(s._norm(x) for x in nl); T=e["target"]
+    if s._norm(T) not in cnt: continue
+    wrong=[l for l in nl if s._norm(l)!=s._norm(T)]
+    if not wrong: continue
+    W=Counter(wrong).most_common(1)[0][0]
+    o1,_=s._arbiter(T,W,nbrs,e["input"]);  reg+= (s._norm(o1)!=s._norm(T))
+    o2,_=s._arbiter(W,T,nbrs,e["input"]);  fix+= (s._norm(o2)==s._norm(T))
+print(f"[C2 tightened arbiter] worst-case regressions={reg}  fixes={fix}")
+
+# both predict() end-to-end with a fake LLM returning a REAL label so snap works
+lab=s.examples[0]["target"]
+def fake(p): return '{"reasoning":"r","final_answer":"%s"}'%lab
+for name,cls in [("content_posterior_commit","ContentPosteriorCommit"),("agreement_gated_arbitration","AgreementGatedArbitration")]:
+    mm=load_agent(name); S=getattr(mm,cls)(fake); S.set_state(STATE); S._ensure_index()
+    f,meta=S.predict(S.examples[5]["input"])
+    print(f"[{name}] predict OK final={f!r} resolution={meta['resolution']} route={meta['route']}")
+    # cold start (no learning) must work
+    C=getattr(mm,cls)(fake); fc,_=C.predict("some novel query text")
+    print(f"    cold-start OK -> {fc!r}")
+PYEOF
+python /tmp/proto/final.py
+
+description: Final validation: compile, arbiter regressions, predict end-to-end, cold start
+
+--- output ---
+compile OK
+=== leftover old class name check ===
+agents/content_posterior_commit.py:0
+agents/agreement_gated_arbitration.py:0
+[C2 tightened arbiter] worst-case regressions=0  fixes=139
+[content_posterior_commit] predict OK final='impetigo' resolution=fallback route=demos
+    cold-start OK -> ''
+[agreement_gated_arbitration] predict OK final='impetigo' resolution=fallback route=dual
+    cold-start OK -> ''

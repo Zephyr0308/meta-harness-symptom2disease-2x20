@@ -1,0 +1,8 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\frontier.py
+
+replace_all: False
+old_string:                 errs.append((ex["raw_question"],ex["target"],pred,meta))
+new_string:                 errs.append((ex["rq"],ex["target"],pred,meta))
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\frontier.py has been updated successfully. (file state is current in your context — no need to Read it back)

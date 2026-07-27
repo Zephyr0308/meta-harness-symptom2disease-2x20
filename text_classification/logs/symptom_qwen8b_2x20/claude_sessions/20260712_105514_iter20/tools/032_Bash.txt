@@ -1,0 +1,110 @@
+Bash
+
+command:
+cat > /tmp/proto2.py << 'PYEOF'
+import json, math, sys
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8}))
+S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8
+classes=sorted(set(labels))
+G=M@M.T; np.fill_diagonal(G,-1.0)
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+
+def forward_idx(i,k=K): return np.argsort(-G[i])[:k]
+def plurality(i):
+    nl=[labels[j] for j in forward_idx(i)]; return Counter(nl).most_common(1)[0][0]
+
+# ---- proper LOO content-NB (Bernoulli) ----
+# global class doc-freq
+def class_stats(exclude=None):
+    df=defaultdict(Counter); nc=Counter()
+    for i in range(n):
+        if i==exclude: continue
+        nc[labels[i]]+=1
+        for w in qt_all[i]: df[labels[i]][w]+=1
+    return df,nc
+DF,NC=class_stats()
+def nb_scores(qt, exclude_lab_adjust=None, df=None, nc=None, alpha=1.0):
+    df=df or DF; nc=nc or NC
+    out={}
+    for c in classes:
+        ncl=nc[c]
+        if ncl<=0: out[c]=-1e18; continue
+        d=df[c]; denom=ncl+2*alpha
+        out[c]=sum(math.log((d.get(w,0)+alpha)/denom) for w in qt)
+    return out
+# LOO NB predictions (approx: use global stats but subtract self — cheap & close)
+def nb_pred_loo(i):
+    df=defaultdict(Counter); nc=Counter()
+    c=labels[i]
+    # copy is expensive; instead adjust on the fly
+    out={}
+    for cc in classes:
+        ncl=NC[cc]-(1 if cc==c else 0)
+        if ncl<=0: out[cc]=-1e18; continue
+        d=DF[cc]; denom=ncl+2.0
+        s=0.0
+        for w in qt_all[i]:
+            cnt=d.get(w,0)-(1 if (cc==c and w in qt_all[i]) else 0)
+            s+=math.log((cnt+1.0)/denom)
+        out[cc]=s
+    return out
+nb_top1=np.mean([max(nb_pred_loo(i),key=nb_pred_loo(i).get)==labels[i] for i in range(n)])
+print(f"content-NB LOO top1: {nb_top1:.3f}   (plurality {np.mean([plurality(i)==labels[i] for i in range(n)]):.3f})")
+
+# ---- confusion matrix from LOO NB, then confusion-corrected ----
+conf=defaultdict(Counter)  # conf[pred][true]
+for i in range(n):
+    sc=nb_pred_loo(i); p=max(sc,key=sc.get); conf[p][labels[i]]+=1
+prec={}
+for p in classes:
+    tot=sum(conf[p].values()); prec[p]=(conf[p][p])/tot if tot else 0.0
+print("class precision (NB): min=%.2f max=%.2f"%(min(prec.values()),max(prec.values())))
+low=[c for c in classes if prec[c]<0.5]; print("low-precision (<0.5) classes:",low)
+# corrected: argmax nb_score(c) + log(prec[c]+eps)
+def corrected_pred(i):
+    sc=nb_pred_loo(i)
+    return max(classes,key=lambda c: sc[c]+math.log(prec.get(c,0)+0.05))
+corr_top1=np.mean([corrected_pred(i)==labels[i] for i in range(n)])
+print(f"confusion-corrected NB LOO top1: {corr_top1:.3f}")
+
+# ---- CONTESTED-CASE analysis: true label in top-2 nbhd classes but NOT plurality ----
+contested=[]
+for i in range(n):
+    nl=[labels[j] for j in forward_idx(i)]; cnt=Counter(nl)
+    top2=[c for c,_ in cnt.most_common(2)]
+    if labels[i] in top2 and labels[i]!=cnt.most_common(1)[0][0]:
+        contested.append(i)
+print(f"\nCONTESTED cases (true in top-2 but not plurality): {len(contested)}")
+def among_supported(i, scorefn):
+    nl=[labels[j] for j in forward_idx(i)]; sup=set(nl)
+    sc=scorefn(i); cand={c:sc[c] for c in sup}
+    return max(cand,key=cand.get)
+for name,fn in [("plurality",lambda i: {c:0 for c in classes} | Counter(labels[j] for j in forward_idx(i))),
+                ("content-NB",nb_pred_loo),
+                ("corrected-NB",lambda i: {c: nb_pred_loo(i)[c]+math.log(prec.get(c,0)+0.05) for c in classes})]:
+    acc=np.mean([among_supported(i,fn)==labels[i] for i in contested]) if contested else 0
+    print(f"  contested among-supported pick, {name}: {acc:.3f}")
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto2.py 2>&1 | tail -30
+
+description: LOO test: content-NB, confusion-corrected NB, contested-case resolution
+
+--- output ---
+content-NB LOO top1: 0.805   (plurality 0.650)
+class precision (NB): min=0.50 max=1.00
+low-precision (<0.5) classes: []
+confusion-corrected NB LOO top1: 0.800
+
+CONTESTED cases (true in top-2 but not plurality): 23
+  contested among-supported pick, plurality: 0.043
+  contested among-supported pick, content-NB: 0.739
+  contested among-supported pick, corrected-NB: 0.739

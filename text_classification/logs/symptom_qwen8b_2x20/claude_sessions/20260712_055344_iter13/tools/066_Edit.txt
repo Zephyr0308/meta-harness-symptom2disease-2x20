@@ -1,0 +1,15 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_12.md [ERROR]
+
+replace_all: False
+old_string:
+- `distilled_keyword_commit` (explore): LLM distils structured keyword sets per store-mined
+  confusable pair, applied in a deterministic commit gate (not the prompt) - isolating
+  whether contrastive_pair_lessons' loss was the prompt channel.
+
+new_string:
+- `distilled_keyword_commit` (explore): LLM distils structured keyword sets per store-mined
+  confusable pair, applied in a deterministic commit gate (not the prompt).
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

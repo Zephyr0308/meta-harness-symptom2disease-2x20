@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/test_agents.py 2>&1 | tail -20
+
+
+--- output ---
+symptom_profile_commit.SymptomProfileCommit: 47/50  cache_misses=0
+   flip 'pneumonia' -> 'bronchial asthma'  gt='bronchial asthma'  [FIX ]  correct_now=True
+   flip 'pneumonia' -> 'bronchial asthma'  gt='bronchial asthma'  [FIX ]  correct_now=True
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

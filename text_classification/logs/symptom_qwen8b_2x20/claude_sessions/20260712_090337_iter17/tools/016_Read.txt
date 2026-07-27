@@ -1,0 +1,715 @@
+Read: agents\cross_view_corroboration.py
+
+
+--- output ---
+1	"""Cross-View Corroboration - a second, independent retrieval view corroborates commitment.
+2	
+3	Builds on the reasoning-recovery / content-posterior / off-manifold / router frontier and
+4	keeps the GENERATION byte-for-byte: demonstrations are still the word-TF-IDF k nearest
+5	cases in nearest-first order, the reliability gate and its routing are unchanged, and the
+6	demo prompt is identical - so the model's single call and its output are exactly as on the
+7	frontier and the confident path cannot regress. All content-flip gates (pairwise log-odds
+8	margin-flip, off-manifold veto, Naive-Bayes posterior) also stay UNCHANGED and continue to
+9	use the word neighbourhood, so every proven flip is preserved.
+10	
+11	Novel mechanism vs the frontier: a SECOND, STRUCTURALLY INDEPENDENT retrieval view -
+12	character 3-5-gram TF-IDF over the boilerplate-stripped payload - is consulted purely as a
+13	CORROBORATION channel, and the two views must AGREE (query-by-committee over retrieval
+14	structures) before the commit layer overrides the model:
+15	
+16	  * CROSS-VIEW RESCUE: the frontier's off-manifold veto overrides a confident answer A that
+17	    NO word-neighbour supports, deferring to the nearest precedent. But the word view is a
+18	    single noisy retriever; when the independent char view DOES back A, A is corroborated
+19	    by a second structure and is KEPT, instead of overriding a correct rare-class pick the
+20	    word view simply failed to surface. (Leave-one-out over the 200-case store: the char
+21	    view holds the true class for 8 cases the word top-8 misses, vs 3 the other way.)
+22	  * CONSENSUS VETO TARGET: when A genuinely is off-manifold in BOTH views and a veto/
+23	    fallback is unavoidable, the target prefers a class the two views AGREE on (a
+24	    cross-view consensus precedent) over the word view's nearest label alone.
+25	
+26	Every override still requires the model's answer to be uncorroborated; the change only ADDS
+27	a second chance to corroborate it and makes the unavoidable fallbacks more grounded. Flips
+28	toward a rival are untouched. No extra LLM calls; the char view is built from the store.
+29	Why it is principled and general: char n-grams over the generically-detected payload are a
+30	standard fuzzy-lexical retriever, disjoint from whole-word cosine; nothing is dataset-specific.
+31	"""
+32	
+33	import json
+34	import math
+35	import re
+36	import threading
+37	from collections import Counter
+38	from typing import Any
+39	
+40	import numpy as np
+41	
+42	from ..llm import LLMCallable
+43	from ..memory_system import MemorySystem, extract_json_field
+44	
+45	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+46	solved cases retrieved from past experience - the closest matches appear first. \
+47	Use them as evidence.
+48	
+49	{examples_section}
+50	
+51	**Problem:**
+52	{input}
+53	
+54	**Instructions:**
+55	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+56	- Think briefly, then commit to one answer.
+57	- "final_answer" must be a concise answer only (no explanation, no extra words).
+58	
+59	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+60	
+61	# Demonstration-free prompt used when retrieval is deemed unreliable. Kept
+62	# byte-identical to the standard no-memory baseline so the model reasons purely from
+63	# the task description (which already carries the option set) and its own knowledge.
+64	NO_DEMO_TEMPLATE = """Answer the following question.
+65	
+66	{input}
+67	
+68	**Answer in this exact JSON format:**
+69	{{
+70	  "reasoning": "[Your chain of thought / reasoning process]",
+71	  "final_answer": "[Your concise final answer here]"
+72	}}
+73	"""
+74	
+75	MAX_CHARS = 30000
+76	TOKEN_RE = re.compile(r"[a-z0-9]+")
+77	WORD_RE = re.compile(r"[a-z]+")
+78	CHAR_NGRAM_LO = 3
+79	CHAR_NGRAM_HI = 5
+80	WS_RE = re.compile(r"\s+")
+81	
+82	# Generic English/narrative filler that carries no class signal. Removing it keeps
+83	# the discriminative-vocabulary profiles clean. General, not dataset-specific.
+84	STOP = set(
+85	    "i a an the and or but to of in on for with have has had been being am is are was "
+86	    "were my me you your it its that this these those feel feeling really also lot get "
+87	    "getting got day days week weeks few past since ve im dont cant so much very like "
+88	    "just now recently lately been having able around trouble bit more some any what "
+89	    "when they them there here over out up down off about into through youre theyre "
+90	    "didnt couldnt wont thing things stuff pretty kind sort lots away back keep going "
+91	    "noticed felt seems been because able".split()
+92	)
+93	
+94	
+95	class CrossViewCorroboration(MemorySystem):
+96	    """Frontier commit stack + an independent char-view cross-corroboration channel."""
+97	
+98	    def __init__(
+99	        self,
+100	        llm: LLMCallable,
+101	        k: int = 8,
+102	        flat_frac: float = 0.25,
+103	        sim_floor: float = 0.62,
+104	        gate_min_support: int = 2,
+105	        gate_margin: int = 2,
+106	        gate_cap_a: int = 1,
+107	        profile_topn: int = 10,
+108	        nb_alpha: float = 1.0,
+109	        nb_min_abs: float = 3.0,
+110	        nb_per_token_margin: float = 0.15,
+111	        char_k: int = 8,
+112	    ):
+113	        super().__init__(llm)
+114	        self.k = k
+115	        # Second (char n-gram, payload) retrieval view used only for corroboration.
+116	        self.char_k = char_k
+117	        self._pre = ""  # generic boilerplate prefix (longest common prefix of inputs)
+118	        self._suf = ""  # generic boilerplate suffix (longest common suffix of inputs)
+119	        self._char_vocab: dict[str, int] = {}
+120	        self._char_idf: dict[str, float] = {}
+121	        self._char_mat: np.ndarray | None = None
+122	        # Holistic Naive-Bayes content-posterior gate (the new mechanism).
+123	        # nb_alpha: Laplace smoothing for P(term present | class).
+124	        # nb_min_abs: minimum absolute log-likelihood advantage of rival R over the
+125	        #   committed answer A before a flip is allowed.
+126	        # nb_per_token_margin: the same advantage, divided by the number of query
+127	        #   content tokens, must also clear this floor - makes the gate length-robust so
+128	        #   verbose queries cannot accumulate a spurious margin. Both guards + the
+129	        #   support(R)>=support(A) requirement give 0 leave-one-out regressions.
+130	        self.nb_alpha = nb_alpha
+131	        self.nb_min_abs = nb_min_abs
+132	        self.nb_per_token_margin = nb_per_token_margin
+133	        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+134	        # consensus) if the most common label covers <= this fraction of the k
+135	        # neighbours (0.25 == "no class appears more than twice out of eight").
+136	        # sim_floor: the top cosine similarity is a "weak match" below this value.
+137	        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+138	        # band; the conjunction restricts firing to the genuine low-signal tail.
+139	        self.flat_frac = flat_frac
+140	        self.sim_floor = sim_floor
+141	        # Discriminative-vocabulary commit gate (the new mechanism).
+142	        # gate_min_support: rival B must be backed by >= this many of the k neighbours.
+143	        # gate_margin: query must contain >= this many MORE of B's distinctive terms
+144	        #   than A's before we flip A->B.
+145	        # gate_cap_a: the flip is allowed only if the query matches at most this many of
+146	        #   A's own distinctive terms (A's hallmark vocabulary is essentially absent).
+147	        # profile_topn: size of each per-pair distinctive-term list.
+148	        self.gate_min_support = gate_min_support
+149	        self.gate_margin = gate_margin
+150	        self.gate_cap_a = gate_cap_a
+151	        self.profile_topn = profile_topn
+152	        self.examples: list[dict[str, str]] = []
+153	        # Learned label vocabulary (general; populated from ground-truth).
+154	        self._labels: list[str] = []
+155	        self._label_norm: dict[str, str] = {}
+156	        # Derived index (rebuilt lazily when the example set changes).
+157	        self._lock = threading.Lock()
+158	        self._index_n = -1
+159	        self._vocab: dict[str, int] = {}
+160	        self._idf: dict[str, float] = {}
+161	        self._mat: np.ndarray | None = None
+162	        # Per-class token document-frequency + pairwise-profile cache for the gate.
+163	        self._class_df: dict[str, Counter] = {}
+164	        self._class_n: dict[str, int] = {}
+165	        self._profile_cache: dict[tuple[str, str], list[str]] = {}
+166	        self._profile_n = -1
+167	
+168	    # --- TF-IDF vector space (word view = demos/gate; char view = corroboration) --
+169	    def _tok(self, text: str) -> list[str]:
+170	        return TOKEN_RE.findall(text.lower())
+171	
+172	    def _ctok(self, text: str) -> list[str]:
+173	        """Character n-grams over the whitespace-collapsed, lowercased text."""
+174	        s = WS_RE.sub(" ", text.lower())
+175	        grams: list[str] = []
+176	        for n in range(CHAR_NGRAM_LO, CHAR_NGRAM_HI + 1):
+177	            grams.extend(s[i : i + n] for i in range(len(s) - n + 1))
+178	        return grams
+179	
+180	    @staticmethod
+181	    def _common_affix(strs: list[str]) -> tuple[str, str]:
+182	        """Longest common prefix and suffix across all inputs = generic boilerplate."""
+183	        lo, hi = min(strs), max(strs)
+184	        i = 0
+185	        while i < len(lo) and lo[i] == hi[i]:
+186	            i += 1
+187	        pre = lo[:i]
+188	        rlo, rhi = lo[::-1], hi[::-1]
+189	        j = 0
+190	        while j < len(rlo) and rlo[j] == rhi[j]:
+191	            j += 1
+192	        return pre, (lo[len(lo) - j :] if j else "")
+193	
+194	    def _payload(self, text: str) -> str:
+195	        """Strip the generic task boilerplate, leaving the case-unique payload."""
+196	        p = text
+197	        if self._pre and p.startswith(self._pre):
+198	            p = p[len(self._pre) :]
+199	        if self._suf and p.endswith(self._suf):
+200	            p = p[: len(p) - len(self._suf)]
+201	        return p.strip() or text
+202	
+203	    def _build_index(self) -> None:
+204	        texts = [e["input"] for e in self.examples]
+205	        n = len(texts)
+206	        # --- WORD view (full input): drives demonstrations, gate, and all flips ---
+207	        toks = [self._tok(t) for t in texts]
+208	        df: Counter = Counter()
+209	        for t in toks:
+210	            for w in set(t):
+211	                df[w] += 1
+212	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+213	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+214	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+215	        for r, t in enumerate(toks):
+216	            for w, c in Counter(t).items():
+217	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+218	            norm = np.linalg.norm(mat[r])
+219	            if norm > 0:
+220	                mat[r] /= norm
+221	        self._mat = mat
+222	        # --- CHAR view (payload char n-grams): corroboration channel only ---
+223	        self._pre, self._suf = self._common_affix(texts) if n > 1 else ("", "")
+224	        ctoks = [self._ctok(self._payload(t)) for t in texts]
+225	        cdf: Counter = Counter()
+226	        for t in ctoks:
+227	            for w in set(t):
+228	                cdf[w] += 1
+229	        self._char_idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in cdf.items()}
+230	        self._char_vocab = {w: i for i, w in enumerate(self._char_idf)}
+231	        cmat = np.zeros((n, len(self._char_vocab)), dtype=np.float32)
+232	        for r, t in enumerate(ctoks):
+233	            for w, c in Counter(t).items():
+234	                cmat[r, self._char_vocab[w]] = (1.0 + math.log(c)) * self._char_idf[w]
+235	            norm = np.linalg.norm(cmat[r])
+236	            if norm > 0:
+237	                cmat[r] /= norm
+238	        self._char_mat = cmat
+239	        self._index_n = n
+240	
+241	    def _vectorize(self, text: str) -> np.ndarray:
+242	        v = np.zeros(len(self._vocab), dtype=np.float32)
+243	        for w, c in Counter(self._tok(text)).items():
+244	            j = self._vocab.get(w)
+245	            if j is not None:
+246	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+247	        norm = np.linalg.norm(v)
+248	        return v / norm if norm > 0 else v
+249	
+250	    def _vectorize_char(self, text: str) -> np.ndarray:
+251	        v = np.zeros(len(self._char_vocab), dtype=np.float32)
+252	        for w, c in Counter(self._ctok(self._payload(text))).items():
+253	            j = self._char_vocab.get(w)
+254	            if j is not None:
+255	                v[j] = (1.0 + math.log(c)) * self._char_idf[w]
+256	        norm = np.linalg.norm(v)
+257	        return v / norm if norm > 0 else v
+258	
+259	    def _ensure_index(self) -> None:
+260	        with self._lock:
+261	            if self._mat is None or self._index_n != len(self.examples):
+262	                if self.examples:
+263	                    self._build_index()
+264	
+265	    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+266	        # Word view: demonstrations + gate (byte-identical to the frontier).
+267	        if not self.examples:
+268	            return [], []
+269	        self._ensure_index()
+270	        sims = self._mat @ self._vectorize(query)
+271	        order = np.argsort(-sims)[: self.k]
+272	        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+273	
+274	    def _char_labels(self, query: str) -> set[str]:
+275	        """Normalised labels present in the char-view top-`char_k` neighbourhood - the
+276	        independent second-opinion evidence used only for cross-view corroboration."""
+277	        if not self.examples or self._char_mat is None:
+278	            return set()
+279	        csims = self._char_mat @ self._vectorize_char(query)
+280	        order = np.argsort(-csims)[: self.char_k]
+281	        return {self._norm(self.examples[int(i)]["target"]) for i in order}
+282	
+283	    def _is_reliable(
+284	        self, neighbors: list[dict[str, str]], sims: list[float]
+285	    ) -> bool:
+286	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+287	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+288	        if not neighbors:
+289	            return False
+290	        labels = [n["target"] for n in neighbors]
+291	        top_frac = max(Counter(labels).values()) / len(labels)
+292	        flat = top_frac <= self.flat_frac
+293	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+294	        return not (flat and weak)
+295	
+296	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+297	        parts, total = [], 0
+298	        for ex in neighbors:
+299	            question = ex.get("raw_question", ex["input"])
+300	            part = f"Q: {question}\nA: {ex['target']}"
+301	            if total + len(part) > MAX_CHARS:
+302	                break
+303	            parts.append(part)
+304	            total += len(part) + 2
+305	        return "\n\n".join(parts)
+306	
+307	    # --- discriminative-vocabulary commit gate (the new mechanism) -----------
+308	    @staticmethod
+309	    def _content_tokens(text: str) -> set[str]:
+310	        """Content words (alpha, len>2, non-stopword). Corpus-constant boilerplate is
+311	        kept but cancels out later because it is equally frequent across all classes."""
+312	        return {w for w in WORD_RE.findall(text.lower()) if len(w) > 2 and w not in STOP}
+313	
+314	    def _ensure_profiles(self) -> None:
+315	        """(Re)build per-class token document-frequencies from stored inputs."""
+316	        with self._lock:
+317	            if self._profile_n == len(self.examples):
+318	                return
+319	            df: dict[str, Counter] = {}
+320	            n: dict[str, int] = {}
+321	            for e in self.examples:
+322	                lab = self._norm(e["target"])
+323	                # profiles are keyed on the raw payload when available, else full input
+324	                src = e.get("raw_question", e["input"])
+325	                df.setdefault(lab, Counter())
+326	                n[lab] = n.get(lab, 0) + 1
+327	                for w in self._content_tokens(src):
+328	                    df[lab][w] += 1
+329	            self._class_df = df
+330	            self._class_n = n
+331	            self._profile_cache = {}
+332	            self._profile_n = len(self.examples)
+333	
+334	    def _distinctive(self, x: str, y: str) -> list[str]:
+335	        """Top terms that distinguish class x FROM class y, by doc-frequency log-odds
+336	        over stored cases. Terms shared equally by both (incl. task boilerplate) score
+337	        ~0 and are excluded. Requires >=2 x-cases contain the term (not a singleton)."""
+338	        key = (x, y)
+339	        cached = self._profile_cache.get(key)
+340	        if cached is not None:
+341	            return cached
+342	        dfx = self._class_df.get(x, Counter())
+343	        dfy = self._class_df.get(y, Counter())
+344	        nx = self._class_n.get(x, 0)
+345	        ny = self._class_n.get(y, 0)
+346	        scored: list[tuple[float, str]] = []
+347	        for w, cx in dfx.items():
+348	            if cx < 2:
+349	                continue
+350	            px = (cx + 0.5) / (nx + 1)
+351	            py = (dfy.get(w, 0) + 0.5) / (ny + 1)
+352	            lo = math.log(px / py)
+353	            if lo > 0.5:  # clearly favours x over y
+354	                scored.append((lo, w))
+355	        scored.sort(reverse=True)
+356	        prof = [w for _, w in scored[: self.profile_topn]]
+357	        self._profile_cache[key] = prof
+358	        return prof
+359	
+360	    def _profile_gate(
+361	        self, answer: str, neighbors: list[dict[str, str]], query: str
+362	    ) -> tuple[str, dict[str, Any] | None]:
+363	        """Adjudicate the committed on-manifold answer A against every supported rival.
+364	
+365	        Two independent, conservative reasons can override A, and both defer to a class
+366	        the neighbourhood already supports (so the answer never leaves the label set):
+367	
+368	          * MARGIN-FLIP (unchanged from the frontier): the query contains clearly more
+369	            of a rival R's distinctive terms than A's (hits_R - hits_A >= gate_margin)
+370	            while barely matching A's (hits_A <= gate_cap_a).
+371	          * CONTENT OFF-MANIFOLD VETO (new): A has ZERO of its A-vs-R distinctive terms
+372	            in the query while R has >= 1 - A has no lexical grounding here. A guard
+373	            (support(R) >= support(A)) means retrieval must also not favour A over R, so
+374	            the two evidence structures agree before A is dropped.
+375	
+376	        Among all rivals that trigger either condition, defer to the one with the
+377	        greatest content dominance (hits_R - hits_A), then greatest support, nearest
+378	        first. Otherwise the model's answer stands.
+379	        """
+380	        if not neighbors:
+381	            return answer, None
+382	        self._ensure_profiles()
+383	        a = self._norm(answer)
+384	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+385	        sup_a = cnt.get(a, 0)
+386	        qt = self._content_tokens(query)
+387	        best_rival = None
+388	        best_key: tuple[int, int] | None = None
+389	        best_hits: tuple[int, int] = (0, 0)
+390	        seen: set[str] = set()
+391	        for n in neighbors:  # nearest-first
+392	            r = self._norm(n["target"])
+393	            if r == a or r in seen:
+394	                continue
+395	            seen.add(r)
+396	            rival_sup = cnt[r]
+397	            if rival_sup < self.gate_min_support:
+398	                continue
+399	            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+400	            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+401	            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+402	            # content off-manifold veto: A lexically absent, R present, retrieval agrees
+403	            veto = hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a
+404	            if not (margin_flip or veto):
+405	                continue
+406	            key = (hits_b - hits_a, rival_sup)
+407	            if best_rival is None or key > best_key:
+408	                best_rival = r
+409	                best_key = key
+410	                best_hits = (hits_a, hits_b)
+411	        if best_rival is None:
+412	            return answer, None
+413	        flipped = self._label_norm.get(best_rival, best_rival)
+414	        return flipped, {
+415	            "from": answer,
+416	            "to": flipped,
+417	            "rival_support": cnt[best_rival],
+418	            "answer_support": sup_a,
+419	            "hits_a": best_hits[0],
+420	            "hits_b": best_hits[1],
+421	        }
+422	
+423	    # --- holistic Naive-Bayes content posterior gate (the new mechanism) -----
+424	    def _nb_loglik(self, qt: set[str], lab: str) -> float:
+425	        """Bernoulli-NB log-likelihood of the query's content-token SET under class
+426	        `lab` (normalised label): sum over present query tokens of
+427	        log P(term present | class), where P is the store doc-frequency of that term in
+428	        the class, Laplace-smoothed. Boilerplate present in every class of the store has
+429	        P~=1 (log~=0) and so cancels in any between-class comparison."""
+430	        nc = self._class_n.get(lab, 0)
+431	        if nc <= 0:
+432	            return -1e18
+433	        dfc = self._class_df.get(lab, {})
+434	        a = self.nb_alpha
+435	        denom = nc + 2.0 * a
+436	        return sum(math.log((dfc.get(w, 0) + a) / denom) for w in qt)
+437	
+438	    def _posterior_gate(
+439	        self, answer: str, neighbors: list[dict[str, str]], query: str
+440	    ) -> tuple[str, dict[str, Any] | None]:
+441	        """Score every neighbourhood-supported class by the full-content NB posterior
+442	        and flip the committed on-manifold answer A to the posterior-best class R only
+443	        when retrieval also backs R and R's log-likelihood advantage over A clears an
+444	        absolute floor AND a per-content-token margin. R is always supported, so the
+445	        answer stays on the label manifold; the double margin keeps it zero-regression.
+446	        """
+447	        if not neighbors:
+448	            return answer, None
+449	        self._ensure_profiles()
+450	        a = self._norm(answer)
+451	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+452	        if a not in cnt:  # only adjudicate genuine on-manifold answers
+453	            return answer, None
+454	        qt = self._content_tokens(query)
+455	        if not qt:
+456	            return answer, None
+457	        sup_a = cnt[a]
+458	        scores = {r: self._nb_loglik(qt, r) for r in cnt}  # over supported classes
+459	        r = max(scores, key=lambda c: scores[c])
+460	        if r == a:
+461	            return answer, None
+462	        adv = scores[r] - scores[a]
+463	        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+464	            flipped = self._label_norm.get(r, r)
+465	            return flipped, {
+466	                "from": answer,
+467	                "to": flipped,
+468	                "nb_adv": round(adv, 2),
+469	                "per_token": round(adv / len(qt), 3),
+470	                "rival_support": cnt[r],
+471	                "answer_support": sup_a,
+472	            }
+473	        return answer, None
+474	
+475	    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+476	    def _mentioned(self, text: str) -> set[str]:
+477	        """Normalised labels the model NAMES in the given text (its reasoning trace).
+478	
+479	        Scans for each learned label's surface form as a substring, longest labels first
+480	        so a specific multi-word label is preferred over any shorter label nested inside
+481	        it. Returns the set of matched canonical labels in normalised form. Purely
+482	        surface-form matching over the learned vocabulary - no dataset knowledge.
+483	        """
+484	        t = " " + text.lower() + " "
+485	        found: set[str] = set()
+486	        for nlab in sorted(self._label_norm, key=len, reverse=True):
+487	            if nlab and nlab in t:
+488	                found.add(nlab)
+489	        return found
+490	
+491	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+492	    @staticmethod
+493	    def _norm(s: str) -> str:
+494	        s = str(s).lower().strip()
+495	        s = re.sub(r"\s+", " ", s)
+496	        return re.sub(r"[.!?]+$", "", s)
+497	
+498	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+499	        """Map a raw answer onto the learned label set.
+500	
+501	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+502	        confident single label; several matches signal a hedge to arbitrate by
+503	        retrieval; no match signals an unusable generation.
+504	        """
+505	        key = self._norm(ans)
+506	        if not key:
+507	            return None, []
+508	        if key in self._label_norm:  # exact canonical answer -> never overridden
+509	            return self._label_norm[key], [self._label_norm[key]]
+510	        # substring containment either direction (short form <-> full label, or a
+511	        # label embedded inside a tagged / verbose answer)
+512	        subs = [
+513	            canon
+514	            for nlab, canon in self._label_norm.items()
+515	            if nlab and (nlab in key or key in nlab)
+516	        ]
+517	        if not subs:  # acronym match (initials of a multi-word label)
+518	            for nlab, canon in self._label_norm.items():
+519	                parts = nlab.split()
+520	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+521	                    subs.append(canon)
+522	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+523	        if len(subs) == 1:
+524	            return subs[0], subs
+525	        return None, subs
+526	
+527	    def _resolve(
+528	        self,
+529	        raw_answer: str,
+530	        neighbors: list[dict[str, str]],
+531	        mentioned: set[str],
+532	        char_labels: set[str],
+533	    ) -> tuple[str, str]:
+534	        """Commit to a single label. Returns (final_label, mode).
+535	
+536	        The confident path is unchanged from the frontier; `mentioned` (labels named in
+537	        the model's reasoning) is consulted ONLY on the degraded branches, and
+538	        `char_labels` (the independent char view's neighbourhood) is consulted ONLY to
+539	        corroborate an otherwise off-manifold answer.
+540	        """
+541	        labels = [n["target"] for n in neighbors]
+542	        lab, subs = self._snap(raw_answer)
+543	        if lab is not None:
+544	            nlab = self._norm(lab)
+545	            # Corroboration gate: a confident single-label answer is committed if the word
+546	            # neighbourhood supports it (incl. minority answers - model beats majority vote).
+547	            if any(self._norm(l) == nlab for l in labels):
+548	                return lab, "model"
+549	            # CROSS-VIEW RESCUE (new): the word view does not back A, but the independent
+550	            # char-payload view DOES -> A is corroborated by a second retrieval structure,
+551	            # so keep it rather than override a correct rare-class pick the word view missed.
+552	            if nlab in char_labels:
+553	                return lab, "cross-view"
+554	            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+555	            # if the reasoning names THIS label and no other, the model is unambiguous -
+556	            # keep its confident answer rather than override a correct rare-class pick the
+557	            # small store simply failed to retrieve.
+558	            if mentioned == {nlab}:
+559	                return lab, "kept-offmanifold"
+560	            if labels:
+561	                # CONSENSUS VETO TARGET (new): when a fallback is unavoidable, prefer the
+562	                # nearest word precedent the char view ALSO backs (cross-view consensus).
+563	                for l in labels:  # nearest-first
+564	                    if self._norm(l) in char_labels:
+565	                        return l, "veto"
+566	                return labels[0], "veto"
+567	            return lab, "model"
+568	        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+569	        if subs:
+570	            sub_norm = {self._norm(s) for s in subs}
+571	            for l in labels:  # neighbors are nearest-first
+572	                if self._norm(l) in sub_norm:
+573	                    return l, "hedge"
+574	            for s in subs:  # RECOVERY: a candidate the model actually named
+575	                if self._norm(s) in mentioned:
+576	                    return s, "hedge-reason"
+577	            return subs[0], "hedge"
+578	        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+579	        # the reasoning names any label, commit the most neighbourhood-supported named
+580	        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+581	        if mentioned:
+582	            supp = Counter(self._norm(l) for l in labels)
+583	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+584	            return self._label_norm.get(best, best), "reason-recover"
+585	        if labels:
+586	            cnt = Counter(labels)
+587	            mx = max(cnt.values())
+588	            for l in labels:  # nearest-first tie-break
+589	                if cnt[l] == mx:
+590	                    return l, "fallback"
+591	        return raw_answer.strip(), "model"
+592	
+593	    def _resolve_no_demo(
+594	        self,
+595	        raw_answer: str,
+596	        neighbors: list[dict[str, str]],
+597	        mentioned: set[str],
+598	    ) -> str:
+599	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+600	        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+601	        unusable generation is recovered from the reasoning's named answer (a far
+602	        better guess than the untrusted nearest precedent)."""
+603	        lab, subs = self._snap(raw_answer)
+604	        if lab is not None:
+605	            return lab
+606	        if subs:
+607	            for s in subs:  # RECOVERY: prefer a candidate the model named
+608	                if self._norm(s) in mentioned:
+609	                    return s
+610	            return subs[0]
+611	        if mentioned:  # unusable generation: recover the model's stated answer
+612	            supp = Counter(self._norm(n["target"]) for n in neighbors)
+613	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+614	            return self._label_norm.get(best, best)
+615	        if neighbors:  # last resort: nearest precedent
+616	            return neighbors[0]["target"]
+617	        return raw_answer.strip()
+618	
+619	    # --- MemorySystem API ----------------------------------------------------
+620	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+621	        neighbors, sims = self._retrieve(input)
+622	        # Independent second retrieval view (char n-grams over the payload), consulted
+623	        # only to corroborate an otherwise off-manifold answer. No effect on generation.
+624	        char_labels = self._char_labels(input)
+625	        gate_info: dict[str, Any] | None = None
+626	        if self._is_reliable(neighbors, sims):
+627	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+628	            prompt = PROMPT_TEMPLATE.format(
+629	                examples_section=self._format(neighbors), input=input
+630	            )
+631	            response = self.call_llm(prompt)
+632	            raw = extract_json_field(response, "final_answer")
+633	            # Parse the model's reasoning differential from the SAME response (no extra
+634	            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+635	            # a fully-malformed generation recovers via the frontier's own fallback.
+636	            reasoning = extract_json_field(response, "reasoning")
+637	            mentioned = self._mentioned(reasoning)
+638	            final, mode = self._resolve(raw, neighbors, mentioned, char_labels)
+639	            route = "demos"
+640	            # --- commit gates (only on a genuine on-manifold model answer) -----
+641	            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+642	            if mode == "model":
+643	                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+644	                flipped, gate_info = self._profile_gate(final, neighbors, input)
+645	                if gate_info is not None:
+646	                    final = flipped
+647	                    mode = "profile-flip"
+648	                else:
+649	                    # 2) NEW holistic NB content-posterior gate - fires only when the
+650	                    # pairwise gate declined, so the frontier's repairs are preserved.
+651	                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+652	                    if gate_info is not None:
+653	                        final = flipped
+654	                        mode = "posterior-flip"
+655	        else:
+656	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+657	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+658	            response = self.call_llm(prompt)
+659	            raw = extract_json_field(response, "final_answer")
+660	            reasoning = extract_json_field(response, "reasoning")
+661	            mentioned = self._mentioned(reasoning)
+662	            final = self._resolve_no_demo(raw, neighbors, mentioned)
+663	            mode = "no-demo"
+664	            route = "no_demos"
+665	        return final, {
+666	            "full_response": response,
+667	            "raw_answer": raw,
+668	            "resolution": mode,
+669	            "route": route,
+670	            "profile_gate": gate_info,
+671	            "top_sim": round(sims[0], 4) if sims else None,
+672	            "num_retrieved": len(neighbors),
+673	            "cross_view": mode in ("cross-view", "veto") and bool(char_labels),
+674	        }
+675	
+676	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+677	        for r in batch_results:
+678	            ex = {"input": r["input"], "target": r["ground_truth"]}
+679	            if "raw_question" in r:
+680	                ex["raw_question"] = r["raw_question"]
+681	            self.examples.append(ex)
+682	            lab = r["ground_truth"]
+683	            nlab = self._norm(lab)
+684	            if nlab not in self._label_norm:
+685	                self._labels.append(lab)
+686	                self._label_norm[nlab] = lab
+687	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+688	
+689	    def get_context_length(self) -> int:
+690	        return len(self._format(self.examples[: self.k]))
+691	
+692	    def get_state(self) -> str:
+693	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+694	
+695	    def set_state(self, state: str) -> None:
+696	        data = json.loads(state)
+697	        self.examples = data.get("examples", [])
+698	        self.k = data.get("k", self.k)
+699	        self._labels = []
+700	        self._label_norm = {}
+701	        for e in self.examples:
+702	            lab = e["target"]
+703	            nlab = self._norm(lab)
+704	            if nlab not in self._label_norm:
+705	                self._labels.append(lab)
+706	                self._label_norm[nlab] = lab
+707	        self._mat = None
+708	        self._index_n = -1
+709	        self._profile_cache = {}
+710	        self._profile_n = -1
+711	

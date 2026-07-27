@@ -1,0 +1,101 @@
+Bash
+
+command:
+cat > /tmp/proto/proto3.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+STORE = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\content_offmanifold_commit\qwen3-8b\memory.json"
+d=json.load(open(STORE,encoding="utf-8")); EX=d["examples"]; N=len(EX)
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def build_tfidf(docs):
+    toks=[TOKEN_RE.findall(t.lower()) for t in docs]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nn=np.linalg.norm(mat[r]); 
+        if nn>0: mat[r]/=nn
+    return mat
+M=build_tfidf(inputs); S=M@M.T; np.fill_diagonal(S,-1e9)
+K=8
+
+# per-exemplar local label consistency: fraction of j's own top-k neighbours sharing label_j
+def consistency(kk=8):
+    cons=np.zeros(N)
+    for j in range(N):
+        nb=np.argsort(-S[j])[:kk]
+        cons[j]=np.mean([labels[m]==labels[j] for m in nb])
+    return cons
+cons=consistency(8)
+print("consistency distribution (frac of own k=8 nbrs sharing label):")
+bins=Counter((round(c,1)) for c in cons)
+print("  ",dict(sorted(bins.items())))
+print(f"  mean={cons.mean():.3f}  #exemplars with cons==0: {(cons==0).sum()}  cons<=0.125: {(cons<=0.125).sum()}")
+
+# show a few lowest-consistency exemplars (likely noisy/atypical)
+order=np.argsort(cons)
+print("\nlowest-consistency stored exemplars (payload gist, label):")
+PRE=len('You are an expert medical diagnostician')
+for j in order[:6]:
+    pay=inputs[j].split('## Patient Symptoms')[-1].split('Please provide')[0].strip()
+    print(f"  cons={cons[j]:.2f} label={labels[j]:22s} :: {pay[:90]}")
+
+# LOO neighbourhood vote: plurality vs consistency-weighted
+def vote():
+    plur=0; cw=0; both_wrong=0; cons_fix=0; cons_break=0
+    for i in range(N):
+        nb=list(np.argsort(-S[i])[:K]); labs=[labels[m] for m in nb]
+        cnt=Counter(labs); mx=max(cnt.values())
+        plur_lab=next(l for l in labs if cnt[l]==mx)
+        wc=defaultdict(float)
+        for m,l in zip(nb,labs): wc[l]+=cons[m]
+        cw_lab=max(wc,key=lambda l:(wc[l], -labs.index(l)))
+        t=labels[i]
+        plur+=(plur_lab==t); cw+=(cw_lab==t)
+        if plur_lab!=t and cw_lab==t: cons_fix+=1
+        if plur_lab==t and cw_lab!=t: cons_break+=1
+    print(f"\nLOO neighbourhood vote: plurality={plur/N:.3f}  consistency-weighted={cw/N:.3f}")
+    print(f"  consistency-weight fixes {cons_fix}, breaks {cons_break}")
+vote()
+
+# corroboration angle: how often is the model-answer's support driven by a SINGLE low-consistency nbr?
+# i.e., a label appears once in the neighbourhood via a noisy exemplar -> weak corroboration
+def weak_corrob():
+    singleton_noisy=0
+    for i in range(N):
+        nb=list(np.argsort(-S[i])[:K]); labs=[labels[m] for m in nb]
+        cnt=Counter(labs)
+        for m,l in zip(nb,labs):
+            if cnt[l]==1 and cons[m]<=0.25:
+                singleton_noisy+=1; break
+    print(f"\nqueries with >=1 singleton label backed only by a low-consistency(<=0.25) exemplar: {singleton_noisy}/{N}")
+weak_corrob()
+PYEOF
+PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" /tmp/proto/proto3.py
+
+description: Prototype per-exemplar local label consistency weighting
+
+--- output ---
+consistency distribution (frac of own k=8 nbrs sharing label):
+   {np.float64(0.0): 22, np.float64(0.1): 30, np.float64(0.2): 35, np.float64(0.4): 35, np.float64(0.5): 22, np.float64(0.6): 20, np.float64(0.8): 21, np.float64(0.9): 14, np.float64(1.0): 1}
+  mean=0.391  #exemplars with cons==0: 22  cons<=0.125: 52
+
+lowest-consistency stored exemplars (payload gist, label):
+  cons=0.00 label=psoriasis              :: I have been having a lot of skin problems lately. I have red, scaly patches on my skin tha
+  cons=0.00 label=dengue                 :: I've been having a lot of joint pain, and it's been really hard to walk. I've also lost my
+  cons=0.00 label=migraine               :: I have been having headaches for a long time. They are usually on one side of my head and 
+  cons=0.00 label=drug reaction          :: I have rashes on my chest and back and I itch all over my body. I sometimes have flaky ski
+  cons=0.00 label=typhoid                :: I've been having diarrhea and constipation, which is really bothering me. I have a really 
+  cons=0.00 label=typhoid                :: I've been feeling really sick lately. I've been having a lot of nausea and vomiting, and I
+
+LOO neighbourhood vote: plurality=0.650  consistency-weighted=0.550
+  consistency-weight fixes 3, breaks 23
+
+queries with >=1 singleton label backed only by a low-consistency(<=0.25) exemplar: 161/200

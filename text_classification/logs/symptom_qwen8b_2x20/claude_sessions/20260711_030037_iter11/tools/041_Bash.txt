@@ -1,0 +1,75 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '140,175p' inner_loop.py; echo "=== evaluate_memory: how predict input is passed ==="; grep -n "def evaluate_memory" -A 30 inner_loop.py | head -45
+
+
+--- output ---
+    step = 0
+    for epoch in range(num_epochs):
+        for batch_start in range(0, len(examples), batch_size):
+            batch = examples[batch_start : batch_start + batch_size]
+
+            # Create batch_results with ground truth as "prediction"
+            batch_results = []
+            for ex in batch:
+                r = {
+                    "input": ex["input"],
+                    "prediction": ex["target"],  # Ground truth visible
+                    "ground_truth": ex["target"],
+                    "was_correct": True,
+                }
+                # Forward extra fields (e.g. raw_question) for memory systems
+                for k, v in ex.items():
+                    if k not in ("input", "target") and k not in r:
+                        r[k] = v
+                batch_results.append(r)
+
+            t0 = time.time()
+            memory.learn_from_batch(batch_results)
+            train_ms = int((time.time() - t0) * 1000)
+
+            if logger:
+                global_idx = step_offset + step
+                logger.log(
+                    "train_batch",
+                    step=global_idx,
+                    epoch=epoch,
+                    batch_size=len(batch),
+                    train_ms=train_ms,
+                )
+                logger.checkpoint(global_idx, memory.get_state())
+
+            step += len(batch)
+=== evaluate_memory: how predict input is passed ===
+423:def evaluate_memory(
+424-    memory: MemorySystem,
+425-    examples: list[dict[str, Any]],
+426-    check_answer: Callable[..., bool],
+427-    max_workers: int = 32,
+428-) -> dict[str, Any]:
+429-    """Evaluate without updating (parallel)."""
+430-    if not examples:
+431-        return {
+432-            "accuracy": 0.0,
+433-            "correct": 0,
+434-            "total": 0,
+435-            "predictions": [],
+436-            "avg_prompt_len": 0,
+437-        }
+438-
+439-    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+440-        pred, _ = memory.predict(ex["input"])
+441-        prompt_info = memory.get_last_prompt_info()
+442-        prompt_len = prompt_info.get("prompt_len") or 0
+443-        prompt_text = prompt_info.get("prompt_text") or ""
+444-        # Injected context = full prompt - test input (remainder is template + memory context)
+445-        context_len = max(0, prompt_len - len(ex["input"])) if prompt_len else 0
+446-        raw = check_answer(pred, ex["target"], **_get_eval_kwargs(ex))
+447-        ok, metrics = _unpack_eval_result(raw)
+448-        result = {
+449-            "prediction": pred,
+450-            "target": ex["target"],
+451-            "was_correct": ok,
+452-            "prompt_len": prompt_len,
+453-            "context_len": context_len,

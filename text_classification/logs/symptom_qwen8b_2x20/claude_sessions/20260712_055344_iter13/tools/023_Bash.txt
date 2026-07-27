@@ -1,0 +1,111 @@
+Bash
+
+command:
+cat > /tmp/proto/c2_posterior.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+d=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json"))
+EX=d["examples"]; K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems because able".split())
+def payload(t):
+    return t.split("## Patient Symptoms")[-1].split("Please provide")[0]
+def ctoks(t): return {w for w in WORD_RE.findall(payload(t).lower()) if len(w)>2 and w not in STOP}
+labels=[e["target"] for e in EX]
+classes=sorted(set(labels))
+n=len(EX)
+
+# TF-IDF sim (full input, as frontier) for neighborhoods
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in EX]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r]);
+    if nr>0: mat[r]/=nr
+S=mat@mat.T; np.fill_diagonal(S,-1)
+
+# Per-class content token doc-freq profiles (presence per case), LOO-able by class counts
+CT=[ctoks(e["input"]) for e in EX]
+def build_profiles(exclude=-1):
+    cdf=defaultdict(Counter); cn=Counter(); V=set()
+    for i in range(n):
+        if i==exclude: continue
+        lab=labels[i]; cn[lab]+=1
+        for w in CT[i]:
+            cdf[lab][w]+=1; V.add(w)
+    return cdf,cn,len(V)
+
+# Full profiles (for speed; LOO on one case barely changes counts, acceptable proxy)
+cdf,cn,V=build_profiles()
+
+def nb_score(qt, lab, alpha=1.0):
+    # Bernoulli-ish NB over presence: sum log P(w|c) for w in query present-tokens
+    Nc=cn[lab]
+    s=0.0
+    for w in qt:
+        p=(cdf[lab].get(w,0)+alpha)/(Nc+2*alpha)
+        s+=math.log(p)
+    return s
+
+def knn(i,k=K):
+    order=np.argsort(-S[i])[:k]
+    return [labels[j] for j in order]
+
+# Evaluate: for each case, among the NEIGHBORHOOD-SUPPORTED classes, how often does
+# NB-content argmax == true label? vs plain plurality? (recall@1 among supported)
+nb_ok=plur_ok=0; supp_has_true=0
+# false-override proxy: if true label IS supported, does NB pick a DIFFERENT supported class?
+false_override=0; considered=0
+for i in range(n):
+    nl=knn(i); cnt=Counter(nl)
+    supported=[c for c in cnt if cnt[c]>=1]
+    if labels[i] in supported: supp_has_true+=1
+    qt=CT[i]
+    # plurality
+    mx=max(cnt.values()); plur=[c for c in nl if cnt[c]==mx][0]
+    plur_ok+= (plur==labels[i])
+    # NB among supported
+    if supported:
+        nb=max(supported,key=lambda c:nb_score(qt,c))
+        nb_ok+= (nb==labels[i])
+        if labels[i] in supported:
+            considered+=1
+            if nb!=labels[i]: false_override+=1
+
+print(f"cases where true label is in kNN (recall@k support): {supp_has_true}/{n} = {supp_has_true/n:.3f}")
+print(f"plurality-among-neighbors acc:      {plur_ok/n:.3f}")
+print(f"NB-content argmax-among-supported:  {nb_ok/n:.3f}")
+print(f"false-override proxy (NB picks !=true when true IS supported): {false_override}/{considered} = {false_override/considered:.3f}")
+print()
+# Restrict NB choice to supported classes with support>=2 (like the gate guard)
+nb2_ok=0; fo2=0; cons2=0
+for i in range(n):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]
+    supp2=[c for c in cnt if cnt[c]>=2]
+    if not supp2: continue
+    nb=max(supp2,key=lambda c:nb_score(qt,c))
+    nb2_ok+=(nb==labels[i])
+    if labels[i] in supp2:
+        cons2+=1
+        if nb!=labels[i]: fo2+=1
+print(f"NB argmax among support>=2 classes: acc over those cases; false-override {fo2}/{cons2}={fo2/max(cons2,1):.3f}")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c2_posterior.py
+
+description: Prototype Naive-Bayes content posterior as commit re-ranker
+
+--- output ---
+cases where true label is in kNN (recall@k support): 178/200 = 0.890
+plurality-among-neighbors acc:      0.650
+NB-content argmax-among-supported:  0.885
+false-override proxy (NB picks !=true when true IS supported): 1/178 = 0.006
+
+NB argmax among support>=2 classes: acc over those cases; false-override 1/148=0.007

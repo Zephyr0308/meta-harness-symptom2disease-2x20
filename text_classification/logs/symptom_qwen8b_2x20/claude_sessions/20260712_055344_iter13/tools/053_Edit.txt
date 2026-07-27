@@ -1,0 +1,15 @@
+Edit: agents\agreement_gated_arbitration.py
+
+replace_all: False
+old_string:
+class ContentOffManifoldCommit(MemorySystem):
+    """Router frontier + log-odds margin-flip + a content off-manifold veto."""
+
+new_string:
+class AgreementGatedArbitration(MemorySystem):
+    """Router frontier + a second independent (knowledge-only) generation whose agreement
+    gates a deterministic, retrieval-and-content-grounded arbitration."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\agreement_gated_arbitration.py has been updated successfully. (file state is current in your context — no need to Read it back)

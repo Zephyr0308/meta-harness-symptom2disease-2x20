@@ -1,0 +1,93 @@
+Read: logs\symptom_qwen8b_2x20\frontier_val.json
+
+
+--- output ---
+1	{
+2	  "Symptom2Disease": {
+3	    "best_system": "reciprocal_nn_commit",
+4	    "accuracy": 96.0,
+5	    "ctx_len": 6030
+6	  },
+7	  "_pareto": [
+8	    {
+9	      "system": "reciprocal_nn_commit",
+10	      "val_accuracy": 96.0,
+11	      "ctx_len": 6030
+12	    },
+13	    {
+14	      "system": "reasoning_recovery_commit",
+15	      "val_accuracy": 96.0,
+16	      "ctx_len": 6030
+17	    },
+18	    {
+19	      "system": "reasoning_corroborated_commit",
+20	      "val_accuracy": 96.0,
+21	      "ctx_len": 6030
+22	    },
+23	    {
+24	      "system": "multiview_rescue_commit",
+25	      "val_accuracy": 96.0,
+26	      "ctx_len": 6030
+27	    },
+28	    {
+29	      "system": "cross_view_corroboration",
+30	      "val_accuracy": 96.0,
+31	      "ctx_len": 6030
+32	    },
+33	    {
+34	      "system": "crossview_consensus_commit",
+35	      "val_accuracy": 96.0,
+36	      "ctx_len": 6030
+37	    },
+38	    {
+39	      "system": "content_posterior_commit",
+40	      "val_accuracy": 96.0,
+41	      "ctx_len": 6030
+42	    },
+43	    {
+44	      "system": "content_offmanifold_commit",
+45	      "val_accuracy": 96.0,
+46	      "ctx_len": 6030
+47	    },
+48	    {
+49	      "system": "centroid_prototype_commit",
+50	      "val_accuracy": 96.0,
+51	      "ctx_len": 6030
+52	    },
+53	    {
+54	      "system": "calibrated_content_override",
+55	      "val_accuracy": 96.0,
+56	      "ctx_len": 6030
+57	    },
+58	    {
+59	      "system": "symptom_profile_commit",
+60	      "val_accuracy": 94.0,
+61	      "ctx_len": 6030
+62	    },
+63	    {
+64	      "system": "soft_consensus_commit",
+65	      "val_accuracy": 94.0,
+66	      "ctx_len": 6030
+67	    },
+68	    {
+69	      "system": "global_content_fallback",
+70	      "val_accuracy": 94.0,
+71	      "ctx_len": 6030
+72	    },
+73	    {
+74	      "system": "distilled_keyword_commit",
+75	      "val_accuracy": 94.0,
+76	      "ctx_len": 6030
+77	    },
+78	    {
+79	      "system": "payload_focus_demos",
+80	      "val_accuracy": 92.0,
+81	      "ctx_len": 1492
+82	    },
+83	    {
+84	      "system": "no_memory",
+85	      "val_accuracy": 60.0,
+86	      "ctx_len": 191
+87	    }
+88	  ]
+89	}

@@ -1,0 +1,49 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+class SimilarityRetrieval(MemorySystem):
+    """Few-shot memory that selects demonstrations by TF-IDF cosine similarity."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+class ContrastiveFieldGuide(MemorySystem):
+    """Memory that distils per-category contrastive signatures with the LLM."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        num_cases: int = 4,
+        max_distill: int = 3,
+    ):
+        super().__init__(llm)
+        self.num_cases = num_cases  # nearest raw cases shown for grounding
+        self.max_distill = max_distill  # examples per class fed to the distiller
+        self.examples: list[dict[str, str]] = []
+        # Retrieval index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Field guide (built once, lazily, on the first prediction).
+        self._build_lock = threading.Lock()
+        self._built = False
+        self._sigs: dict[str, str] = {}
+        self._guide = ""
+        self._pre = ""  # common prefix shared by all stored inputs (boilerplate)
+        self._suf = ""  # common suffix shared by all stored inputs (boilerplate)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

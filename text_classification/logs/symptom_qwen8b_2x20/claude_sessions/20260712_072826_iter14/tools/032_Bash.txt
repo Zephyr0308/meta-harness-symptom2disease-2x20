@@ -1,0 +1,54 @@
+Bash [ERROR]
+
+command:
+rm -f /tmp/proto/frontier.py; cat > /tmp/proto/fr.py << 'PYEOF'
+import json, os, re, math
+from collections import Counter
+import numpy as np
+
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems been because able".split())
+
+def norm(s):
+    s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+def tok(t): return TOKEN_RE.findall(t.lower())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+
+def extract_field(text, field, default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except Exception: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```", text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict): return str(d.get(field,default))
+        except Exception: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and (pos==0 or text[pos-1]!="\\"): ins=not ins
+            elif not ins: depth+= 1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except Exception: pass
+    m=re.findall(r'"'+field+r'"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else default
+PYEOF
+python -c "import ast; ast.parse(open('/tmp/proto/fr.py').read()); print('fr.py parses OK')"
+
+description: Write helpers module and check syntax
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import ast; ast.parse(open('/tmp/proto/fr.py').read()); print('fr.py parses OK')
+                          ~~~~^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/proto/fr.py'

@@ -1,0 +1,96 @@
+Read: data\loaders.py
+
+offset: 43
+limit: 90
+
+--- output ---
+43	def load_mce_dataset(
+44	    task: str, split: str = "test", limit: int | None = None
+45	) -> list[dict]:
+46	    if task not in MCE_TASKS:
+47	        raise ValueError(f"Unknown MCE task: {task}. Must be one of {MCE_TASKS}")
+48	    loaders = {
+49	        "FiNER": _load_finer,
+50	        "USPTO": _load_uspto,
+51	        "Symptom2Disease": _load_symptom2disease,
+52	        "LawBench": _load_lawbench,
+53	        "AEGIS": _load_aegis,
+54	    }
+55	    return loaders[task](split, limit)
+56	
+57	
+58	def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+59	    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+60	    examples = []
+61	    for example in data:
+62	        prompt = f"""You are an expert domain problem solver.
+63	
+64	Task Context:
+65	{FINER_CONTEXT}
+66	
+67	Instructional Context:
+68	
+69	
+70	Question: {example["question"]}
+71	
+72	You MUST respond with a valid JSON object containing exactly two fields:
+73	1. "reasoning": Your step-by-step analysis (string)
+74	2. "final_answer": Your concise final answer (string)
+75	"""
+76	        examples.append(
+77	            {
+78	                "input": prompt,
+79	                "target": example["target"],
+80	                "raw_question": example["question"],
+81	                "context": "",
+82	            }
+83	        )
+84	    return examples
+85	
+86	
+87	def _load_uspto(split: str = "test", limit: int | None = None) -> list[dict]:
+88	    data = _load_jsonl(_get_mce_split_path("uspto", split), limit)
+89	    examples = []
+90	    for example in data:
+91	        prompt = f"""You are an expert organic chemist specializing in retrosynthesis analysis.
+92	
+93	Retrosynthesis Problem:
+94	{example["question"]}
+95	
+96	Strategic Context:
+97	
+98	
+99	Instructions:
+100	- Analyze the product structure and identify key functional groups and bonds
+101	- Consider the reaction type and typical disconnection strategies
+102	- Think through the retrosynthetic analysis step-by-step
+103	- Propose the most likely precursor reactants based on the reaction mechanism
+104	- Output SMILES strings separated by periods (.) for multiple reactants
+105	- Ignore atom mapping numbers in your analysis
+106	
+107	You MUST respond with a valid JSON object containing exactly two fields:
+108	1. "reasoning": Your detailed step-by-step retrosynthetic analysis, including:
+109	   - Product structure analysis (key functional groups, stereochemistry, etc.)
+110	   - Reaction type identification and typical mechanisms
+111	   - Disconnection strategy and bond-breaking analysis
+112	   - Proposed precursor structures and why they make sense
+113	   - Verification that the forward reaction would yield the product
+114	2. "final_answer": The SMILES string(s) of precursor reactants ONLY, separated by periods if multiple reactants (e.g., "CC(=O)Cl.c1ccccc1O")
+115	
+116	Example response format:
+117	{{
+118	  "reasoning": "Your step-by-step retrosynthetic analysis... (less than 200 words)",
+119	  "final_answer": "O=C=O.c1ccc(CO)cc1.C1CNCC1O"
+120	}}"""
+121	        examples.append(
+122	            {
+123	                "input": prompt,
+124	                "target": example["target"],
+125	                "raw_question": example["question"],
+126	                "context": "",
+127	            }
+128	        )
+129	    return examples
+130	
+131	
+132	def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:

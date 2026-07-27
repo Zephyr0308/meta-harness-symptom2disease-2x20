@@ -1,0 +1,15 @@
+Edit: agents\dense_symptom_retrieval.py
+
+replace_all: False
+old_string:
+    def get_context_length(self) -> int:
+        return len(self._format(self.examples[: self.k]))
+
+new_string:
+    def get_context_length(self) -> int:
+        self._ensure_index()  # ensure affixes are detected before stripping
+        return len(self._format(self.examples[: self.k]))
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dense_symptom_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

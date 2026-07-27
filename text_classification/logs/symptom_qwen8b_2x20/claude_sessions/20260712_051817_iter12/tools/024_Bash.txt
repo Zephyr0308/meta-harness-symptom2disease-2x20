@@ -1,0 +1,8 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && timeout 5 bash -c 'curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/v1/models 2>/dev/null' || echo "NO_LLM_ENDPOINT (expected during analysis)"
+
+
+--- output ---
+200

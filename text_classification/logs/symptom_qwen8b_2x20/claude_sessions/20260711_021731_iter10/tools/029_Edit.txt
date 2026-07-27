@@ -1,0 +1,72 @@
+Edit: agents\discriminative_term_retrieval.py [ERROR]
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+new_string:
+"""Discriminative-Term Retrieval - label-aware term weighting for sharper demos.
+
+Builds on the retrieval-reliability-router frontier and keeps its whole decision
+structure byte-for-byte: the reliability gate (drop demos on the low-signal tail),
+the demo prompt, the no-demo prompt, and the snap/corroboration/hedge/fallback commit
+layer. On the no-demo tail nothing changes at all.
+
+Novel mechanism vs the frontier: the retrieval space is made LABEL-AWARE. Every prior
+system in this repo ranked neighbours by UNSUPERVISED lexical similarity (word TF-IDF,
+BM25, char-ngram, MMR). But in this task each input embeds a large constant scaffold -
+the task instructions AND the full option list - that is identical across every stored
+case, so plain IDF (which only sees corpus rarity) leaves those corpus-constant tokens
+contributing to every similarity and dilutes the short, discriminative payload. This
+system instead weights each term by how CLASS-DISCRIMINATIVE it is:
+
+    weight(t) = idf(t) * (floor + concentration(t))
+
+where concentration(t) = 1 - H_norm, and H_norm is the label-entropy of the cases that
+contain t, normalised by log(#classes). A term that occurs across all classes equally
+(the option list, generic narrative words) has concentration -> 0 and is pushed toward
+the floor; a term concentrated in one/few classes (a hallmark symptom) has
+concentration -> 1 and is boosted. The signal is derived purely from the learned
+(input,label) pairs, so it is fully general and dataset-agnostic.
+
+Integration is deliberately conservative to isolate the change: the RELIABILITY GATE
+still runs on the ORIGINAL unsupervised TF-IDF space, so the demo-vs-no-demo routing
+decision is byte-identical to the 90% frontier (zero routing regression). Only WHICH
+demonstrations are shown on the reliable path - and which neighbours corroborate the
+committed answer - come from the discriminative space. Offline leave-one-out over the
+stored cases: nearest-neighbour label accuracy 0.70 -> 0.765 and true-class recall@8
+0.89 -> 0.95, so the reliable path sees sharper, higher-recall evidence.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

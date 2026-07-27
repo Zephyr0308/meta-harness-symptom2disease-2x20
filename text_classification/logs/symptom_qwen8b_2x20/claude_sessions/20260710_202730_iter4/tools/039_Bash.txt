@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cp agents/similarity_retrieval.py agents/guarded_commit_retrieval.py && echo "copied"
+
+description: Copy frontier system as base for candidate 1
+
+--- output ---
+copied

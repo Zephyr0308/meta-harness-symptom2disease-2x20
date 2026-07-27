@@ -1,0 +1,15 @@
+Read: agents\coverage_anchored_tail.py
+
+limit: 10
+
+--- output ---
+1	"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+2	
+3	Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+4	byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+5	layer) for the case where retrieval is reliable.
+6	
+7	Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+8	query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+9	system in this line always feeds the k nearest cases to the model. But retrieval is
+10	not always trustworthy: for some queries the neighbourhood is a flat, low-similarity

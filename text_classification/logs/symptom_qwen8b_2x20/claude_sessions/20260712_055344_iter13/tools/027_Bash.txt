@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && find . -name "memory_system.py" -o -name "llm.py" | grep -v pycache
+
+description: Locate memory_system.py and llm.py
+
+--- output ---
+./llm.py
+./memory_system.py

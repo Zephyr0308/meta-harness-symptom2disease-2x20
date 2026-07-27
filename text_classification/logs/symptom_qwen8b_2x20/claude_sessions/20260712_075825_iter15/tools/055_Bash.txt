@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; export PYTHONPATH="<LOCAL_REPO>\reference_examples"; for m in rank_fusion_retrieval cross_view_corroboration; do echo "=== $m ==="; "$PY" -c "from text_classification.agents.$m import *; print('$m import OK')" 2>&1 | tail -6; done
+
+description: Validate both candidate imports
+
+--- output ---
+=== rank_fusion_retrieval ===
+rank_fusion_retrieval import OK
+=== cross_view_corroboration ===
+cross_view_corroboration import OK

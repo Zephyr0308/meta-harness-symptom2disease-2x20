@@ -1,0 +1,94 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== llm.py __call__ / generate / temperature ==="
+grep -nE "def __call__|def generate|system_prompt|temperature|kwargs|def __init__" llm.py | head -40
+echo ""
+echo "=== how inner_loop builds llm callable passed to memory ==="
+sed -n '300,345p' inner_loop.py
+
+description: Inspect LLM call signature and inner_loop wiring
+
+--- output ---
+=== llm.py __call__ / generate / temperature ===
+131:    def __call__(self, prompt: str) -> str: ...
+137:    def __init__(
+166:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+172:            "system_prompt": system_prompt,
+174:            "kwargs": kwargs,
+205:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+208:        if system_prompt:
+209:            messages.append({"role": "system", "content": system_prompt})
+212:        call_kwargs = dict(kwargs)
+213:        call_kwargs["timeout"] = 600.0
+215:            call_kwargs["base_url"] = self.api_base
+216:            call_kwargs.setdefault("api_key", self.api_key or "local")
+218:            call_kwargs["api_key"] = self.api_key
+221:        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+254:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+256:        cache_path = self._cache_path(prompt, system_prompt, kwargs)
+261:        result = self._call_completion(prompt, system_prompt, kwargs)
+271:    def generate(self, prompts, system_prompt: str | None = None, **kwargs):
+273:            return [[self._generate_one(prompts, system_prompt, kwargs)]]
+282:                self._generate_one, prompt, system_prompt, kwargs
+295:    def __init__(
+300:        temperature: float | None = None,
+307:        if temperature is not None:
+308:            self.temperature = temperature
+310:            self.temperature = 1.0
+312:            self.temperature = 0.0
+318:        self._model_kwargs: dict[str, Any] = {
+319:            "temperature": self.temperature,
+323:        self._system_prompt = "Reasoning: medium" if self.is_gpt_oss else None
+370:    def __call__(self, prompt: str) -> str:
+375:            prompt, system_prompt=self._system_prompt, **self._model_kwargs
+414:            prompts, system_prompt=self._system_prompt, **self._model_kwargs
+
+=== how inner_loop builds llm callable passed to memory ===
+        collect_trajectory: Whether to collect full trajectory (disable for memory efficiency)
+        mode: "online" or "offline"
+            - online: predict first, then update with feedback (single pass)
+            - offline: train with ground truth visible, can run multiple epochs
+        num_epochs: Number of epochs for offline mode (ignored in online mode)
+        val_examples: Validation examples for early stopping in offline mode
+        skip_train_eval: Skip final train eval in offline mode (val-only evolve runs)
+    """
+    if mode == "offline":
+        return _run_offline_loop(
+            memory=memory,
+            examples=examples,
+            check_answer=check_answer,
+            num_epochs=num_epochs,
+            batch_size=batch_size,
+            max_workers=max_workers,
+            logger=logger,
+            step_offset=step_offset,
+            collect_trajectory=collect_trajectory,
+            val_examples=val_examples,
+            skip_train_eval=skip_train_eval,
+        )
+    # Online mode (default): predict batch → learn from batch
+    correct = 0
+    trajectory = [] if collect_trajectory else None
+
+    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+        t0 = time.time()
+        pred, meta = memory.predict(ex["input"])
+        prompt_info = memory.get_last_prompt_info()
+        return idx, ex, pred, meta, prompt_info, time.time() - t0
+
+    for batch_start in range(0, len(examples), batch_size):
+        batch = examples[batch_start : batch_start + batch_size]
+
+        # PHASE 1: PREDICT (parallel within batch)
+        if batch_size == 1:
+            pred_results = [predict_one(0, batch[0])]
+        else:
+            pred_results = []
+            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+                futures = {
+                    exe.submit(predict_one, i, ex): i for i, ex in enumerate(batch)
+                }
+                for future in as_completed(futures):
+                    pred_results.append(future.result())

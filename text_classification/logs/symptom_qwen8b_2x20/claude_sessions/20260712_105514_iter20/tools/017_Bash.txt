@@ -1,0 +1,103 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===cache dir==="; ls -la ~/.cache/text-classification/litellm 2>/dev/null | head; echo "count:"; ls ~/.cache/text-classification/litellm 2>/dev/null | wc -l; echo "===llm.py cache internals==="; sed -n '150,230p' llm.py
+
+description: Inspect LLM cache directory and cache key logic
+
+--- output ---
+===cache dir===
+total 40384
+drwxr-xr-x 1 fader 197609     0 Jul 12 16:34 .
+drwxr-xr-x 1 fader 197609     0 Jun 26 23:16 ..
+-rw-r--r-- 1 fader 197609   827 Jul 11 00:52 0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json
+-rw-r--r-- 1 fader 197609   632 Jul 10 18:09 0010c89b1eacc34d2cb78ac2245e467e3eaf84eedb9fabe4b71662b0a7ac1359.json
+-rw-r--r-- 1 fader 197609   169 Jul 10 23:10 00184f5620942fbb3071808733ce5b1c254f02f7f9846fbdd548c103b9e8ee10.json
+-rw-r--r-- 1 fader 197609   748 Jul 10 03:38 002098f285dcc0cc5191840e9cf0babca2b85d81354302ea1bb7bcf1cc606b7f.json
+-rw-r--r-- 1 fader 197609  2692 Jul 11 02:24 0025ae74b425dc21dd336e5f9dc34274ea5fb588c8f1ae163fd95baa80e2db66.json
+-rw-r--r-- 1 fader 197609  1450 Jul  4 19:11 002b8c2c5a7969ed8da9a7266b39eb6ad1170b6f923e35f1771fcc1f36ae7ea6.json
+-rw-r--r-- 1 fader 197609   113 Jul 10 23:42 0039181a96a30a3d20010a6ba5f8eed43b57b99916005e59754e4a422888ec7d.json
+count:
+10069
+===llm.py cache internals===
+        self.total_cost = 0.0
+        self._usage_lock = threading.Lock()
+        self._cache_lock = threading.Lock()
+        self._executor = ThreadPoolExecutor(max_workers=max_concurrent)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    def __exit__(self, *exc):
+        self._executor.shutdown(wait=True)
+        return False
+
+    def _normalized_model(self) -> str:
+        if self.api_base and not self.model.startswith(KNOWN_PROVIDER_PREFIXES):
+            return f"openai/{self.model}"
+        return self.model
+
+    def _cache_path(
+        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+    ) -> Path:
+        payload = {
+            "version": CACHE_VERSION,
+            "model": self._normalized_model(),
+            "api_base": self.api_base,
+            "system_prompt": system_prompt,
+            "prompt": prompt,
+            "kwargs": kwargs,
+        }
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        return CACHE_DIR / f"{digest}.json"
+
+    def _load_cache(self, path: Path) -> dict[str, Any] | None:
+        if not path.exists():
+            return None
+        try:
+            return json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def _save_cache(self, path: Path, payload: dict[str, Any]) -> None:
+        tmp = path.with_suffix(".tmp")
+        try:
+            with self._cache_lock:
+                tmp.write_text(json.dumps(payload))
+                tmp.replace(path)
+        except OSError:
+            pass
+
+    @retry(
+        retry=retry_if_exception(_is_retryable),
+        wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+        stop=stop_after_attempt(6),
+        reraise=True,
+    )
+    def _call_completion(
+        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
+        call_kwargs = dict(kwargs)
+        call_kwargs["timeout"] = 600.0
+        if self.api_base:
+            call_kwargs["base_url"] = self.api_base
+            call_kwargs.setdefault("api_key", self.api_key or "local")
+        elif self.api_key is not None:
+            call_kwargs["api_key"] = self.api_key
+
+        model = self._normalized_model()
+        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+        content = _extract_content(response)
+
+        usage = getattr(response, "usage", None)
+        input_tokens = getattr(usage, "prompt_tokens", None)
+        output_tokens = getattr(usage, "completion_tokens", None)
+        if input_tokens is None:
+            try:
+                input_tokens = token_counter(model=model, messages=messages)
+            except Exception:

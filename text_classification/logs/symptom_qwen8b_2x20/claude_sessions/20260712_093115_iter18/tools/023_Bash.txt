@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | head -3
+echo "--- find venvs ---"
+ls -d .venv 2>/dev/null; ls -d ../../.venv 2>/dev/null
+find . -maxdepth 3 -name "python.exe" -path "*Scripts*" 2>/dev/null | head
+echo "--- uv location ---"
+ls ~/.local/bin/uv* 2>/dev/null; ls /c<LOCAL_USER>/.cargo/bin/uv* 2>/dev/null
+find /c<LOCAL_USER> -maxdepth 4 -name "uv.exe" 2>/dev/null | head
+
+description: Check numpy availability and find venv/uv
+
+--- output ---
+numpy 2.4.2
+--- find venvs ---
+--- uv location ---

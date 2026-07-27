@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; echo "--- init files ---"; ls __init__.py agents/__init__.py 2>/dev/null; echo "--- pyproject name ---"; grep -E "^name|^\[project\]|packages|package-dir" pyproject.toml | head; echo "--- test import via parent on path ---"; cd ..; python -c "import sys; from text_classification.agents.reasoning_recovery_commit import ReasoningRecoveryCommit; print('IMPORT_OK')" 2>&1 | tail -5
+
+description: Verify package structure and import method
+
+--- output ---
+--- init files ---
+__init__.py
+agents/__init__.py
+--- pyproject name ---
+[project]
+name = "text-classification"
+--- test import via parent on path ---
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

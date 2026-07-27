@@ -1,0 +1,104 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto12.py << 'PYEOF'
+import sys, os, json, types, re, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); matW=s._mat; K=8
+labels=np.array([norm(e["target"]) for e in s.examples])
+SW=matW@matW.T; np.fill_diagonal(SW,-1.0)
+
+# strip boilerplate: use raw_question payload
+payload=[e.get("raw_question",e["input"]) for e in s.examples]
+# char 3-5 gram tfidf
+def chargrams(t):
+    t=re.sub(r"\s+"," ",t.lower()); g=[]
+    for n in (3,4,5):
+        for i in range(len(t)-n+1): g.append(t[i:i+n])
+    return g
+from collections import Counter as C
+dfc=C()
+toks=[chargrams(p) for p in payload]
+for tk in toks:
+    for g in set(tk): dfc[g]+=1
+idf={g:math.log((N+1)/(c+1))+1 for g,c in dfc.items()}
+vocab={g:i for i,g in enumerate(idf)}
+matC=np.zeros((N,len(vocab)),dtype=np.float32)
+for r,tk in enumerate(toks):
+    for g,c in C(tk).items():
+        matC[r,vocab[g]]=(1+math.log(c))*idf[g]
+    nrm=np.linalg.norm(matC[r]);
+    if nrm>0: matC[r]/=nrm
+SC=matC@matC.T; np.fill_diagonal(SC,-1.0)
+# centroids in word space
+classes=sorted(set(labels)); cidx={c:i for i,c in enumerate(classes)}
+def loo_centroids(exclude):
+    cent={}
+    for c in classes:
+        v=np.zeros(matW.shape[1])
+        for i in range(N):
+            if i!=exclude and labels[i]==c: v+=matW[i]
+        nrm=np.linalg.norm(v); cent[c]=v/nrm if nrm>0 else v
+    return cent
+
+m=8
+def views_backing(i):
+    # returns set of labels backed by each view for query i (LOO)
+    # char: labels in char top-K
+    cbak=set(labels[j] for j in np.argsort(-SC[i])[:K])
+    # reciprocal (word): labels x with i in x word top-m
+    rbak=set(labels[x] for x in range(N) if x!=i and i in np.argsort(-SW[x])[:m])
+    # centroid (word): top-2 nearest class centroids
+    cent=loo_centroids(i)
+    aff=sorted(((float(matW[i]@cent[c]),c) for c in classes),reverse=True)
+    centbak=set(c for _,c in aff[:2])
+    return cbak,rbak,centbak
+
+# off-manifold recall + selectivity for union vs consensus
+off_true_union=off_true_cons=0; off=0
+onm_wrong_union=onm_wrong_cons=0; onm=0
+for i in range(N):
+    wtop=set(labels[j] for j in np.argsort(-SW[i])[:K]); true=labels[i]
+    cbak,rbak,centbak=views_backing(i)
+    votes=lambda l:(l in cbak)+(l in rbak)+(l in centbak)
+    if true not in wtop:
+        off+=1
+        off_true_union+=(votes(true)>=1); off_true_cons+=(votes(true)>=2)
+    else:
+        onm+=1
+        wl=(cbak|rbak|centbak)-{true}
+        onm_wrong_union+=sum(1 for l in wl if votes(l)>=1)
+        onm_wrong_cons+=sum(1 for l in wl if votes(l)>=2)
+print(f"off-manifold cases: {off}")
+print(f"  UNION (>=1 view) true-recall:     {off_true_union}/{off}")
+print(f"  CONSENSUS (>=2 view) true-recall:  {off_true_cons}/{off}")
+print(f"on-manifold selectivity (avg WRONG labels backed / query):")
+print(f"  UNION:     {onm_wrong_union/onm:.2f}")
+print(f"  CONSENSUS: {onm_wrong_cons/onm:.2f}")
+PYEOF
+python _proto12.py 2>&1 | tail -10
+
+description: Prototype 2-of-3 consensus vs union: recall and precision
+
+--- output ---
+off-manifold cases: 22
+  UNION (>=1 view) true-recall:     14/22
+  CONSENSUS (>=2 view) true-recall:  7/22
+on-manifold selectivity (avg WRONG labels backed / query):
+  UNION:     5.03
+  CONSENSUS: 1.48

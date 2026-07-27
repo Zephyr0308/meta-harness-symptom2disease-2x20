@@ -1,0 +1,104 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat >> /tmp/proto.py << 'PYEOF'
+
+print("\n=== CANDIDATE 1: Wilson-style store editing ===")
+def loo_labels(M):
+    """Return for each i the ordered neighbour labels (full store minus self)."""
+    out=[]
+    for i in range(N):
+        s=M@M[i]; s[i]=-1e9
+        order=np.argsort(-s)[:K]
+        out.append([labs[j] for j in order])
+    return out
+NL=loo_labels(Mb)
+def edit_mask(rule):
+    keep=np.ones(N,dtype=bool)
+    for i in range(N):
+        nl=NL[i]; cnt=Counter(nl); sup=cnt.get(labs[i],0)
+        if rule=="strict":  # own label not the plurality
+            mx=max(cnt.values()); plur=[l for l in nl if cnt[l]==mx][0]
+            if plur!=labs[i]: keep[i]=False
+        elif rule=="zero":  # zero support (off-manifold example)
+            if sup==0: keep[i]=False
+        elif rule=="weak":  # top-1 disagrees AND support<=1
+            if nl[0]!=labs[i] and sup<=1: keep[i]=False
+    return keep
+for rule in ["zero","weak","strict"]:
+    m=edit_mask(rule)
+    print(f"  rule={rule}: edited {np.sum(~m)}/{N} kept {np.sum(m)}")
+    loo_eval(Mb, active_mask=m, tag=f"edited-{rule}")
+
+print("\n=== CANDIDATE 2: supervised label-aware term weighting ===")
+lab_idx={l:i for i,l in enumerate(sorted(set(labs)))}
+C=len(lab_idx)
+# per-term label distribution over docs CONTAINING the term (binary presence)
+def term_stats():
+    conc={}; mi={}
+    py=np.array([labs.count(l) for l in sorted(set(labs))],dtype=float); py/=py.sum()
+    for w in vocab:
+        docs=[i for i in range(N) if w in set(toks[i])]
+        cl=Counter(labs[i] for i in docs)
+        tot=sum(cl.values())
+        p=np.array([cl.get(l,0)/tot for l in sorted(set(labs))])
+        nz=p[p>0]
+        H=-(nz*np.log(nz)).sum()
+        conc[w]=1.0 - H/math.log(C)      # 1=single class, 0=uniform across classes
+        # MI(presence; Y): term present in tot/N docs
+        pt=tot/N
+        mival=0.0
+        for li,l in enumerate(sorted(set(labs))):
+            # present & label
+            p_pl=cl.get(l,0)/N
+            if p_pl>0: mival+=p_pl*math.log(p_pl/(pt*py[li]))
+            # absent & label
+            n_abs=py[li]*N - cl.get(l,0)
+            p_al=n_abs/N
+            if p_al>0 and (1-pt)>0: mival+=p_al*math.log(p_al/((1-pt)*py[li]))
+        mi[w]=max(mival,0.0)
+    return conc,mi
+conc,mi=term_stats()
+# show what gets down/up weighted
+srt=sorted(vocab,key=lambda w:conc[w])
+print("  lowest concentration (downweighted):", [w for w in srt[:12]])
+print("  highest concentration (upweighted):", [w for w in srt[-12:]])
+
+mxmi=max(mi.values()) or 1.0
+for tag,factor in [
+    ("conc_x(1+2c)", {w: idf[w]*(1+2*conc[w]) for w in vocab}),
+    ("conc_x(0.3+c)",{w: idf[w]*(0.3+conc[w]) for w in vocab}),
+    ("conc_only",    {w: idf[w]*(conc[w]) for w in vocab}),
+    ("mi_x(1+3mi/mx)",{w: idf[w]*(1+3*mi[w]/mxmi) for w in vocab}),
+    ("idf_x_conc^2", {w: idf[w]*(0.2+conc[w]**2) for w in vocab}),
+]:
+    M=build(factor)
+    loo_eval(M, tag=tag)
+PYEOF
+python /tmp/proto.py 2>&1 | tail -30
+
+description: Prototype Wilson editing and supervised term weighting variants
+
+--- output ---
+N=200 vocab=667 labels=22
+== BASELINE frontier TF-IDF ==
+  [baseline] top1=0.700 recall@8=0.890 plurality=0.650
+  tokens present in ALL 200 docs (constant/boilerplate): 65
+  e.g. ['a', 'allergy', 'an', 'analyze', 'and', 'are', 'arthritis', 'asthma', 'based', 'bronchial', 'by', 'cervical', 'chicken', 'cold', 'common', 'dengue', 'diabetes', 'diagnoses', 'diagnosis', 'diagnostician', 'disease', 'drug', 'example', 'expert', 'final']
+
+=== CANDIDATE 1: Wilson-style store editing ===
+  rule=zero: edited 22/200 kept 178
+  [edited-zero] top1=0.695 recall@8=0.875 plurality=0.635
+  rule=weak: edited 39/200 kept 161
+  [edited-weak] top1=0.715 recall@8=0.865 plurality=0.600
+  rule=strict: edited 70/200 kept 130
+  [edited-strict] top1=0.650 recall@8=0.780 plurality=0.540
+
+=== CANDIDATE 2: supervised label-aware term weighting ===
+  lowest concentration (downweighted): ['i', 'example', 'medical', 'name', 'the', 'tract', 'format', 'expert', 'ulcer', 'possible', 'fungal', 'malaria']
+  highest concentration (upweighted): ['worry', 'migraines', 'trembling', 'everything', 'woozy', 'straight', 'pounding', 'leg', 'bruise', 'miserable', 'nauseated', 'tastes']
+  [conc_x(1+2c)] top1=0.760 recall@8=0.945 plurality=0.705
+  [conc_x(0.3+c)] top1=0.765 recall@8=0.950 plurality=0.700
+  [conc_only] top1=0.785 recall@8=0.950 plurality=0.695
+  [mi_x(1+3mi/mx)] top1=0.750 recall@8=0.900 plurality=0.680
+  [idf_x_conc^2] top1=0.775 recall@8=0.935 plurality=0.695

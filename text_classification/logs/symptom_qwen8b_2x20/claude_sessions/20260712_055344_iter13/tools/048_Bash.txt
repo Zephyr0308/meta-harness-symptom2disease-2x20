@@ -1,0 +1,58 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/proto/test_c1.py << 'PYEOF'
+import sys, types, json
+from collections import Counter
+# permissive litellm stub
+m=types.ModuleType("litellm")
+m.completion=lambda *a,**k:None
+m.completion_cost=lambda *a,**k:0.0
+m.token_counter=lambda *a,**k:0
+class _Exc(Exception): pass
+m.exceptions=types.SimpleNamespace(RateLimitError=_Exc, APIError=_Exc, Timeout=_Exc, APIConnectionError=_Exc, ServiceUnavailableError=_Exc, InternalServerError=_Exc)
+def _getattr(name): return lambda *a,**k: None
+m.__getattr__=_getattr
+sys.modules["litellm"]=m
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+
+sys_ = ContentPosteriorCommit(lambda p: "")
+state=open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read()
+sys_.set_state(state)
+EX=sys_.examples
+sys_._ensure_index()
+reg=fix=0; fired_ex=None
+for e in EX:
+    nbrs,_=sys_._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    cnt=Counter(sys_._norm(x) for x in nl); T=e["target"]
+    if sys_._norm(T) not in cnt: continue
+    out,info=sys_._posterior_gate(T, nbrs, e["input"])
+    if sys_._norm(out)!=sys_._norm(T): reg+=1
+    wrong=[l for l in nl if sys_._norm(l)!=sys_._norm(T)]
+    if wrong:
+        A=Counter(wrong).most_common(1)[0][0]
+        out2,info2=sys_._posterior_gate(A, nbrs, e["input"])
+        if sys_._norm(out2)==sys_._norm(T):
+            fix+=1
+            if fired_ex is None: fired_ex=info2
+print(f"[C1 _posterior_gate, real retrieval] regressions={reg}  fixes(wrong->true)={fix}")
+print("example fired flip:", fired_ex)
+print("has both gates:", hasattr(sys_,"_posterior_gate"), hasattr(sys_,"_profile_gate"))
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/test_c1.py
+
+description: Unit-test C1 posterior gate with permissive litellm stub
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto\test_c1.py", line 14, in <module>
+    from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>/reference_examples\text_classification\llm.py", line 17, in <module>
+    from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+ModuleNotFoundError: No module named 'openai_harmony'

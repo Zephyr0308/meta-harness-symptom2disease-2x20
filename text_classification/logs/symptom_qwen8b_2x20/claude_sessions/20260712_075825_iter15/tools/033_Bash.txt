@@ -1,0 +1,11 @@
+Bash
+
+command:
+rm -rf /tmp/proto; cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; cp reasoning_recovery_commit.py rank_fusion_retrieval.py; cp reasoning_recovery_commit.py cross_view_corroboration.py; echo "copied"; ls -la rank_fusion_retrieval.py cross_view_corroboration.py
+
+description: Clean prototype dir and copy frontier base for both candidates
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 28831 Jul 12 15:48 cross_view_corroboration.py
+-rw-r--r-- 1 fader 197609 28831 Jul 12 15:48 rank_fusion_retrieval.py

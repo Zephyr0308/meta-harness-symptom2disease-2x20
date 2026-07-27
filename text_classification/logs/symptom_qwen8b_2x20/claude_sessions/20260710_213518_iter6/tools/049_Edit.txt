@@ -1,0 +1,14 @@
+Edit: agents\corroboration_gated_commit.py
+
+replace_all: False
+old_string:
+class GuardedCommitRetrieval(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-grounded answer-commitment layer."""
+
+new_string:
+class CorroborationGatedCommit(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-corroboration-gated commitment layer."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\corroboration_gated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

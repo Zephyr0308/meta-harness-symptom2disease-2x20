@@ -1,0 +1,54 @@
+Read: agents\distilled_keyword_commit.py
+
+offset: 598
+limit: 75
+
+--- output ---
+598	            mode = "no-demo"
+599	            route = "no_demos"
+600	        return final, {
+601	            "full_response": response,
+602	            "raw_answer": raw,
+603	            "resolution": mode,
+604	            "route": route,
+605	            "profile_gate": gate_info,
+606	            "top_sim": round(sims[0], 4) if sims else None,
+607	            "num_retrieved": len(neighbors),
+608	        }
+609	
+610	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+611	        for r in batch_results:
+612	            ex = {"input": r["input"], "target": r["ground_truth"]}
+613	            if "raw_question" in r:
+614	                ex["raw_question"] = r["raw_question"]
+615	            self.examples.append(ex)
+616	            lab = r["ground_truth"]
+617	            nlab = self._norm(lab)
+618	            if nlab not in self._label_norm:
+619	                self._labels.append(lab)
+620	                self._label_norm[nlab] = lab
+621	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+622	
+623	    def get_context_length(self) -> int:
+624	        return len(self._format(self.examples[: self.k]))
+625	
+626	    def get_state(self) -> str:
+627	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+628	
+629	    def set_state(self, state: str) -> None:
+630	        data = json.loads(state)
+631	        self.examples = data.get("examples", [])
+632	        self.k = data.get("k", self.k)
+633	        self._labels = []
+634	        self._label_norm = {}
+635	        for e in self.examples:
+636	            lab = e["target"]
+637	            nlab = self._norm(lab)
+638	            if nlab not in self._label_norm:
+639	                self._labels.append(lab)
+640	                self._label_norm[nlab] = lab
+641	        self._mat = None
+642	        self._index_n = -1
+643	        self._profile_cache = {}
+644	        self._profile_n = -1
+645	

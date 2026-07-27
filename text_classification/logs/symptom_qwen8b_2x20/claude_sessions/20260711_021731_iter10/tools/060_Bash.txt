@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > logs/symptom_qwen8b_2x20/pending_eval.json << 'EOF'
+{
+  "iteration": 10,
+  "candidates": [
+    {
+      "name": "discriminative_term_retrieval",
+      "file": "agents/discriminative_term_retrieval.py",
+      "hypothesis": "Plain TF-IDF retrieval is diluted by the corpus-constant scaffold (task instructions + the full option list appear verbatim in EVERY stored case) plus generic narrative, so demonstrations are chosen partly on non-discriminative tokens. Weighting each term by its class-CONCENTRATION (1 - normalised label-entropy of the cases containing it, so uniform-across-class tokens -> ~0 and single-class hallmark tokens -> ~1) and selecting the reliable-path demos + corroboration set in that discriminative space, while keeping the reliability gate on the ORIGINAL TF-IDF space so routing is byte-identical to the frontier, yields sharper higher-recall evidence (offline LOO over the 200-case store: nearest-neighbour label accuracy 0.70->0.765, true-class recall@8 0.89->0.95) and recovers reliable-path confusable-pair errors. This is the first system to use the LABEL signal in retrieval. Refuted if val <= 90.0 (retrieval_reliability_router / pairwise_runoff_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "retrieval_reliability_router",
+      "components": ["supervised-retrieval", "label-aware-weighting", "term-concentration", "class-discriminative-tfidf", "boilerplate-damping", "demo-selection", "gate-on-baseline-space", "corroboration-commit"]
+    },
+    {
+      "name": "discriminative_overlap_retrieval",
+      "file": "agents/discriminative_overlap_retrieval.py",
+      "hypothesis": "A DIFFERENT label-aware retriever - sparse discriminative keyword-SET overlap - beats both plain TF-IDF and dense concentration-reweighting: keep only tokens whose class-concentration exceeds a floor (dropping the constant option list + generic narrative), represent each case as the SET of its discriminative tokens (presence, not term-frequency, no length normalisation), and score a case by the conc*idf MASS of the discriminative tokens it shares with the query. Match strength becomes 'how many high-signal cues do the two cases share', independent of verbosity, giving the sharpest neighbourhoods measured (offline LOO: nearest-neighbour label accuracy 0.70->0.80, true-class recall@8 0.89->0.965). Routing stays byte-identical to the frontier (gate on the original TF-IDF space) and a query with no discriminative tokens falls back to unsupervised TF-IDF, so it cannot degenerate. Refuted if val <= 90.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "retrieval_reliability_router",
+      "components": ["supervised-retrieval", "discriminative-keyword-set", "sparse-overlap", "presence-based-match", "length-invariant", "inverted-index", "unsupervised-fallback", "gate-on-baseline-space"]
+    }
+  ]
+}
+EOF
+echo "=== validate JSON ==="; python -c "import json; d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json')); print('iteration', d['iteration']); print('candidates:', [c['name'] for c in d['candidates']]); print('axes:', [c['axis'] for c in d['candidates']]); print('files exist:', all(__import__('os').path.exists(c['file']) for c in d['candidates']))"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+=== validate JSON ===
+iteration 10
+candidates: ['discriminative_term_retrieval', 'discriminative_overlap_retrieval']
+axes: ['exploitation', 'exploration']
+files exist: True

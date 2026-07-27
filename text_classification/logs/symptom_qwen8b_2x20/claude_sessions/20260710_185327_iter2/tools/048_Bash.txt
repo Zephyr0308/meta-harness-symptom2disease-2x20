@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== how benchmark runs inner_loop (save/load memory, val/test) ==="; grep -n "save-memory\|load-memory\|val-output\|test-output\|save_memory\|load_memory\|inner_loop\|get_context_length\|skip_train_eval\|--force" benchmark.py | head -40
+
+description: Inspect benchmark.py invocation flow
+
+--- output ---
+=== how benchmark runs inner_loop (save/load memory, val/test) ===
+39:MAX_WORKERS = _CONFIG["inner_loop"].get("max_workers")
+484:                        "text_classification.inner_loop",
+495:                        "--val-output",
+497:                        "--save-memory",
+573:                        "text_classification.inner_loop",
+584:                        "--load-memory",
+586:                        "--test-output",
+794:        default=_CONFIG["inner_loop"].get("mode", "online"),
+799:        default=_CONFIG["inner_loop"].get("num_epochs", 1),
+804:        default=_CONFIG["inner_loop"].get("temperature"),

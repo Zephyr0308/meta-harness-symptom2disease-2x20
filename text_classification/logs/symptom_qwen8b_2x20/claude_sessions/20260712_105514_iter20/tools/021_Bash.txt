@@ -1,0 +1,140 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===provider.generate + cache use==="; sed -n '230,360p' llm.py
+
+description: Inspect provider.generate and cache-read path
+
+--- output ---
+===provider.generate + cache use===
+            except Exception:
+                input_tokens = 0
+        if output_tokens is None:
+            try:
+                output_tokens = token_counter(model=model, text=content)
+            except Exception:
+                output_tokens = 0
+
+        if self.api_base:
+            cost = 0.0
+        else:
+            try:
+                cost = float(completion_cost(completion_response=response) or 0.0)
+            except Exception:
+                cost = 0.0
+
+        return {
+            "content": content,
+            "input_tokens": int(input_tokens or 0),
+            "output_tokens": int(output_tokens or 0),
+            "cost": cost,
+        }
+
+    def _generate_one(
+        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+    ) -> str:
+        cache_path = self._cache_path(prompt, system_prompt, kwargs)
+        cached = self._load_cache(cache_path)
+        if cached is not None:
+            return cached["content"]
+
+        result = self._call_completion(prompt, system_prompt, kwargs)
+        self._save_cache(cache_path, result)
+
+        with self._usage_lock:
+            self.total_input_tokens += result["input_tokens"]
+            self.total_output_tokens += result["output_tokens"]
+            self.total_cost += result["cost"]
+
+        return result["content"]
+
+    def generate(self, prompts, system_prompt: str | None = None, **kwargs):
+        if isinstance(prompts, str):
+            return [[self._generate_one(prompts, system_prompt, kwargs)]]
+
+        prompts = list(prompts)
+        if not prompts:
+            return []
+
+        results = [None] * len(prompts)
+        futures = {
+            self._executor.submit(
+                self._generate_one, prompt, system_prompt, kwargs
+            ): idx
+            for idx, prompt in enumerate(prompts)
+        }
+        for future in as_completed(futures):
+            idx = futures[future]
+            results[idx] = future.result()
+        return [[content] for content in results]
+
+
+class LLM:
+    """LLM caller backed by litellm. Handles caching, batching, retries."""
+
+    def __init__(
+        self,
+        model: str = "openrouter/openai/gpt-oss-120b",
+        api_key: str | None = None,
+        api_base: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int = 16384,
+        max_workers: int = 32,
+    ):
+        self.model = model
+        self.is_gpt_oss = "gpt-oss" in model.lower()
+
+        if temperature is not None:
+            self.temperature = temperature
+        elif "gpt-5" in model or self.is_gpt_oss:
+            self.temperature = 1.0
+        else:
+            self.temperature = 0.0
+
+        if api_base is not None and not self.is_gpt_oss and max_tokens > 4096:
+            max_tokens = 4096
+        self.max_tokens = max_tokens
+
+        self._model_kwargs: dict[str, Any] = {
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+
+        self._system_prompt = "Reasoning: medium" if self.is_gpt_oss else None
+
+        if api_base is None and max_workers > 4:
+            max_workers = 4
+        self._provider = ProviderLLM(
+            model=model,
+            max_concurrent=max_workers,
+            api_key=api_key,
+            api_base=api_base,
+        )
+
+        self._usage_lock = threading.Lock()
+        self.total_calls = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        if hasattr(self._provider, "__exit__"):
+            self._provider.__exit__(*exc)
+        return False
+
+    @property
+    def total_input_tokens(self):
+        return self._provider.total_input_tokens
+
+    @property
+    def total_output_tokens(self):
+        return self._provider.total_output_tokens
+
+    @property
+    def total_cost(self):
+        return self._provider.total_cost
+
+    def _truncate(self, prompt: str) -> str:
+        if len(prompt) > MAX_PROMPT_CHARS:
+            original_len = len(prompt)
+            half = MAX_PROMPT_CHARS // 2

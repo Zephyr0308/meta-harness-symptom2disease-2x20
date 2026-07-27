@@ -1,0 +1,24 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease" && echo "=== files in pairwise dir ===" && ls -la pairwise_runoff_commit/qwen3-8b/ && echo "" && echo "=== val_epoch + done records ===" && cat pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+for line in sys.stdin:
+    d=json.loads(line)
+    if d.get('type') in ('val_epoch','done'):
+        print(json.dumps(d)[:400])
+"
+
+
+--- output ---
+=== files in pairwise dir ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 09:04 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 09:03 ..
+-rw-r--r-- 1 fader 197609 208974 Jul 11 09:04 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 09:04 memory.json
+-rw-r--r-- 1 fader 197609    444 Jul 11 09:04 val.json
+
+=== val_epoch + done records ===
+{"type": "val_epoch", "t": 76.31, "epoch": 0, "val_acc": 0.9, "val_correct": 45, "val_total": 50}
+{"type": "done", "t": 76.38, "train_acc": 0.0, "train_correct": 0, "train_total": 200, "val_acc": 0.9, "test_acc": null, "runtime_seconds": 76.38, "memory_context_chars": 5518, "llm_calls": 130, "llm_input_tokens": 23503, "llm_output_tokens": 5983}

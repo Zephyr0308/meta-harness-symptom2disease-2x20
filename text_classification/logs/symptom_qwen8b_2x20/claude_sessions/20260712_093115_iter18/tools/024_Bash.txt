@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+python /tmp/proto/loo.py
+
+description: Run LOO reconstruction prototype
+
+--- output ---
+N=200
+kNN plurality acc (LOO): 0.650
+true-class recall@8 (LOO): 0.890  off-manifold=22
+tail (flat AND weak) count: 37  -> ['migraine', 'typhoid', 'typhoid', 'diabetes', 'migraine', 'impetigo', 'gastroesophageal reflux disease', 'drug reaction', 'chicken pox', 'peptic ulcer disease', 'impetigo', 'urinary tract infection', 'allergy', 'allergy', 'psoriasis', 'drug reaction', 'allergy', 'allergy', 'drug reaction', 'gastroesophageal reflux disease', 'chicken pox', 'bronchial asthma', 'varicose veins', 'typhoid', 'bronchial asthma', 'dengue', 'urinary tract infection', 'gastroesophageal reflux disease', 'diabetes', 'psoriasis', 'gastroesophageal reflux disease', 'urinary tract infection', 'urinary tract infection', 'drug reaction', 'urinary tract infection', 'drug reaction', 'allergy']
+plurality-wrong count: 70
+  of plurality-wrong, true class still in top-8: approx
+top confusions (true -> predicted plurality):
+  5x  migraine -> hypertension
+  4x  dengue -> chicken pox
+  3x  dengue -> malaria
+  3x  drug reaction -> hypertension
+  2x  typhoid -> peptic ulcer disease
+  2x  peptic ulcer disease -> chicken pox
+  2x  typhoid -> malaria
+  2x  gastroesophageal reflux disease -> peptic ulcer disease
+  2x  drug reaction -> allergy
+  2x  allergy -> common cold
+  2x  gastroesophageal reflux disease -> allergy
+  2x  peptic ulcer disease -> gastroesophageal reflux disease

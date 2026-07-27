@@ -1,0 +1,12 @@
+Edit: agents\prototype_shortlist.py [ERROR]
+
+replace_all: False
+old_string:
+            lines.append(f"{rank}. {self._classes[i]} — representative case: {case}")
+
+new_string:
+            lines.append(f"{rank}. {self._classes[i]} -- representative case: {case}")
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

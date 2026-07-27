@@ -1,0 +1,70 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py" << "PYEOF"
+"""Retrieval-Ensemble-Vote Memory - self-consistency over diverse evidence views.
+
+Every prior system commits to ONE retrieved context and ONE answer. Two independent
+failure modes hurt a single view: (a) a RECALL gap - at a fixed k the true category
+is sometimes absent from the retrieved set, so the answer cannot be right; and (b)
+brittle tie-breaking between look-alike categories, where a single evidence framing
+tips the model the wrong way.
+
+This system applies self-consistency (Wang et al. 2022) but, because decoding is
+deterministic here, it diversifies the EVIDENCE instead of the sampling temperature.
+It builds several complementary retrieval VIEWS of the same query, asks the model to
+answer each independently, and returns the majority vote:
+
+  View NEAR  - the top-k nearest cases, flat (the proven frontier framing).
+  View TIGHT - a smaller, highest-precision nearest set (concentrated evidence).
+  View COVER - one best case per distinct nearby category over a wide pool, which
+               broadens category coverage and closes much of the recall gap.
+
+The union of these views contains the true category far more often than any single
+view, and voting cancels the idiosyncratic mistakes of any one framing. Ties are
+broken in favour of the frontier NEAR view so behaviour never degrades below it.
+
+Novel mechanism vs base: ENSEMBLE inference (multiple diverse retrieval views +
+majority vote) rather than a single retrieval + single decision. Not a parameter
+variant: predict() issues several LLM calls over structurally different evidence
+sets and aggregates them.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+PYEOF
+echo "c2-chunk1 exit=$?"; wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py"
+
+description: Write chunk 1 of retrieval_ensemble_vote
+
+--- output ---
+c2-chunk1 exit=0
+58 <LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py

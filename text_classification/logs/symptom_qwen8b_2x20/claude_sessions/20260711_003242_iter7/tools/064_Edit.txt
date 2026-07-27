@@ -1,0 +1,24 @@
+Edit: agents\dual_hypothesis_reconciliation.py
+
+replace_all: False
+old_string:
+  1. case_hypothesis      - the diagnosis best supported by the retrieved cases;
+  2. knowledge_hypothesis - the diagnosis from the model's own expertise, ignoring
+                            the cases;
+  3. final_answer         - a reconciliation that DEFAULTS to the case hypothesis
+                            (retrieval is the stronger signal on average) and only
+                            departs from it when the specific symptoms clearly
+                            contradict the retrieved precedents.
+
+new_string:
+  1. case_hypothesis      - the answer best supported by the retrieved cases;
+  2. knowledge_hypothesis - the answer from the model's own expertise, ignoring
+                            the cases;
+  3. final_answer         - a reconciliation that DEFAULTS to the case hypothesis
+                            (retrieval is the stronger signal on average) and only
+                            departs from it when the specific problem details clearly
+                            contradict the retrieved precedents.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dual_hypothesis_reconciliation.py has been updated successfully. (file state is current in your context — no need to Read it back)

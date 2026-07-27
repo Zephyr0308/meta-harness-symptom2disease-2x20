@@ -1,0 +1,11 @@
+Bash
+
+command:
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; cd "<LOCAL_REPO>\reference_examples"; "$PY" --version; "$PY" -c "from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit; print('IMPORT OK')" 2>&1 | tail -5
+
+description: Test import with project venv python
+
+--- output ---
+Python 3.14.4
+IMPORT OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

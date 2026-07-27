@@ -1,0 +1,55 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\terms.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""Prototype Candidate-2 core: corpus-statistical discriminative-term contrast
+between two confusable classes, computed from the store payloads (no LLM)."""
+import sys, re
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+from collections import Counter
+import lib
+
+train = lib.load("train", 200)
+TOK = re.compile(r"[a-z]+")
+STOP = set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really been also lot get getting got day days week weeks few past since ve been having had im i'm dont don't cant can't so much very".split())
+
+def toks(t):
+    return [w for w in TOK.findall(t.lower()) if w not in STOP and len(w) > 2]
+
+# document frequency per class (payload = raw question)
+by_class = {}
+for e in train:
+    by_class.setdefault(e["target"], []).append(set(toks(e["rq"])))
+
+def class_df(cls):
+    df = Counter()
+    for s in by_class[cls]:
+        for w in s: df[w] += 1
+    return df, len(by_class[cls])
+
+def discriminative(X, Y, topn=8):
+    dfx, nx = class_df(X); dfy, ny = class_df(Y)
+    vocab = set(dfx) | set(dfy)
+    scored = []
+    for w in vocab:
+        px = (dfx.get(w, 0) + 0.5) / (nx + 1)
+        py = (dfy.get(w, 0) + 0.5) / (ny + 1)
+        import math
+        lo = math.log(px / py)  # >0 => favors X
+        scored.append((lo, w, dfx.get(w,0), dfy.get(w,0)))
+    scored.sort()
+    y_terms = [(w, a, b) for lo, w, a, b in scored[:topn]]          # favor Y (lo most negative)
+    x_terms = [(w, a, b) for lo, w, a, b in scored[::-1][:topn]]    # favor X
+    return x_terms, y_terms
+
+for X, Y in [("bronchial asthma", "pneumonia"), ("chicken pox", "dengue"),
+             ("common cold", "pneumonia")]:
+    xt, yt = discriminative(X, Y)
+    print(f"\n=== {X}  vs  {Y} ===")
+    print(f"  distinctive of {X:<18}: " + ", ".join(f"{w}({a}/{b})" for w,a,b in xt))
+    print(f"  distinctive of {Y:<18}: " + ", ".join(f"{w}({a}/{b})" for w,a,b in yt))
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\terms.py has been updated successfully. (file state is current in your context — no need to Read it back)

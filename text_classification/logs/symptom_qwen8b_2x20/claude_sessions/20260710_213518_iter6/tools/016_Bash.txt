@@ -1,0 +1,56 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; cat guarded_commit_retrieval/qwen3-8b/memory.json | python -c "
+import sys,json
+d=json.load(sys.stdin)
+print('TOP KEYS:', list(d.keys()))
+ex=d.get('examples',[])
+print('num examples:', len(ex))
+print('example[0] keys:', list(ex[0].keys()))
+print('example[0] input (first 300):', ex[0]['input'][:300])
+print('example[0] target:', repr(ex[0]['target']))
+if 'raw_question' in ex[0]:
+    print('example[0] raw_question (first 300):', ex[0]['raw_question'][:300])
+from collections import Counter
+labs=Counter(e['target'] for e in ex)
+print()
+print('NUM LABELS:', len(labs))
+for l,c in sorted(labs.items()):
+    print(f'  {c:3d}  {l}')
+"
+
+description: Inspect memory examples and label distribution
+
+--- output ---
+TOP KEYS: ['examples', 'k']
+num examples: 200
+example[0] keys: ['input', 'target']
+example[0] input (first 300): You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal inf
+example[0] target: 'typhoid'
+
+NUM LABELS: 22
+   10  allergy
+   10  arthritis
+    9  bronchial asthma
+    9  cervical spondylosis
+   10  chicken pox
+    9  common cold
+   10  dengue
+   10  diabetes
+    9  drug reaction
+    9  fungal infection
+    9  gastroesophageal reflux disease
+    9  hypertension
+   10  impetigo
+    7  jaundice
+    9  malaria
+    7  migraine
+    9  peptic ulcer disease
+    9  pneumonia
+    9  psoriasis
+    9  typhoid
+    9  urinary tract infection
+    9  varicose veins

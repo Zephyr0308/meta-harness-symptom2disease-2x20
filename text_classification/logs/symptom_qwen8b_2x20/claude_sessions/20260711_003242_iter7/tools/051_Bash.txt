@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cp agents/corroboration_gated_commit.py agents/dual_hypothesis_reconciliation.py && echo copied
+
+description: Copy frontier to candidate B file
+
+--- output ---
+copied

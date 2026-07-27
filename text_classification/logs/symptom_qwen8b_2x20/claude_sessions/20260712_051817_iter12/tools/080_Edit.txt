@@ -1,0 +1,20 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+        self._mat = None
+        self._index_n = -1
+        self._profile_cache = {}
+        self._profile_n = -1
+
+new_string:
+        self._mat = None
+        self._index_n = -1
+        self._profile_cache = {}
+        self._profile_n = -1
+        self._keywords = {}
+        self._keywords_built_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

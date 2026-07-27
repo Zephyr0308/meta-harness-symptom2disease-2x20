@@ -1,0 +1,71 @@
+Bash
+
+command:
+mkdir -p /tmp/proto && cat > /tmp/proto/recon.py << 'PYEOF'
+import json, os, re, math, hashlib, random
+from collections import Counter
+import numpy as np
+
+ROOT = r"<LOCAL_REPO>\reference_examples\text_classification"
+CACHE = os.path.expanduser("~/.cache/text-classification/litellm")
+
+TEMPLATE = '''You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis.'''
+
+def load_split(split):
+    path = os.path.join(ROOT, "data", "symptom_diagnosis", split+".jsonl")
+    out=[]
+    for line in open(path, encoding="utf-8"):
+        line=line.strip()
+        if not line: continue
+        d=json.loads(line)
+        inp=TEMPLATE.format(q=d["question"])
+        out.append({"input":inp,"target":d["answer"]})
+    return out
+
+def make_splits():
+    train=load_split("train"); val=load_split("val")
+    random.Random(42).shuffle(train)
+    random.Random(42).shuffle(val)
+    return train[:200], val[:50]
+
+def cache_key(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode("utf-8")).hexdigest()
+
+def get_cached(prompt):
+    p=os.path.join(CACHE, cache_key(prompt)+".json")
+    if not os.path.exists(p): return None
+    try: return json.loads(open(p,encoding="utf-8").read())["content"]
+    except Exception: return None
+
+if __name__=="__main__":
+    train,val=make_splits()
+    # verify store matches memory.json
+    mem=json.load(open(os.path.join(ROOT,"logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/memory.json"),encoding="utf-8"))
+    st=mem["examples"]
+    match = all(train[i]["input"]==st[i]["input"] and train[i]["target"]==st[i]["target"] for i in range(min(len(train),len(st))))
+    print("store match memory.json:", match, "| store size", len(st), "| recon train", len(train))
+    print("val size", len(val), "| val label dist", dict(Counter(v["target"] for v in val)))
+PYEOF
+python /tmp/proto/recon.py
+
+description: Build reconstruction harness and verify store matches memory.json
+
+--- output ---
+store match memory.json: True | store size 200 | recon train 200
+val size 50 | val label dist {'bronchial asthma': 3, 'varicose veins': 3, 'hypertension': 3, 'migraine': 2, 'fungal infection': 2, 'drug reaction': 3, 'psoriasis': 3, 'gastroesophageal reflux disease': 2, 'chicken pox': 2, 'peptic ulcer disease': 2, 'urinary tract infection': 2, 'arthritis': 2, 'impetigo': 2, 'cervical spondylosis': 2, 'allergy': 2, 'jaundice': 2, 'diabetes': 2, 'malaria': 3, 'common cold': 2, 'dengue': 2, 'pneumonia': 2, 'typhoid': 2}

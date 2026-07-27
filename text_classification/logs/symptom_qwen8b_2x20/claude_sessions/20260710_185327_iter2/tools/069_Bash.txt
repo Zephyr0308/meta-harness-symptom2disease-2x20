@@ -1,0 +1,24 @@
+Bash
+
+command:
+rm -f "<LOCAL_USER>\AppData\Local\Temp\test_a.py" "<LOCAL_USER>\AppData\Local\Temp\test_b.py" "<LOCAL_USER>\AppData\Local\Temp\hdtest.py" "<LOCAL_USER>\AppData\Local\Temp\hdtest2.py" "<LOCAL_USER>\AppData\Local\Temp\proto_fg.py" 2>/dev/null; cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== agents/ ===" && ls agents/*.py && echo "" && echo "=== deliverables ===" && ls -la "logs/symptom_qwen8b_2x20/pending_eval.json" "logs/symptom_qwen8b_2x20/reports/iteration_1.md" && echo "" && echo "=== byte-compile check (venv) ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -m py_compile agents/differential_retrieval.py agents/contrastive_field_guide.py && echo "py_compile OK for both"
+
+description: Clean temp files and verify all deliverables
+
+--- output ---
+=== agents/ ===
+agents/__init__.py
+agents/contrastive_field_guide.py
+agents/differential_retrieval.py
+agents/fewshot_all.py
+agents/fewshot_memory.py
+agents/no_memory.py
+agents/prototype_shortlist.py
+agents/similarity_retrieval.py
+
+=== deliverables ===
+-rw-r--r-- 1 fader 197609 1651 Jul 11 02:52 logs/symptom_qwen8b_2x20/pending_eval.json
+-rw-r--r-- 1 fader 197609 1447 Jul 11 02:52 logs/symptom_qwen8b_2x20/reports/iteration_1.md
+
+=== byte-compile check (venv) ===
+py_compile OK for both

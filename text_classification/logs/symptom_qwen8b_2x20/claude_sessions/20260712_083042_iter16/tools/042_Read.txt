@@ -1,0 +1,156 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 518
+limit: 150
+
+--- output ---
+518	    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+519	    def _mentioned(self, text: str) -> set[str]:
+520	        """Normalised labels the model NAMES in the given text (its reasoning trace).
+521	
+522	        Scans for each learned label's surface form as a substring, longest labels first
+523	        so a specific multi-word label is preferred over any shorter label nested inside
+524	        it. Returns the set of matched canonical labels in normalised form. Purely
+525	        surface-form matching over the learned vocabulary - no dataset knowledge.
+526	        """
+527	        t = " " + text.lower() + " "
+528	        found: set[str] = set()
+529	        for nlab in sorted(self._label_norm, key=len, reverse=True):
+530	            if nlab and nlab in t:
+531	                found.add(nlab)
+532	        return found
+533	
+534	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+535	    @staticmethod
+536	    def _norm(s: str) -> str:
+537	        s = str(s).lower().strip()
+538	        s = re.sub(r"\s+", " ", s)
+539	        return re.sub(r"[.!?]+$", "", s)
+540	
+541	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+542	        """Map a raw answer onto the learned label set.
+543	
+544	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+545	        confident single label; several matches signal a hedge to arbitrate by
+546	        retrieval; no match signals an unusable generation.
+547	        """
+548	        key = self._norm(ans)
+549	        if not key:
+550	            return None, []
+551	        if key in self._label_norm:  # exact canonical answer -> never overridden
+552	            return self._label_norm[key], [self._label_norm[key]]
+553	        # substring containment either direction (short form <-> full label, or a
+554	        # label embedded inside a tagged / verbose answer)
+555	        subs = [
+556	            canon
+557	            for nlab, canon in self._label_norm.items()
+558	            if nlab and (nlab in key or key in nlab)
+559	        ]
+560	        if not subs:  # acronym match (initials of a multi-word label)
+561	            for nlab, canon in self._label_norm.items():
+562	                parts = nlab.split()
+563	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+564	                    subs.append(canon)
+565	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+566	        if len(subs) == 1:
+567	            return subs[0], subs
+568	        return None, subs
+569	
+570	    def _resolve(
+571	        self,
+572	        raw_answer: str,
+573	        neighbors: list[dict[str, str]],
+574	        mentioned: set[str],
+575	    ) -> tuple[str, str]:
+576	        """Commit to a single label. Returns (final_label, mode).
+577	
+578	        The confident path is unchanged from the frontier; `mentioned` (labels named in
+579	        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+580	        resolves with retrieval-only heuristics.
+581	        """
+582	        labels = [n["target"] for n in neighbors]
+583	        lab, subs = self._snap(raw_answer)
+584	        if lab is not None:
+585	            # Corroboration gate: a confident single-label answer is committed if the
+586	            # retrieved neighbourhood supports it (incl. minority answers - the model
+587	            # beats blind majority voting).
+588	            if any(self._norm(l) == self._norm(lab) for l in labels):
+589	                return lab, "model"
+590	            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+591	            # if the reasoning names THIS label and no other, the model is unambiguous -
+592	            # keep its confident answer rather than override a correct rare-class pick the
+593	            # small store simply failed to retrieve.
+594	            if mentioned == {self._norm(lab)}:
+595	                return lab, "kept-offmanifold"
+596	            if labels:
+597	                return labels[0], "veto"
+598	            return lab, "model"
+599	        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+600	        if subs:
+601	            sub_norm = {self._norm(s) for s in subs}
+602	            for l in labels:  # neighbors are nearest-first
+603	                if self._norm(l) in sub_norm:
+604	                    return l, "hedge"
+605	            for s in subs:  # RECOVERY: a candidate the model actually named
+606	                if self._norm(s) in mentioned:
+607	                    return s, "hedge-reason"
+608	            return subs[0], "hedge"
+609	        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+610	        # the reasoning names any label, commit the most neighbourhood-supported named
+611	        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+612	        if mentioned:
+613	            supp = Counter(self._norm(l) for l in labels)
+614	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+615	            return self._label_norm.get(best, best), "reason-recover"
+616	        if labels:
+617	            cnt = Counter(labels)
+618	            mx = max(cnt.values())
+619	            for l in labels:  # nearest-first tie-break
+620	                if cnt[l] == mx:
+621	                    return l, "fallback"
+622	        return raw_answer.strip(), "model"
+623	
+624	    def _resolve_no_demo(
+625	        self,
+626	        raw_answer: str,
+627	        neighbors: list[dict[str, str]],
+628	        mentioned: set[str],
+629	    ) -> str:
+630	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+631	        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+632	        unusable generation is recovered from the reasoning's named answer (a far
+633	        better guess than the untrusted nearest precedent)."""
+634	        lab, subs = self._snap(raw_answer)
+635	        if lab is not None:
+636	            return lab
+637	        if subs:
+638	            for s in subs:  # RECOVERY: prefer a candidate the model named
+639	                if self._norm(s) in mentioned:
+640	                    return s
+641	            return subs[0]
+642	        if mentioned:  # unusable generation: recover the model's stated answer
+643	            supp = Counter(self._norm(n["target"]) for n in neighbors)
+644	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+645	            return self._label_norm.get(best, best)
+646	        if neighbors:  # last resort: nearest precedent
+647	            return neighbors[0]["target"]
+648	        return raw_answer.strip()
+649	
+650	    # --- MemorySystem API ----------------------------------------------------
+651	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+652	        neighbors, sims = self._retrieve(input)
+653	        gate_info: dict[str, Any] | None = None
+654	        if self._is_reliable(neighbors, sims):
+655	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+656	            prompt = PROMPT_TEMPLATE.format(
+657	                examples_section=self._format(neighbors), input=input
+658	            )
+659	            response = self.call_llm(prompt)
+660	            raw = extract_json_field(response, "final_answer")
+661	            # Parse the model's reasoning differential from the SAME response (no extra
+662	            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+663	            # a fully-malformed generation recovers via the frontier's own fallback.
+664	            reasoning = extract_json_field(response, "reasoning")
+665	            mentioned = self._mentioned(reasoning)
+666	            final, mode = self._resolve(raw, neighbors, mentioned)
+667	            route = "demos"

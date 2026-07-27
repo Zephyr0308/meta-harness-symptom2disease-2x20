@@ -1,0 +1,293 @@
+Read: trace_symptom2disease_flow.py
+
+
+--- output ---
+1	"""Trace one Symptom2Disease example through the text classification flow.
+2	
+3	This is intentionally not a benchmark. It uses a deterministic fake LLM so the
+4	script can show data flow without making any external model/API calls.
+5	"""
+6	
+7	from __future__ import annotations
+8	
+9	import json
+10	import importlib.util
+11	import re
+12	import sys
+13	import types
+14	from pathlib import Path
+15	from typing import Any
+16	
+17	
+18	# Allow `uv run python trace_symptom2disease_flow.py` from this directory while
+19	# still importing the package as `text_classification.*`.
+20	PACKAGE_DIR = Path(__file__).resolve().parent
+21	REFERENCE_EXAMPLES_DIR = PACKAGE_DIR.parent
+22	if str(REFERENCE_EXAMPLES_DIR) not in sys.path:
+23	    sys.path.insert(0, str(REFERENCE_EXAMPLES_DIR))
+24	
+25	
+26	def _install_import_stubs_for_trace_only() -> None:
+27	    """Avoid optional runtime deps when this trace uses only local data and fake LLM."""
+28	
+29	    def unavailable(name: str):
+30	        def _raise(*_args, **_kwargs):
+31	            raise RuntimeError(
+32	                f"{name} is not available in this trace script. "
+33	                "This script should not call external dataset or LLM APIs."
+34	            )
+35	
+36	        return _raise
+37	
+38	    if importlib.util.find_spec("datasets") is None:
+39	        datasets_stub = types.ModuleType("datasets")
+40	        datasets_stub.load_dataset = unavailable("datasets.load_dataset")
+41	        sys.modules["datasets"] = datasets_stub
+42	
+43	    if importlib.util.find_spec("litellm") is None:
+44	        litellm_stub = types.ModuleType("litellm")
+45	        litellm_stub.completion = unavailable("litellm.completion")
+46	        litellm_stub.completion_cost = unavailable("litellm.completion_cost")
+47	        litellm_stub.token_counter = unavailable("litellm.token_counter")
+48	        sys.modules["litellm"] = litellm_stub
+49	
+50	    if importlib.util.find_spec("openai_harmony") is None:
+51	        harmony_stub = types.ModuleType("openai_harmony")
+52	
+53	        class HarmonyEncodingName:
+54	            HARMONY_GPT_OSS = "HARMONY_GPT_OSS"
+55	
+56	        class Role:
+57	            ASSISTANT = "assistant"
+58	
+59	        harmony_stub.HarmonyEncodingName = HarmonyEncodingName
+60	        harmony_stub.Role = Role
+61	        harmony_stub.load_harmony_encoding = unavailable(
+62	            "openai_harmony.load_harmony_encoding"
+63	        )
+64	        sys.modules["openai_harmony"] = harmony_stub
+65	
+66	    if importlib.util.find_spec("tenacity") is None:
+67	        tenacity_stub = types.ModuleType("tenacity")
+68	
+69	        class _Wait:
+70	            def __add__(self, _other):
+71	                return self
+72	
+73	        def retry(*_args, **_kwargs):
+74	            def decorator(fn):
+75	                return fn
+76	
+77	            return decorator
+78	
+79	        tenacity_stub.retry = retry
+80	        tenacity_stub.retry_if_exception = lambda *_args, **_kwargs: None
+81	        tenacity_stub.stop_after_attempt = lambda *_args, **_kwargs: None
+82	        tenacity_stub.wait_exponential = lambda *_args, **_kwargs: _Wait()
+83	        tenacity_stub.wait_random = lambda *_args, **_kwargs: _Wait()
+84	        sys.modules["tenacity"] = tenacity_stub
+85	
+86	
+87	_install_import_stubs_for_trace_only()
+88	
+89	from text_classification.agents.fewshot_memory import FewShotMemory
+90	from text_classification.data.api import load_dataset_splits_3way
+91	from text_classification.data.constants import MCE_DATA_PATH
+92	from text_classification.data.evaluators import get_evaluator
+93	from text_classification.data.loaders import load_mce_dataset
+94	from text_classification.inner_loop import _get_eval_kwargs, _unpack_eval_result
+95	
+96	
+97	TASK = "Symptom2Disease"
+98	SEED = 42
+99	
+100	
+101	class FakeDeterministicLLM:
+102	    """A queue-backed fake LLM that returns tagged diagnosis labels."""
+103	
+104	    def __init__(self, labels: list[str]):
+105	        self._labels = list(labels)
+106	        self.calls: list[str] = []
+107	
+108	    def __call__(self, prompt: str) -> str:
+109	        self.calls.append(prompt)
+110	        label = self._labels.pop(0) if self._labels else "drug reaction"
+111	        return json.dumps(
+112	            {
+113	                "reasoning": "trace-only fake response",
+114	                "final_answer": f"[DIAGNOSIS]{label}[/DIAGNOSIS]",
+115	            }
+116	        )
+117	
+118	
+119	def heading(title: str) -> None:
+120	    print("\n" + "=" * 80)
+121	    print(title)
+122	    print("=" * 80)
+123	
+124	
+125	def snippet(text: Any, limit: int = 240) -> str:
+126	    compact = re.sub(r"\s+", " ", str(text)).strip()
+127	    if len(compact) <= limit:
+128	        return compact
+129	    return compact[:limit] + "..."
+130	
+131	
+132	def print_block(label: str, value: str, limit: int = 1400) -> None:
+133	    text = str(value)
+134	    print(f"{label} (len={len(text)}):")
+135	    if len(text) > limit:
+136	        print(text[:limit] + "\n... [truncated]")
+137	    else:
+138	        print(text)
+139	
+140	
+141	def print_example(label: str, example: dict[str, Any]) -> None:
+142	    print(f"{label} keys: {sorted(example.keys())}")
+143	    if "question" in example:
+144	        print(f"{label} question snippet: {snippet(example['question'])}")
+145	    if "input" in example:
+146	        print(f"{label} input snippet: {snippet(example['input'])}")
+147	    if "target" in example:
+148	        print(f"{label} target: {example['target']}")
+149	    elif "answer" in example:
+150	        print(f"{label} answer: {example['answer']}")
+151	
+152	
+153	def main() -> None:
+154	    heading("1. Raw data loading stage")
+155	    source_path = Path(MCE_DATA_PATH) / "symptom_diagnosis" / "train.jsonl"
+156	    print(f"Symptom2Disease train split path: {source_path}")
+157	
+158	    with source_path.open(encoding="utf-8") as handle:
+159	        raw_example = json.loads(handle.readline())
+160	    print_example("raw JSONL example", raw_example)
+161	
+162	    loader_example = load_mce_dataset(TASK, split="train", limit=1)[0]
+163	    print_example("load_mce_dataset example", loader_example)
+164	
+165	    heading("2. API split stage")
+166	    train_examples, val_examples, test_examples, evaluator = load_dataset_splits_3way(
+167	        TASK,
+168	        num_train=1,
+169	        num_val=1,
+170	        num_test=1,
+171	        shuffle_seed=SEED,
+172	    )
+173	    print(f"train examples count: {len(train_examples)}")
+174	    print(f"validation examples count: {len(val_examples)}")
+175	    print(f"test examples count: {len(test_examples)}")
+176	    print_example("train example", train_examples[0])
+177	    print_example("validation example", val_examples[0])
+178	    print_example("test example", test_examples[0])
+179	    print(f"evaluator callable: {evaluator}")
+180	
+181	    heading("3. Memory system initialization")
+182	    fake_llm = FakeDeterministicLLM(
+183	        labels=[
+184	            train_examples[0]["target"],
+185	            val_examples[0]["target"],
+186	        ]
+187	    )
+188	    memory = FewShotMemory(fake_llm)
+189	    print_block("initial memory.get_state()", memory.get_state())
+190	    print(f"initial memory.get_context_length(): {memory.get_context_length()}")
+191	
+192	    heading("4. Training / online learning stage")
+193	    print("Online order used here:")
+194	    print("1. memory.predict(input)")
+195	    print("2. evaluator(prediction, target)")
+196	    print("3. memory.learn_from_batch(batch_results)")
+197	
+198	    train_ex = train_examples[0]
+199	    state_before_learning = memory.get_state()
+200	    print_block("learning-before memory state", state_before_learning)
+201	
+202	    prediction, metadata = memory.predict(train_ex["input"])
+203	    prompt_info = memory.get_last_prompt_info()
+204	    raw_eval_result = evaluator(
+205	        prediction,
+206	        train_ex["target"],
+207	        **_get_eval_kwargs(train_ex),
+208	    )
+209	    was_correct, metrics = _unpack_eval_result(raw_eval_result)
+210	
+211	    print(f"prediction: {prediction}")
+212	    print(f"target: {train_ex['target']}")
+213	    print(f"raw evaluator result: {raw_eval_result}")
+214	    print(f"was_correct: {was_correct}")
+215	    print(f"metrics: {metrics}")
+216	    print(f"predict() metadata: {metadata}")
+217	    print(f"prompt length: {prompt_info['prompt_len']}")
+218	    print(f"prompt hash: {prompt_info['prompt_hash']}")
+219	    print_block("prompt text", prompt_info["prompt_text"])
+220	
+221	    batch_result = {
+222	        "input": train_ex["input"],
+223	        "prediction": prediction,
+224	        "ground_truth": train_ex["target"],
+225	        "was_correct": was_correct,
+226	        "metadata": metadata,
+227	    }
+228	    for key, value in train_ex.items():
+229	        if key not in ("input", "target") and key not in batch_result:
+230	            batch_result[key] = value
+231	
+232	    memory.learn_from_batch([batch_result])
+233	    state_after_learning = memory.get_state()
+234	    print_block("learning-after memory state", state_after_learning)
+235	    print(f"memory.get_context_length() after learning: {memory.get_context_length()}")
+236	
+237	    heading("5. Evaluation stage")
+238	    print("Evaluation order used here:")
+239	    print("1. memory.predict(input)")
+240	    print("2. evaluator(prediction, target)")
+241	    print("3. no learn_from_batch() call")
+242	
+243	    val_ex = val_examples[0]
+244	    state_before_eval = memory.get_state()
+245	    print_block("evaluation-before memory state", state_before_eval)
+246	
+247	    eval_prediction, eval_metadata = memory.predict(val_ex["input"])
+248	    eval_prompt_info = memory.get_last_prompt_info()
+249	    eval_raw_result = evaluator(
+250	        eval_prediction,
+251	        val_ex["target"],
+252	        **_get_eval_kwargs(val_ex),
+253	    )
+254	    eval_was_correct, eval_metrics = _unpack_eval_result(eval_raw_result)
+255	    state_after_eval = memory.get_state()
+256	
+257	    print(f"prediction: {eval_prediction}")
+258	    print(f"target: {val_ex['target']}")
+259	    print(f"raw evaluator result: {eval_raw_result}")
+260	    print(f"was_correct: {eval_was_correct}")
+261	    print(f"metrics: {eval_metrics}")
+262	    print(f"predict() metadata: {eval_metadata}")
+263	    print(f"prompt length: {eval_prompt_info['prompt_len']}")
+264	    print(f"prompt hash: {eval_prompt_info['prompt_hash']}")
+265	    print_block("evaluation prompt text", eval_prompt_info["prompt_text"])
+266	    print_block("evaluation-after memory state", state_after_eval)
+267	    print(f"memory state unchanged during evaluation: {state_before_eval == state_after_eval}")
+268	
+269	    heading("6. Final summary")
+270	    print("data/loaders.py")
+271	    print("  -> data/api.py")
+272	    print("  -> train_examples / val_examples / evaluator")
+273	    print("  -> FewShotMemory.predict()")
+274	    print("  -> evaluator checks prediction vs target")
+275	    print("  -> learn_from_batch() updates memory during training only")
+276	    print("  -> evaluate_memory() predicts and scores without updating memory")
+277	
+278	    heading("7. Run instructions")
+279	    print("From the repository root:")
+280	    print("  cd reference_examples/text_classification")
+281	    print("  uv run python trace_symptom2disease_flow.py")
+282	    print("")
+283	    print("Equivalent from the repository root without cd:")
+284	    print("  uv run python reference_examples/text_classification/trace_symptom2disease_flow.py")
+285	
+286	
+287	if __name__ == "__main__":
+288	    main()
+289	

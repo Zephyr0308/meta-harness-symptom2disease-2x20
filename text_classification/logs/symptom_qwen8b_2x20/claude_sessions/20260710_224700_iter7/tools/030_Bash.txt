@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== find venvs ==="
+ls -d .venv 2>/dev/null; ls -d ../.venv 2>/dev/null; ls -d ../../.venv 2>/dev/null
+find "<LOCAL_REPO>" -maxdepth 3 -name "python.exe" -path "*venv*" 2>/dev/null | head
+echo "=== can base python import numpy? ==="
+python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | head -2
+echo "=== uv via cmd ==="
+cmd //c "uv --version" 2>&1 | head -2
+
+description: Find project venv and test numpy import
+
+--- output ---
+=== find venvs ===
+<LOCAL_REPO>/s2d20venv/Scripts/python.exe
+=== can base python import numpy? ===
+numpy 2.4.2
+=== uv via cmd ===
+'uv' �����ڲ����ⲿ���Ҳ���ǿ����еĳ���
+���������ļ���

@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\retrieval_reliability_router\qwen3-8b" && ls -la && echo "=== VAL.JSON ===" && cat val.json 2>/dev/null | head -30
+
+
+--- output ---
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 08:33 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 08:32 ..
+-rw-r--r-- 1 fader 197609 208971 Jul 11 08:33 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 08:33 memory.json
+-rw-r--r-- 1 fader 197609    438 Jul 11 08:33 val.json
+=== VAL.JSON ===
+{
+  "accuracy": 0.9,
+  "correct": 45,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/retrieval_reliability_router.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T08:33:05.910472",
+  "runtime_seconds": 0.43,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}

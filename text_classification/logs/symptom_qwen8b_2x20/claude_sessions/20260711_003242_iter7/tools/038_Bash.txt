@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cp agents/corroboration_gated_commit.py agents/retrieval_reliability_router.py && echo "copied"
+
+description: Copy frontier to new candidate A file
+
+--- output ---
+copied

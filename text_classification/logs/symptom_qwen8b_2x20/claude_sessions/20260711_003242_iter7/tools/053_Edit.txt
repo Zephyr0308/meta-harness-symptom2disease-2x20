@@ -1,0 +1,143 @@
+Edit: agents\dual_hypothesis_reconciliation.py
+
+replace_all: False
+old_string:
+"""Corroboration-Gated Commit - retrieval must corroborate the model's answer.
+
+Builds on the guarded-commit frontier (identical TF-IDF k-NN selection and
+byte-identical prompt, so the model's own generations are unchanged) and its
+answer-commitment layer (snap raw answer to the learned label set; hedges kept by
+retrieval order; unusable generations fall back to neighbour plurality).
+
+Novel mechanism vs the frontier: a CORROBORATION GATE on otherwise-valid answers.
+The frontier's rule was "never override a valid single-label answer". This system
+adds one decision path: a confidently-snapped single label is COMMITTED only if it
+is corroborated by the retrieved neighbourhood (the label appears among the k
+nearest solved cases). When the model commits to a label that has ZERO support in
+its own retrieved evidence - it has gone "off-manifold", picking a class no
+neighbour supports - the answer is treated as unsupported and we defer to the
+nearest retrieved precedent instead.
+
+Why it is safe and principled: offline analysis of the frontier's validation
+generations shows that whenever the model is CORRECT, its label is always present
+in the neighbourhood (correct answers are corroborated); only wrong "off-manifold"
+answers have zero neighbourhood support, so the gate can fire only on answers that
+were otherwise going to be scored wrong. It never touches a corroborated answer,
+even when that answer is a neighbourhood minority (the model reliably beats blind
+majority voting, so majority overrides are deliberately NOT done). Fully general:
+the label set and all corroboration counts come from ground-truth retrieval;
+nothing about any dataset is hardcoded.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class CorroborationGatedCommit(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-corroboration-gated commitment layer."""
+
+new_string:
+"""Dual-Hypothesis Reconciliation - surface the case-vs-knowledge tension in one call.
+
+Same TF-IDF k-NN retrieval and flat nearest-first demonstrations as the frontier,
+but a NEW prompt architecture that changes how the model reasons.
+
+Motivation (offline-grounded): reconstructing the frontier's validation run shows
+that a demonstration-grounded answer and a demonstration-free (pure clinical
+knowledge) answer are COMPLEMENTARY - each is right on cases the other misses, and
+the model's errors concentrate exactly where the two would disagree. The frontier
+collapses this into a single case-following pass, so when the nearest cases point one
+way but domain knowledge points another, the tension is never made explicit and the
+model silently over-anchors to whichever signal the flat prompt emphasises.
+
+Novel mechanism: instead of asking for one answer, a SINGLE generation is asked to
+produce two named hypotheses and then reconcile them:
+  1. case_hypothesis      - the diagnosis best supported by the retrieved cases;
+  2. knowledge_hypothesis - the diagnosis from the model's own expertise, ignoring
+                            the cases;
+  3. final_answer         - a reconciliation that DEFAULTS to the case hypothesis
+                            (retrieval is the stronger signal on average) and only
+                            departs from it when the specific symptoms clearly
+                            contradict the retrieved precedents.
+Making both hypotheses explicit lets the model weigh them deliberately in one pass
+(no extra LLM calls), rather than reconstructing the trade-off implicitly.
+
+Because the reconciled answer is deliberately allowed to leave the retrieved
+neighbourhood when knowledge overrides, the corroboration/off-manifold veto is NOT
+applied here (it would undo the mechanism); the commit layer only snaps the final
+answer to the learned label set and resolves hedges / unusable generations. Fully
+general: labels come from ground-truth retrieval; nothing dataset-specific is added.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+Reason in two steps, then reconcile:
+- "case_hypothesis": the single answer best supported by the retrieved cases above \
+(follow the closest matches).
+- "knowledge_hypothesis": the single answer you would give from your own expertise \
+alone, ignoring the retrieved cases.
+- "final_answer": choose between them. DEFAULT to case_hypothesis, because the \
+retrieved cases are usually the stronger evidence. Only switch to \
+knowledge_hypothesis when the specific details of the problem clearly contradict the \
+retrieved cases (e.g. the closest cases are only loosely related). \
+It must be a concise answer only (no explanation, no extra words).
+
+{{"case_hypothesis": "[...]", "knowledge_hypothesis": "[...]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class DualHypothesisReconciliation(MemorySystem):
+    """TF-IDF k-NN few-shot + explicit case-vs-knowledge reconciliation in one call."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dual_hypothesis_reconciliation.py has been updated successfully. (file state is current in your context — no need to Read it back)

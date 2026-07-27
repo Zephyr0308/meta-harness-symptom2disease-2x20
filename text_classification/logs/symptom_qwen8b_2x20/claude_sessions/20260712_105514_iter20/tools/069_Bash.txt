@@ -1,0 +1,14 @@
+Bash
+
+command:
+rm -f /tmp/proto7.py; echo "remaining tmp .py: $(ls /tmp/*.py 2>/dev/null | wc -l)"; echo "=== deliverables ==="; ls -la "<LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py" "<LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py" "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_19.md" "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" | awk '{print $NF}'
+
+description: Final cleanup and deliverables check
+
+--- output ---
+remaining tmp .py: 0
+=== deliverables ===
+<LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py
+<LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py
+<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json
+<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_19.md

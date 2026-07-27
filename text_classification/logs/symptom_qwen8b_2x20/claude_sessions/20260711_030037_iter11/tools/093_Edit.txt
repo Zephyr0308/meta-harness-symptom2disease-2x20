@@ -1,0 +1,87 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+class ContrastivePairLessons(MemorySystem):
+    """Router frontier + a learn-time library of LLM-distilled contrastive-pair lessons."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        max_pairs: int = 8,
+        min_cooc: int = 3,
+        cases_per_class: int = 5,
+        pair_support: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        # Contrastive-lesson settings (the new mechanism).
+        # max_pairs: cap on the number of distilled lessons (bounds learn-time calls).
+        # min_cooc: a pair must co-dominate this many neighbourhoods (LOO) to qualify.
+        # cases_per_class: exemplars per class shown to the lesson distiller.
+        # pair_support: at predict time each of the two live classes must have this
+        #   much neighbourhood support before a lesson is injected.
+        self.max_pairs = max_pairs
+        self.min_cooc = min_cooc
+        self.cases_per_class = cases_per_class
+        self.pair_support = pair_support
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Distilled contrastive lessons, keyed by frozenset({norm_x, norm_y}).
+        self._lessons: dict[frozenset, str] = {}
+        self._lessons_built_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

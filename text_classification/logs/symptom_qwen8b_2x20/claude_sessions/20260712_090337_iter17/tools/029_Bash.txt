@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; echo "--- where uv (cmd) ---"; cmd //c "where uv" 2>/dev/null | head -3; echo "--- scoop/local ---"; ls "$HOME/scoop/shims/uv.exe" "$HOME/.local/bin/uv.exe" "$LOCALAPPDATA/Microsoft/WindowsApps/uv.exe" 2>/dev/null; echo "--- llm.py litellm usage ---"; grep -n "litellm" llm.py
+
+description: Find uv and inspect litellm usage in llm.py
+
+--- output ---
+--- where uv (cmd) ---
+--- scoop/local ---
+--- llm.py litellm usage ---
+3:Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+15:from litellm import completion as litellm_completion
+16:from litellm import completion_cost, token_counter
+32:            "~/.cache/text-classification/litellm",
+135:    """Thin shim that provides the old provider interface on top of litellm."""
+221:        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+293:    """LLM caller backed by litellm. Handles caching, batching, retries."""

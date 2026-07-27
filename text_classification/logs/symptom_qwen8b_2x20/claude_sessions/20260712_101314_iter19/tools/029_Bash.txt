@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== venvs ===" && ls -d .venv ../.venv 2>/dev/null; find . -maxdepth 2 -name "python.exe" 2>/dev/null | head; echo "=== uv locations ==="; ls "$HOME/.cargo/bin/uv.exe" "$HOME/AppData/Local/Programs/uv/uv.exe" "$HOME/.local/bin/uv.exe" 2>/dev/null; find "$HOME" -maxdepth 4 -name "uv.exe" 2>/dev/null | head
+
+description: Locate venv and uv binary
+
+--- output ---
+=== venvs ===
+=== uv locations ===

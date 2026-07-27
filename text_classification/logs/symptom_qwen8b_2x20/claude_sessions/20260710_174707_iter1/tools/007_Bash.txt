@@ -1,0 +1,26 @@
+Bash
+
+command:
+find "<LOCAL_REPO>/reference_examples/text_classification" -maxdepth 2 -type f -name "*.py" | grep -v "__pycache__" | head -50
+
+description: Find Python source files
+
+--- output ---
+<LOCAL_REPO>/reference_examples/text_classification/agents/fewshot_all.py
+<LOCAL_REPO>/reference_examples/text_classification/agents/fewshot_memory.py
+<LOCAL_REPO>/reference_examples/text_classification/agents/no_memory.py
+<LOCAL_REPO>/reference_examples/text_classification/agents/__init__.py
+<LOCAL_REPO>/reference_examples/text_classification/benchmark.py
+<LOCAL_REPO>/reference_examples/text_classification/claude_wrapper.py
+<LOCAL_REPO>/reference_examples/text_classification/data/api.py
+<LOCAL_REPO>/reference_examples/text_classification/data/constants.py
+<LOCAL_REPO>/reference_examples/text_classification/data/evaluators.py
+<LOCAL_REPO>/reference_examples/text_classification/data/loaders.py
+<LOCAL_REPO>/reference_examples/text_classification/data/__init__.py
+<LOCAL_REPO>/reference_examples/text_classification/inner_loop.py
+<LOCAL_REPO>/reference_examples/text_classification/llm.py
+<LOCAL_REPO>/reference_examples/text_classification/memory_system.py
+<LOCAL_REPO>/reference_examples/text_classification/meta_harness.py
+<LOCAL_REPO>/reference_examples/text_classification/tests/test_data.py
+<LOCAL_REPO>/reference_examples/text_classification/trace_symptom2disease_flow.py
+<LOCAL_REPO>/reference_examples/text_classification/__init__.py

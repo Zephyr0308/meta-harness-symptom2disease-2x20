@@ -1,0 +1,86 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\proto_conf.py" << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e["input"] for e in EX]; labels=[e["target"] for e in EX]; n=len(EX)
+toks=[tok(t) for t in texts]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items() if c<0.5*n}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items():
+        j=vocab.get(w)
+        if j is not None: mat[r,j]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(mat[r])
+    if nn>0: mat[r]/=nn
+S=mat@mat.T; np.fill_diagonal(S,-1e9)
+# 1-NN confusion pairs
+conf=Counter()
+for i in range(n):
+    j=int(np.argmax(S[i]))
+    if labels[j]!=labels[i]:
+        conf[frozenset((labels[i],labels[j]))]+=1
+print("=== Top 1-NN confusion pairs (undirected) ===")
+for pair,c in conf.most_common(12):
+    print(f"  {c}x  {sorted(pair)}")
+# class-centroid nearest neighbor (which classes are textually closest)
+by=defaultdict(list)
+for i,l in enumerate(labels): by[l].append(i)
+cls=sorted(by); cent=np.array([mat[by[l]].mean(0) for l in cls])
+cent=cent/ (np.linalg.norm(cent,axis=1,keepdims=True)+1e-9)
+CS=cent@cent.T; np.fill_diagonal(CS,-1)
+print("\n=== Nearest confusable class per class (by centroid) ===")
+for i,l in enumerate(cls):
+    j=int(np.argmax(CS[i]))
+    print(f"  {l:35s} -> {cls[j]:30s} (sim={CS[i,j]:.2f})")
+PYEOF
+python "<LOCAL_USER>\AppData\Local\Temp\proto_conf.py"
+
+description: Analyze confusion pairs and nearest confusable classes
+
+--- output ---
+=== Top 1-NN confusion pairs (undirected) ===
+  5x  ['diabetes', 'drug reaction']
+  4x  ['chicken pox', 'dengue']
+  3x  ['chicken pox', 'typhoid']
+  3x  ['dengue', 'malaria']
+  3x  ['gastroesophageal reflux disease', 'peptic ulcer disease']
+  2x  ['dengue', 'typhoid']
+  2x  ['dengue', 'impetigo']
+  2x  ['impetigo', 'psoriasis']
+  2x  ['allergy', 'common cold']
+  2x  ['allergy', 'gastroesophageal reflux disease']
+  2x  ['psoriasis', 'varicose veins']
+  1x  ['fungal infection', 'psoriasis']
+
+=== Nearest confusable class per class (by centroid) ===
+  allergy                             -> common cold                    (sim=0.47)
+  arthritis                           -> cervical spondylosis           (sim=0.25)
+  bronchial asthma                    -> pneumonia                      (sim=0.59)
+  cervical spondylosis                -> hypertension                   (sim=0.37)
+  chicken pox                         -> dengue                         (sim=0.58)
+  common cold                         -> allergy                        (sim=0.47)
+  dengue                              -> chicken pox                    (sim=0.58)
+  diabetes                            -> drug reaction                  (sim=0.31)
+  drug reaction                       -> diabetes                       (sim=0.31)
+  fungal infection                    -> psoriasis                      (sim=0.40)
+  gastroesophageal reflux disease     -> peptic ulcer disease           (sim=0.39)
+  hypertension                        -> cervical spondylosis           (sim=0.37)
+  impetigo                            -> psoriasis                      (sim=0.32)
+  jaundice                            -> typhoid                        (sim=0.33)
+  malaria                             -> pneumonia                      (sim=0.43)
+  migraine                            -> hypertension                   (sim=0.23)
+  peptic ulcer disease                -> gastroesophageal reflux disease (sim=0.39)
+  pneumonia                           -> bronchial asthma               (sim=0.59)
+  psoriasis                           -> fungal infection               (sim=0.40)
+  typhoid                             -> dengue                         (sim=0.44)
+  urinary tract infection             -> typhoid                        (sim=0.32)
+  varicose veins                      -> psoriasis                      (sim=0.37)

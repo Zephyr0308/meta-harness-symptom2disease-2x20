@@ -1,0 +1,89 @@
+Bash
+
+command:
+cat > /tmp/proto/c1_trust.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+d=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json"))
+EX=d["examples"]; K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks)
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r])
+    if nr>0: mat[r]/=nr
+S=mat@mat.T  # cosine sim matrix
+np.fill_diagonal(S,-1)  # exclude self
+
+# --- Trust graph: each case's self-consistency w.r.t its own kNN ---
+def knn(i,k=K):
+    order=np.argsort(-S[i])[:k]
+    return order,[labels[j] for j in order],[float(S[i,j]) for j in order]
+
+trust=np.zeros(n)
+plur_trust=np.zeros(n)
+for i in range(n):
+    order,nl,sims=knn(i)
+    same=sum(1 for l in nl if l==labels[i])
+    trust[i]=same/len(nl)  # fraction of neighbors sharing my label
+    # plurality-based: does my label == neighborhood plurality?
+    c=Counter(nl); mx=max(c.values())
+    plur_trust[i]=1.0 if c[labels[i]]==mx else 0.0
+
+print("=== trust (frac of kNN sharing own label) distribution ===")
+for lo,hi in [(0,0.001),(0.001,0.25),(0.25,0.5),(0.5,0.75),(0.75,1.01)]:
+    cnt=int(((trust>=lo)&(trust<hi)).sum())
+    print(f"  [{lo:.3f},{hi:.3f}): {cnt}")
+print("  mean trust:", round(float(trust.mean()),3))
+print("  cases with trust==0 (own label absent from own kNN):", int((trust==0).sum()))
+print("  cases NOT matching own-neighborhood plurality:", int((plur_trust==0).sum()))
+
+# --- Does trust-weighting improve LOO nearest-neighbor label accuracy? ---
+def loo_acc(weight=None):
+    ok=0
+    for i in range(n):
+        order,nl,sims=knn(i)
+        score=Counter()
+        for rank,(j,l,s) in enumerate(zip(order,nl,sims)):
+            w=1.0
+            if weight=="sim": w=max(s,0.0)
+            elif weight=="trust": w=trust[j]
+            elif weight=="trust_floor": w=0.2+0.8*trust[j]
+            elif weight=="sim_trust": w=max(s,0.0)*(0.2+0.8*trust[j])
+            score[l]+=w
+        pred=max(score.items(),key=lambda kv:(kv[1]))[0] if score else None
+        ok+= (pred==labels[i])
+    return ok/n
+for wm in [None,"sim","trust","trust_floor","sim_trust"]:
+    print(f"LOO kNN vote acc [{wm}]: {loo_acc(wm):.3f}")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c1_trust.py
+
+description: Prototype neighbor trust graph and weighting variants
+
+--- output ---
+=== trust (frac of kNN sharing own label) distribution ===
+  [0.000,0.001): 22
+  [0.001,0.250): 30
+  [0.250,0.500): 70
+  [0.500,0.750): 42
+  [0.750,1.010): 36
+  mean trust: 0.391
+  cases with trust==0 (own label absent from own kNN): 22
+  cases NOT matching own-neighborhood plurality: 67
+LOO kNN vote acc [None]: 0.650
+LOO kNN vote acc [sim]: 0.645
+LOO kNN vote acc [trust]: 0.550
+LOO kNN vote acc [trust_floor]: 0.575
+LOO kNN vote acc [sim_trust]: 0.605

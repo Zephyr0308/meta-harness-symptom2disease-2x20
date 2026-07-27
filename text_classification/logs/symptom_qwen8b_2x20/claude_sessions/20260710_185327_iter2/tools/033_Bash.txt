@@ -1,0 +1,9 @@
+Bash
+
+command:
+rm -f "<LOCAL_USER>\AppData\Local\Temp\proto_retr.py" "<LOCAL_USER>\AppData\Local\Temp\proto_select.py" "<LOCAL_USER>\AppData\Local\Temp\proto_conf.py" "<LOCAL_USER>\AppData\Local\Temp\proto_fg.py"; cd "<LOCAL_REPO>\reference_examples\text_classification" && cp agents/similarity_retrieval.py agents/differential_retrieval.py && cp agents/similarity_retrieval.py agents/contrastive_field_guide.py && echo "copied base -> differential_retrieval.py, contrastive_field_guide.py"
+
+description: Clean up prototypes and copy base system for both candidates
+
+--- output ---
+copied base -> differential_retrieval.py, contrastive_field_guide.py

@@ -1,0 +1,300 @@
+Read: agents\consensus_primed_commit.py
+
+
+--- output ---
+1	"""Consensus-Primed Commit - surface the retrieval consensus as decision support.
+2	
+3	Builds on the corroboration-gated commit layer (snap to the learned label set;
+4	hedges kept by retrieval order; unusable generations fall back to plurality; and a
+5	corroboration gate that defers an off-manifold answer to the nearest precedent).
+6	
+7	Novel mechanism vs the frontier: it changes the PROMPT ARCHITECTURE. Instead of
+8	handing the model k raw demonstrations and leaving it to reconstruct the aggregate
+9	signal from them, this system computes an explicit CONSENSUS SUMMARY of the
+10	retrieved neighbourhood - the tally of recorded answers among the nearest cases -
+11	and injects it as a compact decision-support block. When the two leading
+12	candidates are closely matched (a confusable pair), it explicitly flags the tie so
+13	the model concentrates on the distinguishing evidence rather than defaulting.
+14	
+15	Motivation: offline analysis of the frontier's errors shows a recurring pattern -
+16	the model commits to a minority class while the neighbourhood consensus points to
+17	the correct, clinically-adjacent alternative; the model has to infer that
+18	consensus from many verbose, boilerplate-heavy demonstrations and often
+19	under-weights it. Surfacing the consensus explicitly (as evidence to WEIGH, not a
+20	command - the model still beats blind majority voting, so the prompt keeps the
+21	model's judgement primary and uses the summary mainly to break genuine ties)
+22	targets exactly those confusable-pair errors without any extra LLM calls. The
+23	summary is computed purely from ground-truth retrieval counts; nothing about any
+24	dataset is hardcoded.
+25	"""
+26	
+27	import json
+28	import math
+29	import re
+30	import threading
+31	from collections import Counter
+32	from typing import Any
+33	
+34	import numpy as np
+35	
+36	from ..llm import LLMCallable
+37	from ..memory_system import MemorySystem, extract_json_field
+38	
+39	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+40	solved cases retrieved from past experience - the closest matches appear first. \
+41	Use them as evidence.
+42	
+43	{examples_section}
+44	{consensus_section}
+45	**Problem:**
+46	{input}
+47	
+48	**Instructions:**
+49	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+50	- Treat the specific details of the problem as your primary evidence. The precedent \
+51	summary reflects surface similarity of past cases; use it mainly to break a genuine \
+52	tie between closely-matched candidates, not to override clear evidence.
+53	- Think briefly, then commit to one answer.
+54	- "final_answer" must be a concise answer only (no explanation, no extra words).
+55	
+56	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+57	
+58	MAX_CHARS = 30000
+59	TOKEN_RE = re.compile(r"[a-z0-9]+")
+60	
+61	
+62	class ConsensusPrimedCommit(MemorySystem):
+63	    """TF-IDF k-NN few-shot + explicit consensus priming + corroboration-gated commit."""
+64	
+65	    def __init__(self, llm: LLMCallable, k: int = 8):
+66	        super().__init__(llm)
+67	        self.k = k
+68	        self.examples: list[dict[str, str]] = []
+69	        # Learned label vocabulary (general; populated from ground-truth).
+70	        self._labels: list[str] = []
+71	        self._label_norm: dict[str, str] = {}
+72	        # Derived index (rebuilt lazily when the example set changes).
+73	        self._lock = threading.Lock()
+74	        self._index_n = -1
+75	        self._vocab: dict[str, int] = {}
+76	        self._idf: dict[str, float] = {}
+77	        self._mat: np.ndarray | None = None
+78	
+79	    # --- TF-IDF vector space -------------------------------------------------
+80	    def _tok(self, text: str) -> list[str]:
+81	        return TOKEN_RE.findall(text.lower())
+82	
+83	    def _build_index(self) -> None:
+84	        texts = [e["input"] for e in self.examples]
+85	        toks = [self._tok(t) for t in texts]
+86	        df: Counter = Counter()
+87	        for t in toks:
+88	            for w in set(t):
+89	                df[w] += 1
+90	        n = len(toks)
+91	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+92	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+93	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+94	        for r, t in enumerate(toks):
+95	            for w, c in Counter(t).items():
+96	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+97	            norm = np.linalg.norm(mat[r])
+98	            if norm > 0:
+99	                mat[r] /= norm
+100	        self._mat = mat
+101	        self._index_n = n
+102	
+103	    def _vectorize(self, text: str) -> np.ndarray:
+104	        v = np.zeros(len(self._vocab), dtype=np.float32)
+105	        for w, c in Counter(self._tok(text)).items():
+106	            j = self._vocab.get(w)
+107	            if j is not None:
+108	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+109	        norm = np.linalg.norm(v)
+110	        return v / norm if norm > 0 else v
+111	
+112	    def _ensure_index(self) -> None:
+113	        with self._lock:
+114	            if self._mat is None or self._index_n != len(self.examples):
+115	                if self.examples:
+116	                    self._build_index()
+117	
+118	    def _retrieve(self, query: str) -> list[dict[str, str]]:
+119	        if not self.examples:
+120	            return []
+121	        self._ensure_index()
+122	        sims = self._mat @ self._vectorize(query)
+123	        order = np.argsort(-sims)[: self.k]
+124	        return [self.examples[int(i)] for i in order]
+125	
+126	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+127	        parts, total = [], 0
+128	        for ex in neighbors:
+129	            question = ex.get("raw_question", ex["input"])
+130	            part = f"Q: {question}\nA: {ex['target']}"
+131	            if total + len(part) > MAX_CHARS:
+132	                break
+133	            parts.append(part)
+134	            total += len(part) + 2
+135	        return "\n\n".join(parts)
+136	
+137	    def _consensus_block(self, neighbors: list[dict[str, str]]) -> str:
+138	        """Explicit decision-support summary of the retrieved neighbourhood.
+139	
+140	        Reports the tally of recorded answers among the nearest cases and, when the
+141	        two leading candidates are closely matched, flags the confusable tie. The
+142	        model is asked to weigh this (not obey it), so it can still pick a minority
+143	        label when the specific evidence warrants. General: counts come from the
+144	        retrieved ground-truth labels only.
+145	        """
+146	        if not neighbors:
+147	            return ""
+148	        labels = [n["target"] for n in neighbors]
+149	        counts: Counter = Counter(self._norm(l) for l in labels)
+150	        # canonical display form (first-seen surface form), ordered by count then
+151	        # by nearest-first appearance so ties break toward the closest case.
+152	        canon: dict[str, str] = {}
+153	        first_pos: dict[str, int] = {}
+154	        for pos, l in enumerate(labels):
+155	            nl = self._norm(l)
+156	            if nl not in canon:
+157	                canon[nl] = l
+158	                first_pos[nl] = pos
+159	        ranked = sorted(counts, key=lambda nl: (-counts[nl], first_pos[nl]))
+160	        tally = ", ".join(f"{canon[nl]} (x{counts[nl]})" for nl in ranked)
+161	        lines = [
+162	            "**Retrieved precedent summary:**",
+163	            f"Among the {len(labels)} most similar past cases, the recorded answers "
+164	            f"were: {tally}.",
+165	        ]
+166	        # Confusable-tie callout: top two candidates within one count of each other.
+167	        if len(ranked) >= 2 and counts[ranked[1]] >= 2 and (
+168	            counts[ranked[0]] - counts[ranked[1]] <= 1
+169	        ):
+170	            a, b = canon[ranked[0]], canon[ranked[1]]
+171	            lines.append(
+172	                f"The two leading candidates ({a} and {b}) are closely matched here "
+173	                f"- focus on the details that distinguish them before choosing."
+174	            )
+175	        return "\n".join(lines) + "\n"
+176	
+177	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+178	    @staticmethod
+179	    def _norm(s: str) -> str:
+180	        s = str(s).lower().strip()
+181	        s = re.sub(r"\s+", " ", s)
+182	        return re.sub(r"[.!?]+$", "", s)
+183	
+184	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+185	        """Map a raw answer onto the learned label set.
+186	
+187	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+188	        confident single label; several matches signal a hedge to arbitrate by
+189	        retrieval; no match signals an unusable generation.
+190	        """
+191	        key = self._norm(ans)
+192	        if not key:
+193	            return None, []
+194	        if key in self._label_norm:  # exact canonical answer -> never overridden
+195	            return self._label_norm[key], [self._label_norm[key]]
+196	        # substring containment either direction (short form <-> full label, or a
+197	        # label embedded inside a tagged / verbose answer)
+198	        subs = [
+199	            canon
+200	            for nlab, canon in self._label_norm.items()
+201	            if nlab and (nlab in key or key in nlab)
+202	        ]
+203	        if not subs:  # acronym match (initials of a multi-word label)
+204	            for nlab, canon in self._label_norm.items():
+205	                parts = nlab.split()
+206	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+207	                    subs.append(canon)
+208	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+209	        if len(subs) == 1:
+210	            return subs[0], subs
+211	        return None, subs
+212	
+213	    def _resolve(
+214	        self, raw_answer: str, neighbors: list[dict[str, str]]
+215	    ) -> tuple[str, str]:
+216	        """Commit to a single label. Returns (final_label, mode)."""
+217	        labels = [n["target"] for n in neighbors]
+218	        lab, subs = self._snap(raw_answer)
+219	        if lab is not None:
+220	            # Corroboration gate: keep the answer only if a neighbour supports it;
+221	            # an off-manifold label (zero neighbourhood support) defers to the
+222	            # nearest precedent. Corroborated minority answers are always kept.
+223	            if any(self._norm(l) == self._norm(lab) for l in labels):
+224	                return lab, "model"
+225	            if labels:
+226	                return labels[0], "veto"
+227	            return lab, "model"
+228	        # Hedge: keep the candidate that is nearest in the retrieval order.
+229	        if subs:
+230	            sub_norm = {self._norm(s) for s in subs}
+231	            for l in labels:  # neighbors are nearest-first
+232	                if self._norm(l) in sub_norm:
+233	                    return l, "hedge"
+234	            return subs[0], "hedge"
+235	        # Unusable generation: commit to the nearest-first plurality label.
+236	        if labels:
+237	            cnt = Counter(labels)
+238	            mx = max(cnt.values())
+239	            for l in labels:  # nearest-first tie-break
+240	                if cnt[l] == mx:
+241	                    return l, "fallback"
+242	        return raw_answer.strip(), "model"
+243	
+244	    # --- MemorySystem API ----------------------------------------------------
+245	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+246	        neighbors = self._retrieve(input)
+247	        consensus = self._consensus_block(neighbors)
+248	        prompt = PROMPT_TEMPLATE.format(
+249	            examples_section=self._format(neighbors),
+250	            consensus_section=(consensus + "\n" if consensus else ""),
+251	            input=input,
+252	        )
+253	        response = self.call_llm(prompt)
+254	        raw = extract_json_field(response, "final_answer")
+255	        final, mode = self._resolve(raw, neighbors)
+256	        return final, {
+257	            "full_response": response,
+258	            "raw_answer": raw,
+259	            "resolution": mode,
+260	            "num_retrieved": len(neighbors),
+261	        }
+262	
+263	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+264	        for r in batch_results:
+265	            ex = {"input": r["input"], "target": r["ground_truth"]}
+266	            if "raw_question" in r:
+267	                ex["raw_question"] = r["raw_question"]
+268	            self.examples.append(ex)
+269	            lab = r["ground_truth"]
+270	            nlab = self._norm(lab)
+271	            if nlab not in self._label_norm:
+272	                self._labels.append(lab)
+273	                self._label_norm[nlab] = lab
+274	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+275	
+276	    def get_context_length(self) -> int:
+277	        return len(self._format(self.examples[: self.k]))
+278	
+279	    def get_state(self) -> str:
+280	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+281	
+282	    def set_state(self, state: str) -> None:
+283	        data = json.loads(state)
+284	        self.examples = data.get("examples", [])
+285	        self.k = data.get("k", self.k)
+286	        self._labels = []
+287	        self._label_norm = {}
+288	        for e in self.examples:
+289	            lab = e["target"]
+290	            nlab = self._norm(lab)
+291	            if nlab not in self._label_norm:
+292	                self._labels.append(lab)
+293	                self._label_norm[nlab] = lab
+294	        self._mat = None
+295	        self._index_n = -1
+296	

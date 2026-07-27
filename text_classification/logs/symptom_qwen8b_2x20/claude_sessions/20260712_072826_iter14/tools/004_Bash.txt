@@ -1,0 +1,10 @@
+Bash [ERROR]
+
+command:
+ls -la "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports/" 2>/dev/null; echo "---REPORTS DONE---"; ls "<LOCAL_REPO>\reference_examples\text_classification\agents/" 2>/dev/null; echo "---AGENTS DONE---"; ls -R "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\" 2>/dev/null | head -60
+
+description: List reports, agents, and log directories
+
+--- output ---
+Exit code 2
+/usr/bin/bash: eval: line 1: unexpected EOF while looking for matching `"'

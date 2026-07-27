@@ -1,0 +1,120 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/iter11/lib.py << 'PYEOF'
+"""Self-contained reconstruction lib: TF-IDF + frontier logic + cache-backed LLM.
+No litellm/datasets needed. Replays temp=0 cached responses by matching cache keys."""
+import json, re, math, hashlib, os
+from pathlib import Path
+from collections import Counter
+import numpy as np
+
+DATA = Path(r"<LOCAL_REPO>\reference_examples\text_classification\data\symptom_diagnosis")
+CACHE = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+def load(split, limit=None):
+    out=[]
+    with open(DATA/f"{split}.jsonl", encoding="utf-8") as f:
+        for line in f:
+            d=json.loads(line)
+            out.append({"input": TEMPLATE.format(q=d["question"]),
+                        "raw_question": d["question"], "target": d["answer"]})
+            if limit and len(out)>=limit: break
+    return out
+
+def cache_key(prompt, system_prompt=None, kwargs=None):
+    if kwargs is None: kwargs={"temperature":0.0,"max_tokens":4096}
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B",
+             "api_base":"http://127.0.0.1:8000/v1","system_prompt":system_prompt,
+             "prompt":prompt,"kwargs":kwargs}
+    digest=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    return CACHE/f"{digest}.json"
+
+MISS=[0]
+def cached_llm(prompt):
+    p=cache_key(prompt)
+    if p.exists():
+        return json.loads(p.read_text())["content"]
+    MISS[0]+=1
+    raise KeyError("CACHE MISS")
+
+def extract_json_field(text, field, default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```", text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict): return str(d.get(field,default))
+        except: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+= 1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else default
+
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def norm(s):
+    s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+PYEOF
+echo "lib written"
+cd "<LOCAL_REPO>\reference_examples" && python -c "
+import sys; sys.path.insert(0,'/tmp/iter11')
+import lib
+train=lib.load('train',200); val=lib.load('val',50)
+print('train',len(train),'val',len(val))
+# sanity check a cache hit: build the router's first-query prompt is complex; instead
+# just probe how many val no-demo prompts are cached (simplest prompt form)
+NO_DEMO='''Answer the following question.
+
+{input}
+
+**Answer in this exact JSON format:**
+{{
+  \"reasoning\": \"[Your chain of thought / reasoning process]\",
+  \"final_answer\": \"[Your concise final answer here]\"
+}}
+'''
+hits=0
+for ex in val:
+    p=lib.NO_DEMO if False else NO_DEMO.format(input=ex['input'])
+    if lib.cache_key(p).exists(): hits+=1
+print('no_demo val prompts cached:', hits, '/', len(val))
+"
+
+
+--- output ---
+Exit code 1
+lib written
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    import lib
+ModuleNotFoundError: No module named 'lib'

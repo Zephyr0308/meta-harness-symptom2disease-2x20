@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== log.jsonl files present ===" && find "logs/symptom_qwen8b_2x20" -name "log.jsonl" -exec wc -l {} \;; echo ""; echo "=== memory.json files ===" && find "logs/symptom_qwen8b_2x20" -name "memory.json" -exec wc -c {} \;
+
+description: Find log.jsonl and memory.json files
+
+--- output ---
+=== log.jsonl files present ===
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl
+
+=== memory.json files ===
+184403 logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/memory.json
+2 logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/memory.json
+184414 logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/memory.json
+184414 logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json

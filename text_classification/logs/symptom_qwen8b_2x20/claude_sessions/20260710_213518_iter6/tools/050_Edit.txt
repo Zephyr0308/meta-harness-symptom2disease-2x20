@@ -1,0 +1,38 @@
+Edit: agents\corroboration_gated_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self, raw_answer: str, neighbors: list[dict[str, str]]
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode)."""
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            return lab, "model"
+        # Hedge: keep the candidate that is nearest in the retrieval order.
+
+new_string:
+    def _resolve(
+        self, raw_answer: str, neighbors: list[dict[str, str]]
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode)."""
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate (the new mechanism): a confident single-label
+            # answer is committed only if the retrieved neighbourhood supports it.
+            # A label with zero neighbourhood support is "off-manifold" - the model
+            # chose a class none of its own nearest precedents back - so defer to
+            # the nearest precedent instead. Corroborated answers (incl. minority
+            # ones) are always kept: the model beats blind majority voting.
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+        # Hedge: keep the candidate that is nearest in the retrieval order.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\corroboration_gated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

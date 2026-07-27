@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/unit_c1b.py <<'PY'
+import sys, types
+lit=types.ModuleType("litellm"); lit.completion=lit.completion_cost=lit.token_counter=lambda*a,**k:0
+sys.modules["litellm"]=lit
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=type("H",(),{"HARMONY_GPT_OSS":"x"}); oh.Role=type("R",(),{"ASSISTANT":"a"}); oh.load_harmony_encoding=lambda*a,**k:None
+sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity"); ten.retry=lambda*a,**k:(lambda fn:fn); ten.retry_if_exception=lambda*a,**k:None
+ten.stop_after_attempt=ten.wait_exponential=ten.wait_random=lambda*a,**k:0
+sys.modules["tenacity"]=ten
+sys.path.insert(0,"..")
+from text_classification.agents.global_content_fallback import GlobalContentFallback
+m=GlobalContentFallback(lambda p:"{}")
+data=[("alpha","aardvark almond apricot acorn"),("alpha","almond apricot acid aim"),("alpha","apricot acorn aim almond"),
+      ("bravo","banana beetle bell bison"),("bravo","beetle bell bison bond"),("bravo","banana bell bond bison"),
+      ("coral","cobra cactus cliff cavern")]
+m.learn_from_batch([{"input":f"options alpha bravo coral. {t}","prediction":l,"ground_truth":l,"was_correct":True} for l,t in data])
+nbrs=[{"input":"x almond apricot","target":"alpha"},{"input":"x banana bell","target":"bravo"},{"input":"x apricot acorn","target":"alpha"}]
+co=m._content_rank("cobra cactus cliff cavern")            # coral should top
+co_alpha=m._content_rank("almond apricot acorn aim")        # alpha should top among nbrs
+print("3 unusable fallback (content-best nbr):", m._resolve("qqq-nonsense-xyz", nbrs, set(), co_alpha))
+print("2 veto uses content-best nbr:", m._resolve("coral", nbrs, set(), co_alpha))  # coral off-manifold, not in top3? -> veto to best nbr
+print("PASS-UNIT-C1b")
+PY
+python /tmp/unit_c1b.py
+
+description: Re-verify Candidate 1 fallback branch with multi-char labels
+
+--- output ---
+3 unusable fallback (content-best nbr): ('alpha', 'fallback')
+2 veto uses content-best nbr: ('coral', 'content-rescue')
+PASS-UNIT-C1b

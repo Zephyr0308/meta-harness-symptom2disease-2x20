@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+from collections import Counter
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json',encoding='utf-8'))
+ex=d['examples']
+labs=Counter(e['target'] for e in ex)
+print('num classes:',len(labs))
+print('label dist:',labs.most_common())
+# check raw_question presence
+has_rq=sum(1 for e in ex if 'raw_question' in e)
+print('has raw_question:',has_rq,'/',len(ex))
+# show payload (strip common prefix/suffix)
+inp=ex[0]['input']
+print('=== full input len:',len(inp))
+# find the patient symptoms part
+idx=inp.find('Patient Symptoms')
+print('=== payload example 0 ===')
+print(inp[idx:idx+400])
+print('=== payload example 5 ===')
+inp5=ex[5]['input']; idx5=inp5.find('Patient Symptoms')
+print('label:',ex[5]['target']); print(inp5[idx5:idx5+300])
+"
+
+description: Analyze label distribution and payload structure
+
+--- output ---
+num classes: 22
+label dist: [('dengue', 10), ('impetigo', 10), ('chicken pox', 10), ('diabetes', 10), ('arthritis', 10), ('allergy', 10), ('typhoid', 9), ('psoriasis', 9), ('fungal infection', 9), ('common cold', 9), ('cervical spondylosis', 9), ('hypertension', 9), ('bronchial asthma', 9), ('varicose veins', 9), ('malaria', 9), ('drug reaction', 9), ('peptic ulcer disease', 9), ('pneumonia', 9), ('urinary tract infection', 9), ('gastroesophageal reflux disease', 9), ('migraine', 7), ('jaundice', 7)]
+has raw_question: 0 / 200
+=== full input len: 833
+=== payload example 0 ===
+Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+=== payload example 5 ===
+label: impetigo
+Patient Symptoms
+I have been having a fever for a few days and now I have sores near my nose. The sores are painful and I feel uncomfortable.
+
+Please provide your reasoning and final diagnosis.

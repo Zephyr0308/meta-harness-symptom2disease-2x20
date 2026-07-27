@@ -1,0 +1,46 @@
+Read: benchmark.py
+
+offset: 470
+limit: 40
+
+--- output ---
+470	
+471	                    if val_file.exists():
+472	                        num_done += 1
+473	                        continue
+474	
+475	                    rd.mkdir(parents=True, exist_ok=True)
+476	                    desc = f"val/{dataset}/{mem_name}/{model_name}"
+477	                    cmd = [
+478	                        "env",
+479	                        "PYTHONPATH=..",
+480	                        "uv",
+481	                        "run",
+482	                        "python",
+483	                        "-m",
+484	                        "text_classification.inner_loop",
+485	                        "--memory",
+486	                        mem_path,
+487	                        "--dataset",
+488	                        dataset,
+489	                        "--seed",
+490	                        str(seed),
+491	                        "--model",
+492	                        model,
+493	                        "--mode",
+494	                        mode,
+495	                        "--val-output",
+496	                        str(val_file),
+497	                        "--save-memory",
+498	                        str(rd / "memory.json"),
+499	                        "--log",
+500	                        str(rd / "log.jsonl"),
+501	                    ]
+502	                    cmd.extend(
+503	                        [
+504	                            "--num-train",
+505	                            str(n_train),
+506	                            "--num-val",
+507	                            str(n_val),
+508	                            "--num-test",
+509	                            str(n_test),

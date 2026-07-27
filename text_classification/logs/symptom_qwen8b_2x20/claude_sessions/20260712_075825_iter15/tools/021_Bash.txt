@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== /tmp check ==="; ls -d /tmp 2>/dev/null && echo "tmp ok" || echo "no /tmp"; echo "=== numpy via uv ==="; uv run python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -3
+
+description: Check tmp dir and numpy availability
+
+--- output ---
+=== /tmp check ===
+/tmp
+tmp ok
+=== numpy via uv ===
+/usr/bin/bash: line 1: uv: command not found

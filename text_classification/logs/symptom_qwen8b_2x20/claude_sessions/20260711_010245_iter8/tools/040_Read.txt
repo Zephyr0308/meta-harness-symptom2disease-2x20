@@ -1,0 +1,46 @@
+Read: agents\pairwise_runoff_commit.py
+
+offset: 362
+limit: 40
+
+--- output ---
+362	                        mode = "runoff-keep"
+363	                    final = chosen
+364	                    response = r_resp
+365	        else:
+366	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+367	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+368	            response = self.call_llm(prompt)
+369	            raw = extract_json_field(response, "final_answer")
+370	            final = self._resolve_no_demo(raw, neighbors)
+371	            mode = "no-demo"
+372	            route = "no_demos"
+373	        return final, {
+374	            "full_response": response,
+375	            "raw_answer": raw,
+376	            "resolution": mode,
+377	            "route": route,
+378	            "runoff": runoff_info,
+379	            "top_sim": round(sims[0], 4) if sims else None,
+380	            "num_retrieved": len(neighbors),
+381	        }
+382	
+383	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+384	        for r in batch_results:
+385	            ex = {"input": r["input"], "target": r["ground_truth"]}
+386	            if "raw_question" in r:
+387	                ex["raw_question"] = r["raw_question"]
+388	            self.examples.append(ex)
+389	            lab = r["ground_truth"]
+390	            nlab = self._norm(lab)
+391	            if nlab not in self._label_norm:
+392	                self._labels.append(lab)
+393	                self._label_norm[nlab] = lab
+394	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+395	
+396	    def get_context_length(self) -> int:
+397	        return len(self._format(self.examples[: self.k]))
+398	
+399	    def get_state(self) -> str:
+400	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+401	

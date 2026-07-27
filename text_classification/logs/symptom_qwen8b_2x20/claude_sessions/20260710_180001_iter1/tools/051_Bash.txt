@@ -1,0 +1,72 @@
+Bash
+
+command:
+rm -f /tmp/func_test.py && echo "cleaned tmp"
+cd "<LOCAL_REPO>\reference_examples\text_classification" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" - << 'PYEOF'
+import json, os
+payload = {
+    "iteration": 1,
+    "candidates": [
+        {
+            "name": "similarity_retrieval",
+            "file": "agents/similarity_retrieval.py",
+            "hypothesis": "Selecting few-shot demonstrations by nearest-neighbour TF-IDF cosine similarity to each query (instead of the random/recency sampling used by fewshot_all) raises validation accuracy, because the closest solved cases give the model sharper query-specific evidence. Refuted if val acc <= fewshot_all.",
+            "axis": "exploitation",
+            "base_system": "fewshot_all",
+            "components": ["tfidf-retrieval", "knn-demonstrations", "relevance-selection", "few-shot"]
+        },
+        {
+            "name": "prototype_shortlist",
+            "file": "agents/prototype_shortlist.py",
+            "hypothesis": "Compressing labeled examples into per-class TF-IDF centroids and presenting the top-ranked classes as a ranked hypothesis list (each with its most representative case) for the model to verify beats flat few-shot demonstrations, by focusing attention on the most probable classes while keeping the full label set available as a soft prior. Refuted if val acc <= fewshot_all.",
+            "axis": "exploration",
+            "base_system": "fewshot_all",
+            "components": ["class-centroids", "prototype-memory", "ranked-hypotheses", "tfidf", "shortlist-rerank"]
+        }
+    ]
+}
+path = os.path.join("logs", "symptom_qwen8b_2x20", "pending_eval.json")
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(payload, f, indent=2)
+print("wrote", os.path.abspath(path))
+print(json.dumps(payload, indent=2))
+PYEOF
+
+description: Write pending_eval.json for iteration 1
+
+--- output ---
+cleaned tmp
+wrote <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json
+{
+  "iteration": 1,
+  "candidates": [
+    {
+      "name": "similarity_retrieval",
+      "file": "agents/similarity_retrieval.py",
+      "hypothesis": "Selecting few-shot demonstrations by nearest-neighbour TF-IDF cosine similarity to each query (instead of the random/recency sampling used by fewshot_all) raises validation accuracy, because the closest solved cases give the model sharper query-specific evidence. Refuted if val acc <= fewshot_all.",
+      "axis": "exploitation",
+      "base_system": "fewshot_all",
+      "components": [
+        "tfidf-retrieval",
+        "knn-demonstrations",
+        "relevance-selection",
+        "few-shot"
+      ]
+    },
+    {
+      "name": "prototype_shortlist",
+      "file": "agents/prototype_shortlist.py",
+      "hypothesis": "Compressing labeled examples into per-class TF-IDF centroids and presenting the top-ranked classes as a ranked hypothesis list (each with its most representative case) for the model to verify beats flat few-shot demonstrations, by focusing attention on the most probable classes while keeping the full label set available as a soft prior. Refuted if val acc <= fewshot_all.",
+      "axis": "exploration",
+      "base_system": "fewshot_all",
+      "components": [
+        "class-centroids",
+        "prototype-memory",
+        "ranked-hypotheses",
+        "tfidf",
+        "shortlist-rerank"
+      ]
+    }
+  ]
+}

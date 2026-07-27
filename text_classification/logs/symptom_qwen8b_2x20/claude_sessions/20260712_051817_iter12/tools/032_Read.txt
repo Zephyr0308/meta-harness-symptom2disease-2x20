@@ -1,0 +1,14 @@
+Read: ..\..\..\..\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\5c25e0c3-5d18-4354-9945-9ee18d6e7510\tasks\bhnv1nf90.output
+
+
+--- output ---
+1	/c/Python314/python
+2	/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+3	---
+4	total 20
+5	drwxr-xr-x 1 fader 197609 0 Jul 11 09:02 .
+6	drwxr-xr-x 1 fader 197609 0 Jul 10 18:38 ..
+7	drwxr-xr-x 1 fader 197609 0 Jul  9 14:25 terminal_bench_2
+8	drwxr-xr-x 1 fader 197609 0 Jul 11 08:55 text_classification
+9	--- find uv ---
+10	

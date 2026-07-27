@@ -1,0 +1,10 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== fewshot_all val.json ===" && cat "logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json" 2>/dev/null && echo "" && echo "=== no_memory val.json ===" && cat "logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json" 2>/dev/null && echo "" && echo "=== files in fewshot_all dir ===" && ls -la "logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/" 2>/dev/null && echo "=== files in no_memory dir ===" && ls -la "logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/" 2>/dev/null
+
+description: Read baseline val results and list log files
+
+--- output ---
+Exit code 1
+=== fewshot_all val.json ===

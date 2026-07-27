@@ -1,0 +1,137 @@
+Edit: agents\soft_consensus_commit.py
+
+replace_all: False
+old_string:
+    def _profile_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Adjudicate the committed on-manifold answer A against every supported rival.
+
+        Two independent, conservative reasons can override A, and both defer to a class
+        the neighbourhood already supports (so the answer never leaves the label set):
+
+          * MARGIN-FLIP (unchanged from the frontier): the query contains clearly more
+            of a rival R's distinctive terms than A's (hits_R - hits_A >= gate_margin)
+            while barely matching A's (hits_A <= gate_cap_a).
+          * CONTENT OFF-MANIFOLD VETO (new): A has ZERO of its A-vs-R distinctive terms
+            in the query while R has >= 1 - A has no lexical grounding here. A guard
+            (support(R) >= support(A)) means retrieval must also not favour A over R, so
+            the two evidence structures agree before A is dropped.
+
+        Among all rivals that trigger either condition, defer to the one with the
+        greatest content dominance (hits_R - hits_A), then greatest support, nearest
+        first. Otherwise the model's answer stands.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        sup_a = cnt.get(a, 0)
+        qt = self._content_tokens(query)
+        best_rival = None
+        best_key: tuple[int, int] | None = None
+        best_hits: tuple[int, int] = (0, 0)
+        seen: set[str] = set()
+        for n in neighbors:  # nearest-first
+            r = self._norm(n["target"])
+            if r == a or r in seen:
+                continue
+            seen.add(r)
+            rival_sup = cnt[r]
+            if rival_sup < self.gate_min_support:
+                continue
+            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+            # content off-manifold veto: A lexically absent, R present, retrieval agrees
+            veto = hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a
+            if not (margin_flip or veto):
+                continue
+            key = (hits_b - hits_a, rival_sup)
+            if best_rival is None or key > best_key:
+                best_rival = r
+                best_key = key
+                best_hits = (hits_a, hits_b)
+        if best_rival is None:
+            return answer, None
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+            "hits_a": best_hits[0],
+            "hits_b": best_hits[1],
+        }
+
+new_string:
+    def _profile_gate(
+        self,
+        answer: str,
+        neighbors: list[dict[str, str]],
+        query: str,
+        mass: dict[str, float],
+        supported: set[str],
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Adjudicate the committed on-manifold answer A against every supported rival,
+        using the soft consensus mass for support comparisons and target ranking.
+
+          * MARGIN-FLIP: the query contains clearly more of a rival R's distinctive terms
+            than A's (hits_R - hits_A >= gate_margin) while barely matching A's
+            (hits_A <= gate_cap_a). R stays flip-eligible on the frontier's EXACT
+            word-count floor (>= gate_min_support) OR a conservative char-mass floor, so
+            previously-proven flips fire identically and recall-expanded (char-only)
+            rivals join only when strongly corroborated.
+          * CONTENT OFF-MANIFOLD VETO: A has ZERO of its A-vs-R distinctive terms in the
+            query while R has >= 1, and the consensus mass does not favour A over R
+            (mass[R] >= mass[A]) - the two independent evidence structures agree.
+
+        Rivals are examined highest-mass first; the winner has the greatest content
+        dominance (hits_R - hits_A), then greatest mass. Otherwise the answer stands.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)  # word-count floor
+        mass_a = mass.get(a, 0.0)
+        qt = self._content_tokens(query)
+        best_rival = None
+        best_key: tuple[int, float] | None = None
+        best_hits: tuple[int, int] = (0, 0)
+        for r in sorted(supported, key=lambda c: -mass.get(c, 0.0)):
+            if r == a:
+                continue
+            eligible = (
+                cnt.get(r, 0) >= self.gate_min_support
+                or mass.get(r, 0.0) >= self.min_rival_mass
+            )
+            if not eligible:
+                continue
+            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+            veto = hits_a == 0 and hits_b >= 1 and mass.get(r, 0.0) >= mass_a
+            if not (margin_flip or veto):
+                continue
+            key = (hits_b - hits_a, mass.get(r, 0.0))
+            if best_rival is None or key > best_key:
+                best_rival = r
+                best_key = key
+                best_hits = (hits_a, hits_b)
+        if best_rival is None:
+            return answer, None
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_mass": round(mass.get(best_rival, 0.0), 3),
+            "answer_mass": round(mass_a, 3),
+            "hits_a": best_hits[0],
+            "hits_b": best_hits[1],
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\soft_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

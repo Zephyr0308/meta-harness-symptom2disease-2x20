@@ -1,0 +1,89 @@
+Bash
+
+command:
+cat > "$TEMP/proto2.py" << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+EX = json.load(open(MEM, encoding="utf-8"))["examples"]
+N=len(EX); TOK=re.compile(r"[a-z0-9]+")
+def tok(t): return TOK.findall(t.lower())
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+def common_prefix(strs):
+    s1=min(strs);s2=max(strs);i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+pre=common_prefix(inputs); suf=common_prefix([s[::-1] for s in inputs])[::-1]
+payloads=[i[len(pre):len(i)-len(suf)] for i in inputs]
+def build(texts, tokfn):
+    toks=[tokfn(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(mat[r]);
+        if nr>0: mat[r]/=nr
+    return mat
+def char_ngrams(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower()); out=[]
+    for n_ in range(lo,hi+1):
+        for i in range(len(t)-n_+1): out.append(t[i:i+n_])
+    return out
+Wmat=build(inputs,tok); Cmat=build(payloads,char_ngrams)
+K=8
+def sims(mat,i):
+    s=mat@mat[i]; s[i]=-1e9; return s
+
+# For each i with true in word-top8, rank supported classes by various signals.
+def rank_score(scoremap, supported, true):
+    # scoremap: class->score, higher better. return whether argmax==true
+    r=sorted(supported,key=lambda c:-scoremap.get(c,-1e9))
+    return r[0]==true, r.index(true) if true in r else 99
+
+signals=defaultdict(lambda:[0,[]])
+n_eval=0
+for i in range(N):
+    sw=sims(Wmat,i); sc=sims(Cmat,i)
+    ow=np.argsort(-sw)[:K]; oc=np.argsort(-sc)[:K]
+    nlw=[labels[int(j)] for j in ow]; nlc=[labels[int(j)] for j in oc]
+    supported=set(nlw)
+    if labels[i] not in supported: continue
+    n_eval+=1; true=labels[i]
+    # 1 raw count (word)
+    cnt=Counter(nlw)
+    # 2 sim-weighted (word)
+    sw_mass=defaultdict(float)
+    for j in ow: sw_mass[labels[int(j)]]+=max(0.0,float(sw[int(j)]))
+    # 3 char count restricted to word-supported
+    cntc=Counter(nlc)
+    # 4 rank fusion (RRF) word+char over union positions, then restrict to supported
+    rrf=defaultdict(float)
+    for rank,j in enumerate(ow): rrf[labels[int(j)]]+=1.0/(60+rank)
+    for rank,j in enumerate(oc): rrf[labels[int(j)]]+=1.0/(60+rank)
+    # 5 sim-weighted word+char
+    swc=defaultdict(float)
+    for j in ow: swc[labels[int(j)]]+=max(0.0,float(sw[int(j)]))
+    for j in oc: swc[labels[int(j)]]+=max(0.0,float(sc[int(j)]))
+    for name,sm in [("raw_count",cnt),("sim_word",sw_mass),("char_count",cntc),
+                    ("rrf_wc",rrf),("simw_wc",swc)]:
+        ok,rk=rank_score(sm,supported,true)
+        signals[name][0]+=ok; signals[name][1].append(rk)
+print(f"n_eval={n_eval} (true in word-top8)")
+for name,(ok,ranks) in signals.items():
+    print(f"  {name:12s} pick-true@1={ok/n_eval:.3f}  mean_rank={np.mean(ranks):.3f}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python "$TEMP/proto2.py"
+
+description: Prototype corroboration signals for ranking true class among supported
+
+--- output ---
+n_eval=178 (true in word-top8)
+  raw_count    pick-true@1=0.669  mean_rank=0.719
+  sim_word     pick-true@1=0.725  mean_rank=0.567
+  char_count   pick-true@1=0.736  mean_rank=0.483
+  rrf_wc       pick-true@1=0.758  mean_rank=0.410
+  simw_wc      pick-true@1=0.764  mean_rank=0.449

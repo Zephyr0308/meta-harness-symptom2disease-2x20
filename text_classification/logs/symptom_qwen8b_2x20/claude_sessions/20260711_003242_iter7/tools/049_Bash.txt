@@ -1,0 +1,77 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== py_compile both future files ===" && python -m py_compile agents/retrieval_reliability_router.py && echo "A compiles OK" && cat > _proto/validate_A.py << 'PYEOF'
+"""Load the real agent module in isolation (stub only the litellm layer) and run it
+against real val data + cache to confirm it reproduces the validated 45/50."""
+import sys, types, importlib.util, os, json, re, hashlib
+from pathlib import Path
+ROOT = Path(".").resolve()
+
+# --- stub package tree: tc.llm (LLMCallable), real tc.memory_system, tc.agents pkg ---
+tc = types.ModuleType("tc"); tc.__path__ = [str(ROOT)]
+sys.modules["tc"] = tc
+llm_stub = types.ModuleType("tc.llm")
+from typing import Protocol
+class LLMCallable(Protocol):
+    def __call__(self, prompt: str) -> str: ...
+llm_stub.LLMCallable = LLMCallable
+sys.modules["tc.llm"] = llm_stub
+# load REAL memory_system.py as tc.memory_system
+spec = importlib.util.spec_from_file_location("tc.memory_system", ROOT/"memory_system.py")
+ms = importlib.util.module_from_spec(spec); sys.modules["tc.memory_system"]=ms; spec.loader.exec_module(ms)
+agents_pkg = types.ModuleType("tc.agents"); agents_pkg.__path__=[str(ROOT/"agents")]
+sys.modules["tc.agents"]=agents_pkg
+def load_agent(name):
+    spec=importlib.util.spec_from_file_location(f"tc.agents.{name}", ROOT/"agents"/f"{name}.py")
+    m=importlib.util.module_from_spec(spec); sys.modules[f"tc.agents.{name}"]=m; spec.loader.exec_module(m); return m
+
+A = load_agent("retrieval_reliability_router")
+
+# --- cache-backed LLM stub replaying the exact recorded generations ---
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+def cpath(prompt,kw):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":kw}
+    return CACHE/(hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()+".json")
+def llm(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384}):
+        p=cpath(prompt,kw)
+        if p.exists(): return json.loads(p.read_text())["content"]
+    raise KeyError("cache miss (prompt not previously recorded)")
+
+def load_jsonl(p): return [json.loads(l) for l in open(p,encoding="utf-8") if l.strip()]
+train=load_jsonl("data/symptom_diagnosis/train.jsonl"); val=load_jsonl("data/symptom_diagnosis/val.jsonl")
+TEMPLATE=("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n{q}\n\nPlease provide your reasoning and final diagnosis.")
+def mk(q): return TEMPLATE.format(q=q)
+
+sys_ = A.RetrievalReliabilityRouter(llm, k=8)
+sys_.learn_from_batch([{"input":mk(e["question"]),"target":e["answer"]} for e in train])
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+correct=0; routes={"demos":0,"no_demos":0}; flips=[]
+for e in val:
+    pred,meta=sys_.predict(mk(e["question"]))
+    routes[meta["route"]]+=1
+    ok=norm(pred)==norm(e["answer"]); correct+=ok
+    if meta["route"]=="no_demos":
+        flips.append((e["answer"],pred,ok,meta["top_sim"]))
+print(f"router accuracy on val = {correct}/50  (frontier=43, target=45)")
+print(f"routes: {routes}")
+print("no-demo routed cases (GT, pred, ok, top_sim):")
+for f in flips: print("   ",f)
+PYEOF
+python _proto/validate_A.py
+
+description: Compile and validate candidate A reproduces 45/50
+
+--- output ---
+Exit code 1
+=== py_compile both future files ===
+A compiles OK
+Traceback (most recent call last):
+  File "<LOCAL_REPO>\reference_examples\text_classification\_proto\validate_A.py", line 44, in <module>
+    sys_.learn_from_batch([{"input":mk(e["question"]),"target":e["answer"]} for e in train])
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_reliability_router.py", line 294, in learn_from_batch
+    ex = {"input": r["input"], "target": r["ground_truth"]}
+                                         ~^^^^^^^^^^^^^^^^
+KeyError: 'ground_truth'

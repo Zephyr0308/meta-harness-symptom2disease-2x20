@@ -1,0 +1,10 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_12.md
+
+offset: 12
+limit: 4
+
+--- output ---
+12	- `distilled_keyword_commit` (explore): LLM distils structured keyword sets per store-mined
+13	  confusable pair, applied in a deterministic commit gate (not the prompt) - isolating
+14	  whether contrastive_pair_lessons' loss was the prompt channel.
+15	

@@ -1,0 +1,12 @@
+Edit: agents\similarity_retrieval.py [ERROR]
+
+replace_all: False
+old_string:
+solved cases retrieved from past experience — the closest matches appear first. \
+
+new_string:
+solved cases retrieved from past experience - the closest matches appear first. \
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

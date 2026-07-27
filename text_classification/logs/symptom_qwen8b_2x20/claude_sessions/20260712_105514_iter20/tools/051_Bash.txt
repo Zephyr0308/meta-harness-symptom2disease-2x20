@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; echo "===leftover reciprocal refs in Candidate 1==="; grep -nE "recip|_nn_thresh|Reciprocal" text_classification/agents/discriminative_rescue_commit.py; echo "(none above = good)"; PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; echo "===import test==="; "$PY" -c "from text_classification.agents.discriminative_rescue_commit import *; print('OK Candidate1 import')" 2>&1 | tail -3
+
+description: Check leftover refs and import Candidate 1
+
+--- output ---
+===leftover reciprocal refs in Candidate 1===
+15:neighbourhood (forward top-k membership, mutual/reciprocal-NN, char-ngram or centroid views).
+17:store shows reciprocal-NN backs a wrong class ~3.1 times per off-manifold case. A supervised
+21:forward top-k, backing only ~1.2 wrong classes per case (reciprocal-NN: 7/22 at ~3.1 wrong).
+(none above = good)
+===import test===
+OK Candidate1 import
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

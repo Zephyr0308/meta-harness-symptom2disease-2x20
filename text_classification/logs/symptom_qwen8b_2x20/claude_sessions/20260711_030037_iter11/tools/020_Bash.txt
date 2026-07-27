@@ -1,0 +1,66 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== val.jsonl first line ===" && head -1 data/symptom_diagnosis/val.jsonl && echo "" && echo "=== _load_symptom2disease ===" && grep -n "_load_symptom2disease" -A 40 data/loaders.py | head -55
+
+
+--- output ---
+=== val.jsonl first line ===
+{"question": "I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.", "answer": "cervical spondylosis"}
+
+=== _load_symptom2disease ===
+51:        "Symptom2Disease": _load_symptom2disease,
+52-        "LawBench": _load_lawbench,
+53-        "AEGIS": _load_aegis,
+54-    }
+55-    return loaders[task](split, limit)
+56-
+57-
+58-def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+59-    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+60-    examples = []
+61-    for example in data:
+62-        prompt = f"""You are an expert domain problem solver.
+63-
+64-Task Context:
+65-{FINER_CONTEXT}
+66-
+67-Instructional Context:
+68-
+69-
+70-Question: {example["question"]}
+71-
+72-You MUST respond with a valid JSON object containing exactly two fields:
+73-1. "reasoning": Your step-by-step analysis (string)
+74-2. "final_answer": Your concise final answer (string)
+75-"""
+76-        examples.append(
+77-            {
+78-                "input": prompt,
+79-                "target": example["target"],
+80-                "raw_question": example["question"],
+81-                "context": "",
+82-            }
+83-        )
+84-    return examples
+85-
+86-
+87-def _load_uspto(split: str = "test", limit: int | None = None) -> list[dict]:
+88-    data = _load_jsonl(_get_mce_split_path("uspto", split), limit)
+89-    examples = []
+90-    for example in data:
+91-        prompt = f"""You are an expert organic chemist specializing in retrosynthesis analysis.
+--
+132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+133-    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+134-    examples = []
+135-    for example in data:
+136-        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+137-
+138-Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+139-
+140-Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+141-[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+142-
+143-For example:
+144-[DIAGNOSIS]diabetes[/DIAGNOSIS]

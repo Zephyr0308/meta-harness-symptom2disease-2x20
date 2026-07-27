@@ -1,0 +1,106 @@
+Read: agents\content_recovered_commit.py
+
+offset: 490
+limit: 100
+
+--- output ---
+490	
+491	    def _resolve(
+492	        self,
+493	        raw_answer: str,
+494	        neighbors: list[dict[str, str]],
+495	        mentioned: set[str],
+496	        rescue: set[str] | None = None,
+497	    ) -> tuple[str, str]:
+498	        """Commit to a single label. Returns (final_label, mode).
+499	
+500	        The confident path is unchanged from the frontier; `mentioned` (labels named in
+501	        the model's reasoning) and `rescue` (labels reciprocally corroborated by the
+502	        mutual-NN graph) are consulted ONLY on the degraded / off-manifold branches the
+503	        frontier resolves with retrieval-only heuristics.
+504	        """
+505	        rescue = rescue or set()
+506	        labels = [n["target"] for n in neighbors]
+507	        lab, subs = self._snap(raw_answer)
+508	        if lab is not None:
+509	            # Corroboration gate: a confident single-label answer is committed if the
+510	            # retrieved neighbourhood supports it (incl. minority answers - the model
+511	            # beats blind majority voting).
+512	            if any(self._norm(l) == self._norm(lab) for l in labels):
+513	                return lab, "model"
+514	            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+515	            # if the reasoning names THIS label and no other, the model is unambiguous -
+516	            # keep its confident answer rather than override a correct rare-class pick the
+517	            # small store simply failed to retrieve.
+518	            if mentioned == {self._norm(lab)}:
+519	                return lab, "kept-offmanifold"
+520	            # RECIPROCAL-NN RESCUE (the new mechanism): the forward top-k failed to support
+521	            # the confident answer, but a stored case of that label considers the query one
+522	            # of its own nearest neighbours (mutual match). Keep the answer rather than veto
+523	            # a hubness-hidden rare-class pick. Keep-only, runs after the reasoning keep.
+524	            if self._norm(lab) in rescue:
+525	                return lab, "recip-rescue"
+526	            if labels:
+527	                return labels[0], "veto"
+528	            return lab, "model"
+529	        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+530	        if subs:
+531	            sub_norm = {self._norm(s) for s in subs}
+532	            for l in labels:  # neighbors are nearest-first
+533	                if self._norm(l) in sub_norm:
+534	                    return l, "hedge"
+535	            for s in subs:  # RECOVERY: a candidate the model actually named
+536	                if self._norm(s) in mentioned:
+537	                    return s, "hedge-reason"
+538	            return subs[0], "hedge"
+539	        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+540	        # the reasoning names any label, commit the most neighbourhood-supported named
+541	        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+542	        if mentioned:
+543	            supp = Counter(self._norm(l) for l in labels)
+544	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+545	            return self._label_norm.get(best, best), "reason-recover"
+546	        if labels:
+547	            cnt = Counter(labels)
+548	            mx = max(cnt.values())
+549	            for l in labels:  # nearest-first tie-break
+550	                if cnt[l] == mx:
+551	                    return l, "fallback"
+552	        return raw_answer.strip(), "model"
+553	
+554	    def _resolve_no_demo(
+555	        self,
+556	        raw_answer: str,
+557	        neighbors: list[dict[str, str]],
+558	        mentioned: set[str],
+559	    ) -> str:
+560	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+561	        label set; do NOT corroborate/override with the (untrusted) neighbours. An
+562	        unusable generation is recovered from the reasoning's named answer (a far
+563	        better guess than the untrusted nearest precedent)."""
+564	        lab, subs = self._snap(raw_answer)
+565	        if lab is not None:
+566	            return lab
+567	        if subs:
+568	            for s in subs:  # RECOVERY: prefer a candidate the model named
+569	                if self._norm(s) in mentioned:
+570	                    return s
+571	            return subs[0]
+572	        if mentioned:  # unusable generation: recover the model's stated answer
+573	            supp = Counter(self._norm(n["target"]) for n in neighbors)
+574	            best = max(mentioned, key=lambda m: supp.get(m, 0))
+575	            return self._label_norm.get(best, best)
+576	        if neighbors:  # last resort: nearest precedent
+577	            return neighbors[0]["target"]
+578	        return raw_answer.strip()
+579	
+580	    # --- MemorySystem API ----------------------------------------------------
+581	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+582	        neighbors, sims = self._retrieve(input)
+583	        gate_info: dict[str, Any] | None = None
+584	        if self._is_reliable(neighbors, sims):
+585	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+586	            prompt = PROMPT_TEMPLATE.format(
+587	                examples_section=self._format(neighbors), input=input
+588	            )
+589	            response = self.call_llm(prompt)

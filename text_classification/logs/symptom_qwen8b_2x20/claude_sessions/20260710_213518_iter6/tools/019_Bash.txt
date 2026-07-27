@@ -1,0 +1,33 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== data dir ==="; find . -path ./logs -prune -o -iname "*symptom*" -print 2>/dev/null | head; echo "---"; ls data/ 2>/dev/null; ls datasets/ 2>/dev/null; find . -name "*.py" | xargs grep -l "num_val\|load_dataset\|def load" 2>/dev/null | grep -iv test | head
+
+description: Find dataset loaders and symptom data files
+
+--- output ---
+=== data dir ===
+./agents/dense_symptom_retrieval.py
+./agents/__pycache__/dense_symptom_retrieval.cpython-314.pyc
+./data/symptom_diagnosis
+./trace_symptom2disease_flow.py
+---
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+./benchmark.py
+./claude_wrapper.py
+./data/api.py
+./data/loaders.py
+./data/__init__.py
+./inner_loop.py
+./trace_symptom2disease_flow.py

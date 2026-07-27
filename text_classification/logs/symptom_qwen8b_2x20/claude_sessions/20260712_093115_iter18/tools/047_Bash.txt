@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+sed -i 's/ten.stop_after_attempt = lambda \*a, \*\*k: None/ten.stop_after_attempt = lambda *a, **k: 0/' /tmp/stub_val.py
+sed -i 's/ten.wait_exponential = lambda \*a, \*\*k: None/ten.wait_exponential = lambda *a, **k: 0/' /tmp/stub_val.py
+sed -i 's/ten.wait_random = lambda \*a, \*\*k: None/ten.wait_random = lambda *a, **k: 0/' /tmp/stub_val.py
+python /tmp/stub_val.py
+
+description: Fix tenacity stub and re-validate Candidate 1
+
+--- output ---
+[global_content_fallback] OK  llm_calls_per_predict~=1  ans='migraine'  res=model  route=demos  state_roundtrip=ok
+content_rank sample: ['migraine', 'hypertension']
+PASS-C1

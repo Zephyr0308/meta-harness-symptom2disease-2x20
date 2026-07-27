@@ -1,0 +1,30 @@
+Edit: agents\guarded_commit_retrieval.py
+
+replace_all: False
+old_string:
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._mat = None
+        self._index_n = -1
+
+new_string:
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._labels = []
+        self._label_norm = {}
+        for e in self.examples:
+            lab = e["target"]
+            nlab = self._norm(lab)
+            if nlab not in self._label_norm:
+                self._labels.append(lab)
+                self._label_norm[nlab] = lab
+        self._mat = None
+        self._index_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\guarded_commit_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,14 @@
+Read: ..\..\..\..\AppData\Local\Temp\iter11\lib.py
+
+offset: 28
+limit: 8
+
+--- output ---
+28	    out=[]
+29	    with open(DATA/f"{split}.jsonl", encoding="utf-8") as f:
+30	        for line in f:
+31	            d=json.loads(line)
+32	            out.append({"input": TEMPLATE.format(q=d["question"]),
+33	                        "raw_question": d["question"], "target": d["answer"]})
+34	            if limit and len(out)>=limit: break
+35	    return out

@@ -1,0 +1,37 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_10.md
+
+
+--- output ---
+1	# Iteration 10 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter10: pairwise_runoff_commit /
+4	retrieval_reliability_router 90.0% (TF-IDF k-NN k=8 -> reliability gate routes demos vs
+5	demo-free + snap/corroboration commit). First iteration to use the LABEL signal in retrieval.
+6	
+7	## What changed
+8	- `discriminative_term_retrieval` (exploit): reweight each TF-IDF term by class-CONCENTRATION
+9	  (1 - normalised label entropy of the cases containing it) so corpus-constant scaffold/generic
+10	  narrative is damped and single-class hallmark terms dominate; select demos + corroboration set
+11	  in that space. Reliability gate kept on the ORIGINAL TF-IDF space (routing byte-identical).
+12	- `discriminative_overlap_retrieval` (explore): sparse discriminative keyword-SET overlap -
+13	  presence-based (no term-freq, no length norm), score = conc*idf mass of shared high-signal
+14	  tokens; unsupervised TF-IDF fallback when the query has no discriminative tokens.
+15	
+16	## Results
+17	- discriminative_term_retrieval: **88.0%** (-2.0).
+18	- discriminative_overlap_retrieval: **84.0%** (-6.0).
+19	
+20	## Why
+21	- Both sharpened offline LOO metrics (nn-label-acc 0.70->0.765/0.80, recall@8 0.89->0.95/0.965)
+22	  yet regressed on val: better neighbour SELECTION does not help because the residual errors are
+23	  not recall failures - the model overrides CORRECT neighbour labels with its clinical prior
+24	  (asthma->pneumonia). Reweighting also perturbs which cases the gate routes and the exact demo
+25	  set the commit layer depends on, costing more than it gains. Presence-based overlap discarded
+26	  verbosity/frequency signal and regressed hard.
+27	
+28	## Takeaway
+29	- Retrieval-representation changes are now 0/6 (differential, dense, bm25, subword, disc-term,
+30	  disc-overlap all <90). Offline LOO recall gains DO NOT translate to val accuracy.
+31	- The bottleneck is the model's label-vs-prior conflict, not neighbour recall. Stop tuning
+32	  retrieval; attack how the model USES evidence (discriminative features) or the commit decision.
+33	

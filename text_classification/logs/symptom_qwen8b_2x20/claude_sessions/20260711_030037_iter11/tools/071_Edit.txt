@@ -1,0 +1,18 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\feature_gate.py
+
+replace_all: False
+old_string:
+by_class = {}
+for e in train:
+    by_class.setdefault(norm(e["target"]), []).append(set(toks(e["rq"])))
+
+new_string:
+USE_FULL = True  # use full templated input (runtime-available) instead of rq
+by_class = {}
+for e in train:
+    src = e["input"] if USE_FULL else e["rq"]
+    by_class.setdefault(norm(e["target"]), []).append(set(toks(src)))
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\feature_gate.py has been updated successfully. (file state is current in your context — no need to Read it back)

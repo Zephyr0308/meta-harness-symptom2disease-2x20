@@ -1,0 +1,103 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors), input=input
+        )
+        response = self.call_llm(prompt)
+        answer = extract_json_field(response, "final_answer")
+        return answer, {
+            "full_response": response,
+            "num_examples": len(self.examples),
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+    # --- MMR diversity selection ---------------------------------------------
+    def _retrieve(self, query: str) -> list[int]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        pool = [int(i) for i in np.argsort(-sims)[: self.pool]]
+        selected: list[int] = []
+        while pool and len(selected) < self.k:
+            best_j, best_score = pool[0], -1e18
+            for j in pool:
+                if selected:
+                    div = float(max(self._mat[j] @ self._mat[s] for s in selected))
+                else:
+                    div = 0.0
+                score = self.lam * float(sims[j]) - (1.0 - self.lam) * div
+                if score > best_score:
+                    best_score, best_j = score, j
+            selected.append(best_j)
+            pool.remove(best_j)
+        return selected
+
+    def _format(self, idxs: list[int]) -> str:
+        # Group selected cases by label, ordering groups by their best (first) hit.
+        groups: dict[str, list[int]] = defaultdict(list)
+        order: list[str] = []
+        for i in idxs:
+            lab = self.examples[i]["target"]
+            if lab not in groups:
+                order.append(lab)
+            groups[lab].append(i)
+        blocks, total = [], 0
+        for lab in order:
+            lines = [f"### Candidate category: {lab}"]
+            for i in groups[lab]:
+                ex = self.examples[i]
+                question = ex.get("raw_question", ex["input"])
+                lines.append(f"Q: {question}\nA: {lab}")
+            block = "\n".join(lines)
+            if total + len(block) > MAX_CHARS:
+                break
+            blocks.append(block)
+            total += len(block) + 2
+        return "\n\n".join(blocks)
+
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        idxs = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(idxs), input=input
+        )
+        response = self.call_llm(prompt)
+        answer = extract_json_field(response, "final_answer")
+        return answer, {
+            "full_response": response,
+            "num_examples": len(self.examples),
+            "num_retrieved": len(idxs),
+            "candidate_categories": sorted(
+                {self.examples[i]["target"] for i in idxs}
+            ),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python -c "from text_classification.agents.hierarchical_shortlist import *; print('OK import HierarchicalShortlist')" 2>&1 | tail -20
+
+description: Validate hierarchical_shortlist import
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

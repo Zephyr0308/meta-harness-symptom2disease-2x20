@@ -1,0 +1,10 @@
+Bash
+
+command:
+rm -f /tmp/final_val.py /tmp/unit_c1.py /tmp/unit_c1b.py /tmp/unit_c2.py /tmp/stub_val.py; echo "temp cleaned"; ls /tmp/*.py 2>/dev/null || echo "no stray /tmp py files"
+
+description: Clean up prototype/validation temp files
+
+--- output ---
+temp cleaned
+/tmp/proto_loo.py

@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== keys in a log line ==="; head -1 retrieval_reliability_router/qwen3-8b/log.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.read()); print(list(d.keys()))"; echo "=== line count ==="; wc -l retrieval_reliability_router/qwen3-8b/log.jsonl
+
+description: Inspect log.jsonl schema and count
+
+--- output ---
+=== keys in a log line ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+=== line count ===
+205 retrieval_reliability_router/qwen3-8b/log.jsonl

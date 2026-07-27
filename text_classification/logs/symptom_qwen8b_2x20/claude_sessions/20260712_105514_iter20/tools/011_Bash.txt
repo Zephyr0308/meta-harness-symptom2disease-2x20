@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+recs=[json.loads(l) for l in open('logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/log.jsonl',encoding='utf-8')]
+ve=[r for r in recs if r.get('type')=='val_epoch'][0]
+print('val_epoch keys:',list(ve.keys()))
+# find the predictions list
+for k,v in ve.items():
+    if isinstance(v,list):
+        print('LIST field:',k,'len',len(v))
+        print('  item0 keys:',list(v[0].keys()) if v and isinstance(v[0],dict) else type(v[0]))
+"
+
+description: Inspect val_epoch record structure
+
+--- output ---
+val_epoch keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']

@@ -1,0 +1,197 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/iter11/frontier.py << 'PYEOF'
+"""Replicate router + pairwise_runoff exactly, offline via cache."""
+import sys, re, math
+sys.path.insert(0, r'<LOCAL_USER>\AppData\Local\Temp\iter11')
+import numpy as np
+from collections import Counter
+import lib
+from lib import norm, extract_json_field, cached_llm, TOKEN_RE
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant solved cases retrieved from past experience - the closest matches appear first. Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+NO_DEMO_TEMPLATE = """Answer the following question.
+
+{input}
+
+**Answer in this exact JSON format:**
+{{
+  "reasoning": "[Your chain of thought / reasoning process]",
+  "final_answer": "[Your concise final answer here]"
+}}
+"""
+MAX_CHARS = 30000
+
+class Frontier:
+    def __init__(self, k=8, flat_frac=0.25, sim_floor=0.62, runoff=True, rpc=3, rms=2):
+        self.k=k; self.flat_frac=flat_frac; self.sim_floor=sim_floor
+        self.runoff=runoff; self.rpc=rpc; self.rms=rms
+        self.examples=[]; self._label_norm={}; self._labels=[]
+        self._mat=None; self._vocab={}; self._idf={}; self._n=-1
+    def learn(self, rows):
+        for r in rows:
+            ex={"input":r["input"],"target":r["target"]}
+            if "raw_question" in r: ex["raw_question"]=r["raw_question"]
+            self.examples.append(ex)
+            nl=norm(r["target"])
+            if nl not in self._label_norm:
+                self._labels.append(r["target"]); self._label_norm[nl]=r["target"]
+    def _tok(self,t): return TOKEN_RE.findall(t.lower())
+    def _build(self):
+        toks=[self._tok(e["input"]) for e in self.examples]
+        df=Counter()
+        for t in toks:
+            for w in set(t): df[w]+=1
+        n=len(toks)
+        self._idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+        self._vocab={w:i for i,w in enumerate(self._idf)}
+        mat=np.zeros((n,len(self._vocab)),dtype=np.float32)
+        for r,t in enumerate(toks):
+            for w,c in Counter(t).items():
+                mat[r,self._vocab[w]]=(1.0+math.log(c))*self._idf[w]
+            nm=np.linalg.norm(mat[r])
+            if nm>0: mat[r]/=nm
+        self._mat=mat; self._n=n
+    def _vec(self,t):
+        v=np.zeros(len(self._vocab),dtype=np.float32)
+        for w,c in Counter(self._tok(t)).items():
+            j=self._vocab.get(w)
+            if j is not None: v[j]=(1.0+math.log(c))*self._idf[w]
+        nm=np.linalg.norm(v); return v/nm if nm>0 else v
+    def _ensure(self):
+        if self._mat is None or self._n!=len(self.examples):
+            if self.examples: self._build()
+    def _retrieve(self,q):
+        if not self.examples: return [],[]
+        self._ensure()
+        sims=self._mat@self._vec(q)
+        order=np.argsort(-sims)[:self.k]
+        return [self.examples[int(i)] for i in order],[float(sims[int(i)]) for i in order]
+    def _reliable(self,nb,sims):
+        if not nb: return False
+        labels=[n["target"] for n in nb]
+        top=max(Counter(labels).values())/len(labels)
+        return not (top<=self.flat_frac and (sims[0] if sims else 0.0)<self.sim_floor)
+    def _fmt(self,nb):
+        parts,total=[],0
+        for ex in nb:
+            q=ex.get("raw_question",ex["input"])
+            part="Q: "+q+"\nA: "+ex["target"]
+            if total+len(part)>MAX_CHARS: break
+            parts.append(part); total+=len(part)+2
+        return "\n\n".join(parts)
+    def _cls_nb(self,q,classes,per):
+        self._ensure(); sims=self._mat@self._vec(q); order=np.argsort(-sims)
+        want={norm(c) for c in classes}; seen=Counter(); picked=[]
+        for j in order:
+            j=int(j); nl=norm(self.examples[j]["target"])
+            if nl in want and seen[nl]<per:
+                picked.append((self.examples[j],float(sims[j]))); seen[nl]+=1
+            if all(seen[w]>=per for w in want): break
+        picked.sort(key=lambda p:-p[1]); return [p[0] for p in picked]
+    def _snap(self,ans):
+        key=norm(ans)
+        if not key: return None,[]
+        if key in self._label_norm: return self._label_norm[key],[self._label_norm[key]]
+        subs=[c for nl,c in self._label_norm.items() if nl and (nl in key or key in nl)]
+        if not subs:
+            for nl,c in self._label_norm.items():
+                p=nl.split()
+                if len(p)>1 and key=="".join(x[0] for x in p): subs.append(c)
+        subs=list(dict.fromkeys(subs))
+        return (subs[0],subs) if len(subs)==1 else (None,subs)
+    def _resolve(self,raw,nb):
+        labels=[n["target"] for n in nb]; lab,subs=self._snap(raw)
+        if lab is not None:
+            if any(norm(l)==norm(lab) for l in labels): return lab,"model"
+            if labels: return labels[0],"veto"
+            return lab,"model"
+        if subs:
+            sn={norm(s) for s in subs}
+            for l in labels:
+                if norm(l) in sn: return l,"hedge"
+            return subs[0],"hedge"
+        if labels:
+            cnt=Counter(labels); mx=max(cnt.values())
+            for l in labels:
+                if cnt[l]==mx: return l,"fallback"
+        return raw.strip(),"model"
+    def _resolve_nd(self,raw,nb):
+        lab,subs=self._snap(raw)
+        if lab is not None: return lab
+        if subs: return subs[0]
+        if nb: return nb[0]["target"]
+        return raw.strip()
+    def _rival(self,ans,nb):
+        cnt=Counter(norm(n["target"]) for n in nb); a=norm(ans); asup=cnt.get(a,0)
+        rival=None; rsup=0
+        for n in nb:
+            ln=norm(n["target"])
+            if ln!=a and cnt[ln]>rsup: rival,rsup=n["target"],cnt[ln]
+        return rival,rsup,asup
+    def predict(self,inp):
+        nb,sims=self._retrieve(inp); runoff_info=None
+        if self._reliable(nb,sims):
+            prompt=PROMPT_TEMPLATE.format(examples_section=self._fmt(nb),input=inp)
+            resp=cached_llm(prompt); raw=extract_json_field(resp,"final_answer")
+            final,mode=self._resolve(raw,nb); route="demos"
+            if self.runoff and mode=="model":
+                rival,rsup,asup=self._rival(final,nb)
+                if rival is not None and rsup>=self.rms and rsup>=asup:
+                    foc=self._cls_nb(inp,[final,rival],self.rpc)
+                    rp=PROMPT_TEMPLATE.format(examples_section=self._fmt(foc),input=inp)
+                    rr=cached_llm(rp); rraw=extract_json_field(rr,"final_answer")
+                    rlab,_=self._snap(rraw); allowed={norm(final),norm(rival)}
+                    chosen=final
+                    if rlab is not None and norm(rlab) in allowed: chosen=rlab
+                    runoff_info={"A":final,"R":rival,"rsup":rsup,"asup":asup,"chosen":chosen}
+                    mode="runoff-flip" if norm(chosen)!=norm(final) else "runoff-keep"
+                    final=chosen
+        else:
+            prompt=NO_DEMO_TEMPLATE.format(input=inp)
+            resp=cached_llm(prompt); raw=extract_json_field(resp,"final_answer")
+            final=self._resolve_nd(raw,nb); mode="no-demo"; route="no_demos"
+        return final,{"raw":raw,"mode":mode,"route":route,
+                      "top_sim":round(sims[0],4) if sims else None,
+                      "labels":[n["target"] for n in nb],"runoff":runoff_info}
+
+if __name__=="__main__":
+    train=lib.load("train",200); val=lib.load("val",50)
+    for name,runoff in [("router",False),("pairwise_runoff",True)]:
+        f=Frontier(runoff=runoff); f.learn(train)
+        errs=[]; routes=Counter(); modes=Counter()
+        for ex in val:
+            pred,meta=f.predict(ex["input"])
+            routes[meta["route"]]+=1; modes[meta["mode"]]+=1
+            if norm(pred)!=norm(ex["target"]):
+                errs.append((ex["raw_question"],ex["target"],pred,meta))
+        print("\n"+"="*72); print(name+": "+str(50-len(errs))+"/50   misses="+str(lib.MISS[0]))
+        print("routes:",dict(routes),"modes:",dict(modes))
+        for q,gt,pred,meta in errs:
+            print("-"*60)
+            print(" Q:",q[:160])
+            print(" GT="+repr(gt)+" PRED="+repr(pred)+" raw="+repr(meta["raw"][:40]))
+            print(" route="+meta["route"]+" mode="+meta["mode"]+" top_sim="+str(meta["top_sim"]))
+            print(" neighbour_labels="+str([norm(l) for l in meta["labels"]]))
+            if meta["runoff"]: print(" runoff:",meta["runoff"])
+PYEOF
+echo "frontier.py written OK"
+
+
+--- output ---
+Exit code 2
+/usr/bin/bash: -c: line 4: unexpected EOF while looking for matching `''

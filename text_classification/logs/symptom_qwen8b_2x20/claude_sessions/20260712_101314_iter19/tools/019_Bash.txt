@@ -1,0 +1,49 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data files ===" && ls data/ 2>/dev/null; find . -maxdepth 2 -iname "*symptom*" 2>/dev/null | grep -iv logs | head; echo "=== loaders ==="; ls *.py | head -40; echo "=== grep load dataset ==="; grep -rn "raw_question\|def load\|Symptom2Disease" benchmark.py inner_loop.py 2>/dev/null | head -20
+
+description: Find dataset loader and data files
+
+--- output ---
+=== data files ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+./agents/dense_symptom_retrieval.py
+./agents/symptom_profile_commit.py
+./data/symptom_diagnosis
+./trace_symptom2disease_flow.py
+=== loaders ===
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+=== grep load dataset ===
+benchmark.py:17:def load_config() -> dict:
+benchmark.py:220:def load_results(base_dir: Path, filename: str = "val.json") -> dict:
+benchmark.py:241:# Context chars are avg across LawBench, Symptom2Disease, USPTO
+benchmark.py:257:    ("Symptom2Disease", "No Context"): 67.0,
+benchmark.py:258:    ("Symptom2Disease", "Few-shot (N=4)"): 67.5,
+benchmark.py:259:    ("Symptom2Disease", "Few-shot (N=16)"): 73.6,
+benchmark.py:260:    ("Symptom2Disease", "Few-shot (N=64)"): 79.7,
+benchmark.py:261:    ("Symptom2Disease", "ACE (9)"): 77.8,
+benchmark.py:262:    ("Symptom2Disease", "MCE"): 83.0,
+benchmark.py:303:        "Symptom2Disease": "Symptom",
+inner_loop.py:154:                # Forward extra fields (e.g. raw_question) for memory systems
+inner_loop.py:372:            # Forward extra fields (e.g. raw_question) for memory systems
+inner_loop.py:497:def load_memory_system(path: str, llm) -> MemorySystem:
+inner_loop.py:525:def load_config() -> dict:

@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== val.jsonl first record ===" && head -1 data/symptom_diagnosis/val.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print('KEYS', list(d.keys())); [print(k,'=',repr(str(v)[:400])) for k,v in d.items()]"; echo; echo "=== val count ==="; wc -l data/symptom_diagnosis/val.jsonl data/symptom_diagnosis/train.jsonl; echo "=== cache dir ==="; ls ~/.cache/text-classification/litellm 2>/dev/null | wc -l; ls "$HOME/.cache/text-classification/litellm" 2>/dev/null | head -3
+
+description: Inspect val.jsonl format and cache presence
+
+--- output ---
+=== val.jsonl first record ===
+KEYS ['question', 'answer']
+question = 'I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.'
+answer = 'cervical spondylosis'
+
+=== val count ===
+   50 data/symptom_diagnosis/val.jsonl
+  200 data/symptom_diagnosis/train.jsonl
+  250 total
+=== cache dir ===
+9677
+0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json
+0010c89b1eacc34d2cb78ac2245e467e3eaf84eedb9fabe4b71662b0a7ac1359.json
+00184f5620942fbb3071808733ce5b1c254f02f7f9846fbdd548c103b9e8ee10.json

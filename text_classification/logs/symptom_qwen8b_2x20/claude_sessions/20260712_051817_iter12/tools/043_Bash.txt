@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "LLM(\|make_local\|temperature\|max_tokens\|max_workers\|api_base\|api_key\|model=" benchmark.py | head -30
+
+
+--- output ---
+31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+39:MAX_WORKERS = _CONFIG["inner_loop"].get("max_workers")
+455:    temperature: float | None = None,
+462:        api_base = model_cfg.get("api_base")
+512:                    if api_base:
+513:                        cmd.extend(["--api-base", api_base])
+516:                    if temperature is not None:
+517:                        cmd.extend(["--temperature", str(temperature)])
+533:    temperature: float | None = None,
+540:        api_base = model_cfg.get("api_base")
+599:                    if api_base:
+600:                        cmd.extend(["--api-base", api_base])
+601:                    if temperature is not None:
+602:                        cmd.extend(["--temperature", str(temperature)])
+802:        "--temperature",
+804:        default=_CONFIG["inner_loop"].get("temperature"),
+883:            args.temperature,
+893:            args.temperature,

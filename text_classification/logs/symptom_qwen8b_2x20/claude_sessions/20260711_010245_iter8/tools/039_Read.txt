@@ -1,0 +1,81 @@
+Read: agents\pairwise_runoff_commit.py
+
+offset: 288
+limit: 75
+
+--- output ---
+288	        lab, subs = self._snap(raw_answer)
+289	        if lab is not None:
+290	            return lab
+291	        if subs:
+292	            return subs[0]
+293	        if neighbors:  # unusable generation: nearest precedent is the safest guess
+294	            return neighbors[0]["target"]
+295	        return raw_answer.strip()
+296	
+297	    # --- MemorySystem API ----------------------------------------------------
+298	    def _find_rival(
+299	        self, answer: str, neighbors: list[dict[str, str]]
+300	    ) -> tuple[str | None, int, int]:
+301	        """Return (rival_label, rival_support, answer_support). The rival is the
+302	        neighbourhood class with the most support OTHER than the model's answer."""
+303	        cnt: Counter = Counter(self._norm(n["target"]) for n in neighbors)
+304	        a_norm = self._norm(answer)
+305	        a_sup = cnt.get(a_norm, 0)
+306	        rival = None
+307	        rival_sup = 0
+308	        for n in neighbors:  # nearest-first, so ties keep the closest rival
+309	            ln = self._norm(n["target"])
+310	            if ln != a_norm and cnt[ln] > rival_sup:
+311	                rival, rival_sup = n["target"], cnt[ln]
+312	        return rival, rival_sup, a_sup
+313	
+314	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+315	        neighbors, sims = self._retrieve(input)
+316	        runoff_info: dict[str, Any] | None = None
+317	        if self._is_reliable(neighbors, sims):
+318	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+319	            prompt = PROMPT_TEMPLATE.format(
+320	                examples_section=self._format(neighbors), input=input
+321	            )
+322	            response = self.call_llm(prompt)
+323	            raw = extract_json_field(response, "final_answer")
+324	            final, mode = self._resolve(raw, neighbors)
+325	            route = "demos"
+326	            # --- Pairwise runoff (the new mechanism) ---------------------------
+327	            # Only when the model gave a confident, on-manifold answer ("model")
+328	            # that retrieval CONTESTS: a serious rival R draws >= support. Re-ask
+329	            # the SAME commit prompt over only the nearest exemplars of A and R.
+330	            if mode == "model":
+331	                rival, rival_sup, a_sup = self._find_rival(final, neighbors)
+332	                if (
+333	                    rival is not None
+334	                    and rival_sup >= self.rival_min_support
+335	                    and rival_sup >= a_sup
+336	                ):
+337	                    focused = self._class_neighbors(
+338	                        input, [final, rival], self.runoff_per_class
+339	                    )
+340	                    r_prompt = PROMPT_TEMPLATE.format(
+341	                        examples_section=self._format(focused), input=input
+342	                    )
+343	                    r_resp = self.call_llm(r_prompt)
+344	                    r_raw = extract_json_field(r_resp, "final_answer")
+345	                    r_lab, _ = self._snap(r_raw)
+346	                    allowed = {self._norm(final), self._norm(rival)}
+347	                    # Accept only A or R; anything else -> keep the original answer.
+348	                    chosen = final
+349	                    if r_lab is not None and self._norm(r_lab) in allowed:
+350	                        chosen = r_lab
+351	                    runoff_info = {
+352	                        "answer_A": final,
+353	                        "rival_R": rival,
+354	                        "rival_support": rival_sup,
+355	                        "answer_support": a_sup,
+356	                        "runoff_raw": r_raw,
+357	                        "chosen": chosen,
+358	                    }
+359	                    if self._norm(chosen) != self._norm(final):
+360	                        mode = "runoff-flip"
+361	                    else:
+362	                        mode = "runoff-keep"

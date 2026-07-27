@@ -1,0 +1,35 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_5.md
+
+
+--- output ---
+1	# Iteration 5 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter5: guarded_commit_retrieval
+4	84.0% (word TF-IDF k-NN, k=8, flat nearest-first full-text demos + guarded output
+5	layer). Iter4 predicted retrieval SCORING was the next lever (LOO label acc 0.70->0.76).
+6	
+7	## What changed
+8	- `bm25_commit_retrieval` (exploit, retrieval scoring): rank by Okapi BM25
+9	  (k1=1.5,b=0.75) over the boilerplate-stripped payload; full-text demos + guarded
+10	  output kept byte-identical. LOO recall@8 0.89->0.905.
+11	- `subword_ngram_retrieval` (explore, retrieval scoring): char 3-5-gram TF-IDF over
+12	  the stripped payload (best measured LOO ranker: top-1 0.765, recall@8 0.915).
+13	
+14	## Results
+15	- bm25_commit_retrieval: **76.0%** (-8 vs frontier).
+16	- subword_ngram_retrieval: **80.0%** (-4 vs frontier).
+17	
+18	## Why
+19	- Both REGRESSED despite better offline LOO retrieval metrics. Offline
+20	  nearest-neighbour label accuracy / recall@8 does NOT predict val accuracy: the
+21	  model exploits the dense same-class evidence the word-TF-IDF neighbourhood gives
+22	  it, and BM25/char-ngram reshuffle that neighbourhood in ways that break the
+23	  winning frontier behaviour on the noisy 50-example val set.
+24	
+25	## Takeaway
+26	- Retrieval SCORING is now a confirmed dead end (BM25, char-ngram, MMR,
+27	  boilerplate-strip all tie or regress). Do NOT trust offline LOO recall as a proxy.
+28	  The only productive lever remains the OUTPUT/DECISION layer (guarded's +2). Next:
+29	  mine the frontier's actual val generations for the residual error structure and
+30	  target the decision layer, not retrieval.
+31	

@@ -1,0 +1,64 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== py_compile both candidates ==="; python -m py_compile agents/discriminative_term_retrieval.py agents/discriminative_overlap_retrieval.py && echo "SYNTAX OK"; echo ""; echo "=== memory_system.py head ==="; sed -n '1,40p' memory_system.py; echo "..."; echo "=== call_llm def ==="; grep -n "def call_llm\|def extract_json_field\|class MemorySystem\|import" memory_system.py | head -30
+
+description: Syntax-check candidates and inspect memory_system
+
+--- output ---
+=== py_compile both candidates ===
+SYNTAX OK
+
+=== memory_system.py head ===
+"""Abstract interface for memory systems."""
+
+import hashlib
+import json
+import re
+import threading
+from abc import ABC, abstractmethod
+from typing import Any
+
+from .llm import LLMCallable
+
+
+def extract_json_field(text: str, field: str, default: str = "") -> str:
+    """Helper function to extract a field from JSON in LLM response."""
+    # Try direct parse
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict):
+            return str(data.get(field, default))
+    except json.JSONDecodeError:
+        pass
+
+    # Try code blocks: ```json ... ``` or ``` ... ```
+    for match in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```", text):
+        try:
+            data = json.loads(match.group(1))
+            if isinstance(data, dict):
+                return str(data.get(field, default))
+        except json.JSONDecodeError:
+            pass
+
+    # Find balanced braces and try parsing
+    for start in range(len(text)):
+        if text[start] != "{":
+            continue
+        depth, pos, in_str = 1, start + 1, False
+        while pos < len(text) and depth > 0:
+            c = text[pos]
+            if c == '"' and (pos == 0 or text[pos - 1] != "\\"):
+                in_str = not in_str
+...
+=== call_llm def ===
+3:import hashlib
+4:import json
+5:import re
+6:import threading
+7:from abc import ABC, abstractmethod
+8:from typing import Any
+10:from .llm import LLMCallable
+13:def extract_json_field(text: str, field: str, default: str = "") -> str:
+61:class MemorySystem(ABC):
+72:    def call_llm(self, prompt: str) -> str:

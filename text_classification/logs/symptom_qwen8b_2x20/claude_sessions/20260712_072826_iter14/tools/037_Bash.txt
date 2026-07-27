@@ -1,0 +1,72 @@
+Bash
+
+command:
+cat > /tmp/proto/inspect.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+
+train,val=recon.make_splits()
+F=fr.Frontier(train)
+
+def show(i):
+    ex=val[i]; inp=ex["input"]; tgt=ex["target"]
+    nb,sims=F.retrieve(inp)
+    rel=F.reliable(nb,sims)
+    prompt=fr.build_prompt(nb,inp) if rel else fr.build_nodemo(inp)
+    content=recon.get_cached(prompt)
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    qt=fr.ctoks(inp)
+    print("="*70)
+    print(f"CASE [{i}] TRUE={tgt!r} reliable={rel} top_sim={sims[0]:.3f}")
+    # patient symptoms only (strip boilerplate)
+    sym=inp.split("## Patient Symptoms",1)[1].split("Please provide",1)[0].strip()
+    print("SYMPTOMS:",sym[:400])
+    print("NEIGHBOURS (label, sim):", [(n["target"],round(s,3)) for n,s in zip(nb,sims)])
+    print("NB label counts:", dict(Counter(n["target"] for n in nb)))
+    print("RAW MODEL ANSWER:",raw)
+    print("REASONING:",reasoning[:500])
+    # content posterior over ALL classes
+    scores={lab:F.nll(qt,lab) for lab in F._cn}
+    top=sorted(scores.items(),key=lambda x:-x[1])[:6]
+    print("NB posterior top-6 (all classes):",[(l,round(s,1)) for l,s in top])
+    # posterior among neighbourhood-supported
+    supp=set(fr.norm(n["target"]) for n in nb)
+    tops=sorted([(l,s) for l,s in scores.items() if l in supp],key=lambda x:-x[1])
+    print("NB posterior among supported:",[(l,round(s,1)) for l,s in tops])
+    # is true label among neighbours?
+    print("TRUE in neighbours?", fr.norm(tgt) in supp, "| TRUE nll rank:",
+          sorted(scores,key=lambda l:-scores[l]).index(fr.norm(tgt))+1)
+    # does reasoning mention true label or other labels?
+    rl=reasoning.lower()
+    mentioned=[lab for lab in F._label_norm if lab in rl]
+    print("LABELS MENTIONED IN REASONING:", mentioned)
+
+show(11); show(35)
+PYEOF
+cd /tmp/proto && python inspect.py
+
+description: Deep inspect the two val errors
+
+--- output ---
+======================================================================
+CASE [11] TRUE='chicken pox' reliable=True top_sim=0.588
+SYMPTOMS: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+NEIGHBOURS (label, sim): [('common cold', 0.588), ('hypertension', 0.568), ('hypertension', 0.56), ('dengue', 0.539), ('hypertension', 0.514), ('pneumonia', 0.506), ('common cold', 0.506), ('hypertension', 0.499)]
+NB label counts: {'common cold': 2, 'hypertension': 4, 'dengue': 1, 'pneumonia': 1}
+RAW MODEL ANSWER: [DIAGNOSIS]dengue[/DIAGNOSIS]
+REASONING: The patient presents with fever, headache, swollen lymph nodes, fatigue, and concentration issues. These symptoms align with dengue, which commonly includes fever, headache, lymphadenopathy, and systemic fatigue. Similar cases in the examples (e.g., fever, body pain, swollen lymph nodes) were diagnosed as dengue.
+NB posterior top-6 (all classes): [('common cold', -16.7), ('dengue', -19.5), ('malaria', -19.7), ('bronchial asthma', -20.5), ('hypertension', -20.7), ('typhoid', -20.8)]
+NB posterior among supported: [('common cold', -16.7), ('dengue', -19.5), ('hypertension', -20.7), ('pneumonia', -21.2)]
+TRUE in neighbours? False | TRUE nll rank: 7
+LABELS MENTIONED IN REASONING: ['dengue']
+======================================================================
+CASE [35] TRUE='allergy' reliable=False top_sim=0.605
+SYMPTOMS: I have asthma, and I get wheezing and breathing problems. I also have headaches and fevers. I'm always tired.
+NEIGHBOURS (label, sim): [('allergy', 0.605), ('diabetes', 0.599), ('hypertension', 0.596), ('chicken pox', 0.586), ('psoriasis', 0.579), ('chicken pox', 0.579), ('hypertension', 0.575), ('pneumonia', 0.574)]
+NB label counts: {'allergy': 1, 'diabetes': 1, 'hypertension': 2, 'chicken pox': 2, 'psoriasis': 1, 'pneumonia': 1}
+RAW MODEL ANSWER: [DIAGNOSIS]bronchial asthma[/DIAGNOSIS]
+REASONING: The patient presents with asthma, wheezing, and breathing problems, which are classic symptoms of bronchial asthma. The additional symptoms of headaches, fevers, and fatigue could be attributed to an asthma exacerbation, where increased airway inflammation and bronchoconstriction lead to systemic symptoms. While other conditions like infections (e.g., pneumonia, viral illness) could explain the fever and fatigue, the primary and most directly relevant diagnosis based on the listed options is bro
+NB posterior top-6 (all classes): [('common cold', -17.8), ('bronchial asthma', -18.1), ('diabetes', -18.3), ('pneumonia', -18.6), ('migraine', -18.9), ('allergy', -19.5)]
+NB posterior among supported: [('diabetes', -18.3), ('pneumonia', -18.6), ('allergy', -19.5), ('hypertension', -19.5), ('chicken pox', -20.4), ('psoriasis', -21.1)]
+TRUE in neighbours? True | TRUE nll rank: 6
+LABELS MENTIONED IN REASONING: ['bronchial asthma', 'pneumonia']

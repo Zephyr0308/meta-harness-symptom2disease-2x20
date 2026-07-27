@@ -1,0 +1,10 @@
+Read: agents\rank_fusion_retrieval.py
+
+limit: 5
+
+--- output ---
+1	"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+2	
+3	Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+4	keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+5	reliability gate that drops demonstrations on the low-signal tail, the standard demo

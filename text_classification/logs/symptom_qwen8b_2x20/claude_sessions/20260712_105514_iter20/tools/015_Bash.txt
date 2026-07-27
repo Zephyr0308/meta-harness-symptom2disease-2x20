@@ -1,0 +1,54 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===any per-example prediction files?==="; find logs/symptom_qwen8b_2x20 -name "*.json" | grep -v memory.json | grep -v val.json | grep -viE "evolution|frontier|pending|probe|session" | head; echo "===grep 'val_predictions' or preds in inner_loop/benchmark==="; grep -niE "val_pred|predictions|dump|per_example|save.*pred" inner_loop.py benchmark.py 2>/dev/null | head -20; echo "===how val is logged==="; grep -niE "val_epoch|val_acc|def.*eval|log.jsonl|write" inner_loop.py | head -30
+
+description: Search for detailed val prediction storage
+
+--- output ---
+===any per-example prediction files?===
+logs/symptom_qwen8b_2x20/summary.json
+===grep 'val_predictions' or preds in inner_loop/benchmark===
+inner_loop.py:36:                f.write(json.dumps(entry) + "\n")
+inner_loop.py:63:def compute_micro_f1(predictions: list[dict]) -> float:
+inner_loop.py:64:    """Compute Micro-F1 from predictions with tp/fp/fn metrics.
+inner_loop.py:66:    Sums tp/fp/fn across all predictions that have them, computes global F1.
+inner_loop.py:71:    for p in predictions:
+inner_loop.py:88:    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+inner_loop.py:303:        max_workers: Max parallel workers for batch predictions
+inner_loop.py:441:            "predictions": [],
+inner_loop.py:492:        "predictions": results,
+inner_loop.py:771:    val_preds = []
+inner_loop.py:783:        val_preds = combined["predictions"][: len(val_examples)]
+inner_loop.py:784:        test_preds = combined["predictions"][len(val_examples) :]
+inner_loop.py:790:        val_preds = result["predictions"]
+inner_loop.py:796:        test_preds = result["predictions"]
+inner_loop.py:798:    val_result = make_result(val_preds) if val_preds else None
+inner_loop.py:854:            json.dump(_build_output(val_result), f, indent=2)
+inner_loop.py:860:            json.dump(_build_output(test_result), f, indent=2)
+benchmark.py:708:    frontier_path.write_text(json.dumps(frontier, indent=2))
+benchmark.py:729:    summary_path.write_text(json.dumps(summary, indent=2))
+===how val is logged===
+27:            self.path.write_text("")
+30:        """Write a log entry. All logging goes through this method."""
+36:                f.write(json.dumps(entry) + "\n")
+43:def _get_eval_kwargs(ex: dict[str, Any]) -> dict[str, Any]:
+51:def _unpack_eval_result(raw) -> tuple[bool, dict]:
+135:    best_val_acc = -1.0
+182:            val_acc = val_result["accuracy"]
+185:                    "val_epoch",
+187:                    val_acc=round(val_acc, 4),
+192:                f"  epoch {epoch}: val={val_acc:.1%} ({val_result['correct']}/{val_result['total']})",
+195:            if val_acc > best_val_acc:
+196:                best_val_acc = val_acc
+203:            f"  early stopping: restoring epoch {best_epoch} (val={best_val_acc:.1%})",
+209:                "early_stop", best_epoch=best_epoch, best_val_acc=round(best_val_acc, 4)
+429:def evaluate_memory(
+587:        help="Write memory state to this path after training",
+595:        "--val-output", default=None, help="Write val results JSON here"
+598:        "--test-output", default=None, help="Write test results JSON here"
+767:            Path(args.save_memory).write_text(memory.get_state())
+801:    val_acc = val_result["accuracy"] if val_result else None
+812:        val_acc=round(val_acc, 4) if val_acc is not None else None,
+823:    if val_acc is not None:
+824:        summary += f" val={val_acc:.0%}"

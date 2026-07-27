@@ -1,0 +1,848 @@
+Read: inner_loop.py
+
+
+--- output ---
+1	"""Inner Loop: Online and offline training with memory systems."""
+2	
+3	import json
+4	import threading
+5	import time
+6	from collections.abc import Callable
+7	from concurrent.futures import ThreadPoolExecutor, as_completed
+8	from datetime import datetime
+9	from pathlib import Path
+10	from typing import Any
+11	
+12	from .memory_system import MemorySystem
+13	
+14	
+15	class JSONLLogger:
+16	    """Append-only JSONL logger. Thread-safe."""
+17	
+18	    def __init__(
+19	        self, path: str | None = None, checkpoint_steps: set[int] | None = None
+20	    ):
+21	        self.path = Path(path) if path else None
+22	        self.start_time = time.time()
+23	        self.checkpoint_steps = checkpoint_steps or set()
+24	        self._lock = threading.Lock()
+25	        if self.path:
+26	            self.path.parent.mkdir(parents=True, exist_ok=True)
+27	            self.path.write_text("")
+28	
+29	    def log(self, type: str, **data):
+30	        """Write a log entry. All logging goes through this method."""
+31	        if not self.path:
+32	            return
+33	        entry = {"type": type, "t": round(time.time() - self.start_time, 2), **data}
+34	        with self._lock:
+35	            with open(self.path, "a") as f:
+36	                f.write(json.dumps(entry) + "\n")
+37	
+38	    def checkpoint(self, step: int, memory_state: str):
+39	        if step in self.checkpoint_steps:
+40	            self.log("checkpoint", step=step, memory_state=memory_state)
+41	
+42	
+43	def _get_eval_kwargs(ex: dict[str, Any]) -> dict[str, Any]:
+44	    """Extract evaluation kwargs from example, handling raw_input -> input_nums mapping."""
+45	    kwargs = {k: v for k, v in ex.items() if k not in ("input", "target")}
+46	    if "raw_input" in ex:
+47	        kwargs["input_nums"] = ex["raw_input"]
+48	    return kwargs
+49	
+50	
+51	def _unpack_eval_result(raw) -> tuple[bool, dict]:
+52	    """Normalize evaluator output to (ok, metrics).
+53	
+54	    Evaluators return either:
+55	    - bool: simple correct/incorrect
+56	    - dict: {"was_correct": bool, "metrics": {...}}
+57	    """
+58	    if isinstance(raw, dict):
+59	        return raw["was_correct"], raw.get("metrics", {})
+60	    return bool(raw), {}
+61	
+62	
+63	def compute_micro_f1(predictions: list[dict]) -> float:
+64	    """Compute Micro-F1 from predictions with tp/fp/fn metrics.
+65	
+66	    Sums tp/fp/fn across all predictions that have them, computes global F1.
+67	    Returns 0.0 if no tp/fp/fn data found.
+68	    """
+69	    total_tp = total_fp = total_fn = 0
+70	    has_data = False
+71	    for p in predictions:
+72	        m = p.get("metrics", {})
+73	        if "tp" in m:
+74	            total_tp += m["tp"]
+75	            total_fp += m["fp"]
+76	            total_fn += m["fn"]
+77	            has_data = True
+78	    if not has_data:
+79	        return 0.0
+80	    precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+81	    recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
+82	    if precision + recall == 0:
+83	        return 0.0
+84	    return 2 * precision * recall / (precision + recall)
+85	
+86	
+87	def make_result(preds: list[dict]) -> dict:
+88	    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+89	    correct = sum(1 for p in preds if p["was_correct"])
+90	    result = {
+91	        "accuracy": correct / len(preds) if preds else 0.0,
+92	        "correct": correct,
+93	        "total": len(preds),
+94	    }
+95	    # Compute rich metrics if any prediction has them
+96	    f1_values = [
+97	        p["metrics"]["f1"] for p in preds if p.get("metrics", {}).get("f1") is not None
+98	    ]
+99	    if f1_values:
+100	        result["avg_f1"] = sum(f1_values) / len(f1_values)
+101	        result["micro_f1"] = compute_micro_f1(preds)
+102	    else:
+103	        result["avg_f1"] = None
+104	        result["micro_f1"] = None
+105	    return result
+106	
+107	
+108	def _run_offline_loop(
+109	    memory: MemorySystem,
+110	    examples: list[dict[str, Any]],
+111	    check_answer: Callable[..., bool],
+112	    num_epochs: int = 1,
+113	    batch_size: int = 1,
+114	    max_workers: int = 32,
+115	    logger: JSONLLogger | None = None,
+116	    step_offset: int = 0,
+117	    collect_trajectory: bool = True,
+118	    val_examples: list[dict[str, Any]] | None = None,
+119	    skip_train_eval: bool = False,
+120	) -> dict[str, Any]:
+121	    """Run offline training: train with ground truth visible, then evaluate.
+122	
+123	    In offline mode:
+124	    1. Train phase: batch examples → learn_from_batch, multiple epochs
+125	    2. If val_examples provided: eval on val after each epoch, keep best checkpoint
+126	    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+127	       (skipped when skip_train_eval=True, e.g. val-only evolve runs)
+128	
+129	    Returns accuracy measured AFTER training (not during).
+130	    """
+131	    trajectory = [] if collect_trajectory else None
+132	    total_steps = num_epochs * len(examples)
+133	
+134	    # Early stopping state
+135	    best_val_acc = -1.0
+136	    best_state = None
+137	    best_epoch = 0
+138	
+139	    # Training phase: batch-based learning with ground truth visible
+140	    step = 0
+141	    for epoch in range(num_epochs):
+142	        for batch_start in range(0, len(examples), batch_size):
+143	            batch = examples[batch_start : batch_start + batch_size]
+144	
+145	            # Create batch_results with ground truth as "prediction"
+146	            batch_results = []
+147	            for ex in batch:
+148	                r = {
+149	                    "input": ex["input"],
+150	                    "prediction": ex["target"],  # Ground truth visible
+151	                    "ground_truth": ex["target"],
+152	                    "was_correct": True,
+153	                }
+154	                # Forward extra fields (e.g. raw_question) for memory systems
+155	                for k, v in ex.items():
+156	                    if k not in ("input", "target") and k not in r:
+157	                        r[k] = v
+158	                batch_results.append(r)
+159	
+160	            t0 = time.time()
+161	            memory.learn_from_batch(batch_results)
+162	            train_ms = int((time.time() - t0) * 1000)
+163	
+164	            if logger:
+165	                global_idx = step_offset + step
+166	                logger.log(
+167	                    "train_batch",
+168	                    step=global_idx,
+169	                    epoch=epoch,
+170	                    batch_size=len(batch),
+171	                    train_ms=train_ms,
+172	                )
+173	                logger.checkpoint(global_idx, memory.get_state())
+174	
+175	            step += len(batch)
+176	
+177	        # Val eval after each epoch for early stopping
+178	        if val_examples:
+179	            val_result = evaluate_memory(
+180	                memory, val_examples, check_answer, max_workers
+181	            )
+182	            val_acc = val_result["accuracy"]
+183	            if logger:
+184	                logger.log(
+185	                    "val_epoch",
+186	                    epoch=epoch,
+187	                    val_acc=round(val_acc, 4),
+188	                    val_correct=val_result["correct"],
+189	                    val_total=val_result["total"],
+190	                )
+191	            print(
+192	                f"  epoch {epoch}: val={val_acc:.1%} ({val_result['correct']}/{val_result['total']})",
+193	                flush=True,
+194	            )
+195	            if val_acc > best_val_acc:
+196	                best_val_acc = val_acc
+197	                best_state = memory.get_state()
+198	                best_epoch = epoch
+199	
+200	    # Restore best checkpoint if we did early stopping
+201	    if best_state is not None and best_epoch < num_epochs - 1:
+202	        print(
+203	            f"  early stopping: restoring epoch {best_epoch} (val={best_val_acc:.1%})",
+204	            flush=True,
+205	        )
+206	        memory.set_state(best_state)
+207	        if logger:
+208	            logger.log(
+209	                "early_stop", best_epoch=best_epoch, best_val_acc=round(best_val_acc, 4)
+210	            )
+211	
+212	    # Evaluation phase: predict on all examples (no updates)
+213	    # Skip when skip_train_eval=True (val-only mode — saves ~15 min per system)
+214	    if skip_train_eval:
+215	        return {
+216	            "accuracy": 0.0,
+217	            "correct": 0,
+218	            "total": len(examples),
+219	            "trajectory": trajectory,
+220	            "num_epochs": num_epochs,
+221	        }
+222	
+223	    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+224	        pred, meta = memory.predict(ex["input"])
+225	        prompt_info = memory.get_last_prompt_info()
+226	        raw = check_answer(pred, ex["target"], **_get_eval_kwargs(ex))
+227	        ok, metrics = _unpack_eval_result(raw)
+228	        return idx, ex, pred, meta, ok, metrics, prompt_info
+229	
+230	    results = [None] * len(examples)
+231	    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+232	        futures = {exe.submit(predict_one, i, ex): i for i, ex in enumerate(examples)}
+233	        for future in as_completed(futures):
+234	            idx, ex, pred, meta, ok, metrics, prompt_info = future.result()
+235	            results[idx] = (ex, pred, meta, ok, metrics, prompt_info)
+236	
+237	    correct = 0
+238	    for idx, (ex, pred, meta, ok, metrics, prompt_info) in enumerate(results):
+239	        global_idx = step_offset + total_steps + idx
+240	        correct += int(ok)
+241	
+242	        if logger:
+243	            logger.log(
+244	                "eval_step",
+245	                step=global_idx,
+246	                input_preview=ex["input"][:200],
+247	                pred=pred,
+248	                tgt=ex["target"],
+249	                ok=ok,
+250	                prompt_len=prompt_info["prompt_len"],
+251	                prompt_hash=prompt_info["prompt_hash"],
+252	            )
+253	
+254	        if trajectory is not None:
+255	            trajectory.append(
+256	                {
+257	                    "step": global_idx,
+258	                    "input": ex["input"],
+259	                    "prediction": pred,
+260	                    "target": ex["target"],
+261	                    "was_correct": ok,
+262	                    "metrics": metrics,
+263	                    "metadata": meta,
+264	                }
+265	            )
+266	
+267	    return {
+268	        "accuracy": correct / len(examples) if examples else 0.0,
+269	        "correct": correct,
+270	        "total": len(examples),
+271	        "trajectory": trajectory,
+272	        "num_epochs": num_epochs,
+273	    }
+274	
+275	
+276	def run_inner_loop(
+277	    memory: MemorySystem,
+278	    examples: list[dict[str, Any]],
+279	    check_answer: Callable[..., bool],
+280	    batch_size: int = 1,
+281	    max_workers: int = 32,
+282	    logger: JSONLLogger | None = None,
+283	    step_offset: int = 0,
+284	    collect_trajectory: bool = True,
+285	    mode: str = "online",
+286	    num_epochs: int = 1,
+287	    val_examples: list[dict[str, Any]] | None = None,
+288	    skip_train_eval: bool = False,
+289	) -> dict[str, Any]:
+290	    """Run training with memory system.
+291	
+292	    Args:
+293	        memory: Memory system to train. Must have thread-safe predict() if batch_size > 1.
+294	        examples: List of examples with {input, target} (and optional raw_input)
+295	        check_answer: Function (prediction, target, **kwargs) -> bool
+296	        batch_size: Number of examples to predict before updating (1=fully online)
+297	        max_workers: Max parallel workers for batch predictions
+298	        logger: JSONLLogger for structured logging
+299	        step_offset: Starting step number (for chunked training)
+300	        collect_trajectory: Whether to collect full trajectory (disable for memory efficiency)
+301	        mode: "online" or "offline"
+302	            - online: predict first, then update with feedback (single pass)
+303	            - offline: train with ground truth visible, can run multiple epochs
+304	        num_epochs: Number of epochs for offline mode (ignored in online mode)
+305	        val_examples: Validation examples for early stopping in offline mode
+306	        skip_train_eval: Skip final train eval in offline mode (val-only evolve runs)
+307	    """
+308	    if mode == "offline":
+309	        return _run_offline_loop(
+310	            memory=memory,
+311	            examples=examples,
+312	            check_answer=check_answer,
+313	            num_epochs=num_epochs,
+314	            batch_size=batch_size,
+315	            max_workers=max_workers,
+316	            logger=logger,
+317	            step_offset=step_offset,
+318	            collect_trajectory=collect_trajectory,
+319	            val_examples=val_examples,
+320	            skip_train_eval=skip_train_eval,
+321	        )
+322	    # Online mode (default): predict batch → learn from batch
+323	    correct = 0
+324	    trajectory = [] if collect_trajectory else None
+325	
+326	    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+327	        t0 = time.time()
+328	        pred, meta = memory.predict(ex["input"])
+329	        prompt_info = memory.get_last_prompt_info()
+330	        return idx, ex, pred, meta, prompt_info, time.time() - t0
+331	
+332	    for batch_start in range(0, len(examples), batch_size):
+333	        batch = examples[batch_start : batch_start + batch_size]
+334	
+335	        # PHASE 1: PREDICT (parallel within batch)
+336	        if batch_size == 1:
+337	            pred_results = [predict_one(0, batch[0])]
+338	        else:
+339	            pred_results = []
+340	            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+341	                futures = {
+342	                    exe.submit(predict_one, i, ex): i for i, ex in enumerate(batch)
+343	                }
+344	                for future in as_completed(futures):
+345	                    pred_results.append(future.result())
+346	            pred_results.sort(key=lambda x: x[0])
+347	
+348	        # Build batch_results for learn_from_batch
+349	        batch_results = []
+350	        for idx, ex, pred, meta, prompt_info, _predict_s in pred_results:
+351	            global_idx = step_offset + batch_start + idx
+352	            inp, tgt = ex["input"], ex["target"]
+353	            raw = check_answer(pred, tgt, **_get_eval_kwargs(ex))
+354	            ok, metrics = _unpack_eval_result(raw)
+355	            correct += int(ok)
+356	
+357	            result = {
+358	                "input": inp,
+359	                "prediction": pred,
+360	                "ground_truth": tgt,
+361	                "was_correct": ok,
+362	                "metadata": meta,
+363	            }
+364	            if metrics:
+365	                result["metrics"] = metrics
+366	            # Forward extra fields (e.g. raw_question) for memory systems
+367	            for k, v in ex.items():
+368	                if k not in ("input", "target") and k not in result:
+369	                    result[k] = v
+370	            batch_results.append(result)
+371	
+372	            # Log individual step
+373	            if logger:
+374	                logger.log(
+375	                    "step",
+376	                    step=global_idx,
+377	                    input_preview=inp[:200],
+378	                    pred=pred,
+379	                    tgt=tgt,
+380	                    ok=ok,
+381	                    prompt_len=prompt_info["prompt_len"],
+382	                    prompt_hash=prompt_info["prompt_hash"],
+383	                )
+384	
+385	            if trajectory is not None:
+386	                trajectory.append(
+387	                    {
+388	                        "step": global_idx,
+389	                        "input": inp,
+390	                        "prediction": pred,
+391	                        "target": tgt,
+392	                        "was_correct": ok,
+393	                        "metrics": metrics,
+394	                        "metadata": meta,
+395	                    }
+396	                )
+397	
+398	        # PHASE 2: LEARN FROM BATCH
+399	        t0 = time.time()
+400	        memory.learn_from_batch(batch_results)
+401	        learn_ms = int((time.time() - t0) * 1000)
+402	
+403	        if logger:
+404	            batch_idx = batch_start // batch_size
+405	            logger.log(
+406	                "learn_batch",
+407	                batch_idx=batch_idx,
+408	                batch_size=len(batch_results),
+409	                learn_ms=learn_ms,
+410	            )
+411	            logger.checkpoint(
+412	                step_offset + batch_start + len(batch) - 1, memory.get_state()
+413	            )
+414	
+415	    return {
+416	        "accuracy": correct / len(examples) if examples else 0.0,
+417	        "correct": correct,
+418	        "total": len(examples),
+419	        "trajectory": trajectory,
+420	    }
+421	
+422	
+423	def evaluate_memory(
+424	    memory: MemorySystem,
+425	    examples: list[dict[str, Any]],
+426	    check_answer: Callable[..., bool],
+427	    max_workers: int = 32,
+428	) -> dict[str, Any]:
+429	    """Evaluate without updating (parallel)."""
+430	    if not examples:
+431	        return {
+432	            "accuracy": 0.0,
+433	            "correct": 0,
+434	            "total": 0,
+435	            "predictions": [],
+436	            "avg_prompt_len": 0,
+437	        }
+438	
+439	    def predict_one(idx: int, ex: dict[str, Any]) -> tuple:
+440	        pred, _ = memory.predict(ex["input"])
+441	        prompt_info = memory.get_last_prompt_info()
+442	        prompt_len = prompt_info.get("prompt_len") or 0
+443	        prompt_text = prompt_info.get("prompt_text") or ""
+444	        # Injected context = full prompt - test input (remainder is template + memory context)
+445	        context_len = max(0, prompt_len - len(ex["input"])) if prompt_len else 0
+446	        raw = check_answer(pred, ex["target"], **_get_eval_kwargs(ex))
+447	        ok, metrics = _unpack_eval_result(raw)
+448	        result = {
+449	            "prediction": pred,
+450	            "target": ex["target"],
+451	            "was_correct": ok,
+452	            "prompt_len": prompt_len,
+453	            "context_len": context_len,
+454	            "prompt_text": prompt_text,
+455	        }
+456	        if metrics:
+457	            result["metrics"] = metrics
+458	        return idx, result
+459	
+460	    results = [None] * len(examples)
+461	    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+462	        futures = {exe.submit(predict_one, i, ex): i for i, ex in enumerate(examples)}
+463	        for future in as_completed(futures):
+464	            idx, result = future.result()
+465	            results[idx] = result
+466	
+467	    correct = sum(1 for r in results if r["was_correct"])
+468	    context_lens = [r["context_len"] for r in results]
+469	    avg_context_len = int(sum(context_lens) / len(context_lens)) if context_lens else 0
+470	    return {
+471	        "accuracy": correct / len(examples),
+472	        "correct": correct,
+473	        "total": len(examples),
+474	        "predictions": results,
+475	        "avg_context_len": avg_context_len,
+476	    }
+477	
+478	
+479	def load_memory_system(path: str, llm) -> MemorySystem:
+480	    """Load a memory system from a file path.
+481	
+482	    Accepts paths like:
+483	    - 'agents/no_memory.py'
+484	    - 'agents/my_candidate.py'
+485	    - 'no_memory' (searches built-in and generated agents)
+486	    """
+487	    import importlib
+488	    import inspect
+489	
+490	    # Handle short names (without directory)
+491	    if "/" not in path and not path.endswith(".py"):
+492	        try:
+493	            return load_memory_system(f"agents/{path}.py", llm)
+494	        except (ModuleNotFoundError, ValueError):
+495	            raise ValueError(f"Memory system '{path}' not found in agents") from None
+496	
+497	    module_path = path.replace("/", ".").replace(".py", "")
+498	    module = importlib.import_module(f".{module_path}", package="text_classification")
+499	
+500	    for _, obj in inspect.getmembers(module, inspect.isclass):
+501	        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+502	            return obj(llm=llm)
+503	
+504	    raise ValueError(f"No MemorySystem subclass found in {path}")
+505	
+506	
+507	def load_config() -> dict:
+508	    """Load config from config.yaml."""
+509	    import yaml
+510	
+511	    config_path = Path(__file__).parent / "config.yaml"
+512	    with open(config_path, encoding="utf-8") as f:
+513	        return yaml.safe_load(f)
+514	
+515	
+516	if __name__ == "__main__":
+517	    import argparse
+518	
+519	    from .data import ALL_TASKS, load_dataset_splits, load_dataset_splits_3way
+520	
+521	    # Load config from YAML
+522	    cfg = load_config()
+523	
+524	    parser = argparse.ArgumentParser(description="Run inner loop with memory system")
+525	    parser.add_argument("--memory", default="agents/no_memory.py")
+526	    parser.add_argument("--dataset", required=True, help=f"Options: {ALL_TASKS}")
+527	    parser.add_argument("--seed", type=int, default=cfg["inner_loop"]["seed"])
+528	    parser.add_argument("--model", default=None, help="Model to use (overrides config)")
+529	    parser.add_argument(
+530	        "--api-base", default=None, help="API base URL (overrides config)"
+531	    )
+532	    parser.add_argument(
+533	        "--mode",
+534	        default=cfg["inner_loop"].get("mode", "online"),
+535	        choices=["online", "offline"],
+536	        help="Training mode: online (predict->feedback->update) or offline (train with labels->eval)",
+537	    )
+538	    parser.add_argument(
+539	        "--num-epochs",
+540	        type=int,
+541	        default=cfg["inner_loop"].get("num_epochs", 1),
+542	        help="Number of epochs for offline mode (ignored in online mode)",
+543	    )
+544	    parser.add_argument(
+545	        "--num-train", type=int, default=None, help="Override num_train from config"
+546	    )
+547	    parser.add_argument(
+548	        "--num-val", type=int, default=None, help="Override num_val from config"
+549	    )
+550	    parser.add_argument(
+551	        "--num-test", type=int, default=None, help="Override num_test from config"
+552	    )
+553	    parser.add_argument(
+554	        "--temperature",
+555	        type=float,
+556	        default=None,
+557	        help="LLM temperature (overrides model default)",
+558	    )
+559	    parser.add_argument(
+560	        "--max-workers",
+561	        type=int,
+562	        default=cfg["inner_loop"].get("max_workers", 32),
+563	        help="Max concurrent predict calls during eval/training batches",
+564	    )
+565	    # New output args: split val/test into separate files
+566	    parser.add_argument(
+567	        "--save-memory",
+568	        default=None,
+569	        help="Write memory state to this path after training",
+570	    )
+571	    parser.add_argument(
+572	        "--load-memory",
+573	        default=None,
+574	        help="Load memory state from this path (skip training)",
+575	    )
+576	    parser.add_argument(
+577	        "--val-output", default=None, help="Write val results JSON here"
+578	    )
+579	    parser.add_argument(
+580	        "--test-output", default=None, help="Write test results JSON here"
+581	    )
+582	    parser.add_argument("--log", default=None, help="Path for JSONL training log")
+583	    parser.add_argument("--force", action="store_true")
+584	    args = parser.parse_args()
+585	
+586	    # Skip if all requested outputs already exist
+587	    outputs_to_check = [p for p in [args.val_output, args.test_output] if p]
+588	    if (
+589	        outputs_to_check
+590	        and all(Path(p).exists() for p in outputs_to_check)
+591	        and not args.force
+592	    ):
+593	        print(f"Already complete, skipping: {outputs_to_check}")
+594	        exit(0)
+595	
+596	    # Resolve dataset sizes: CLI args > per-dataset overrides > defaults
+597	    ds = cfg["dataset"]
+598	    ds_overrides = ds.get("overrides", {}).get(args.dataset, {})
+599	    num_train = (
+600	        args.num_train
+601	        if args.num_train is not None
+602	        else ds_overrides.get("num_train", ds["num_train"])
+603	    )
+604	    num_val = (
+605	        args.num_val
+606	        if args.num_val is not None
+607	        else ds_overrides.get("num_val", ds["num_val"])
+608	    )
+609	    num_test = (
+610	        args.num_test
+611	        if args.num_test is not None
+612	        else ds_overrides.get("num_test", ds["num_test"])
+613	    )
+614	
+615	    eval_val = args.val_output is not None
+616	    eval_test = args.test_output is not None
+617	
+618	    print(f"Loading dataset: {args.dataset}", flush=True)
+619	    if num_val > 0:
+620	        train_examples, val_examples, test_examples, evaluator = (
+621	            load_dataset_splits_3way(
+622	                args.dataset,
+623	                num_train=num_train,
+624	                num_val=num_val,
+625	                num_test=num_test,
+626	                shuffle_seed=args.seed,
+627	            )
+628	        )
+629	        print(
+630	            f"Train: {len(train_examples)}, Val: {len(val_examples)}, Test: {len(test_examples)}",
+631	            flush=True,
+632	        )
+633	    else:
+634	        train_examples, test_examples, evaluator = load_dataset_splits(
+635	            args.dataset,
+636	            num_train=num_train,
+637	            num_test=num_test,
+638	            shuffle_seed=args.seed,
+639	        )
+640	        val_examples = []
+641	        print(f"Train: {len(train_examples)}, Test: {len(test_examples)}", flush=True)
+642	
+643	    from .llm import LLM
+644	
+645	    # Resolve model/api_base: CLI args > first entry in config models list
+646	    if args.model:
+647	        model = args.model
+648	    elif cfg.get("models"):
+649	        model = cfg["models"][0]["model"]
+650	    else:
+651	        raise ValueError(
+652	            "No model specified. Use --model or set 'models' in config.yaml"
+653	        )
+654	    # Cloud models (gemini/, openrouter/) don't use api_base
+655	    _is_cloud = model.startswith(("gemini/", "openrouter/"))
+656	    if args.api_base:
+657	        api_base = args.api_base
+658	    elif _is_cloud:
+659	        api_base = None
+660	    elif cfg.get("models"):
+661	        api_base = cfg["models"][0].get("api_base")
+662	    else:
+663	        api_base = None
+664	    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+665	    memory = load_memory_system(path=args.memory, llm=llm)
+666	    memory_name = Path(args.memory).stem
+667	
+668	    il = cfg["inner_loop"]
+669	    eval_interval = (
+670	        il["eval_interval"] if il["eval_interval"] > 0 else len(train_examples) + 1
+671	    )
+672	    checkpoint_steps = set(range(0, len(train_examples) + 1, eval_interval))
+673	    checkpoint_steps.add(len(train_examples) - 1)
+674	    logger = JSONLLogger(args.log, checkpoint_steps=checkpoint_steps)
+675	    logger.log(
+676	        "meta",
+677	        dataset=args.dataset,
+678	        memory=memory_name,
+679	        model=model,
+680	        seed=args.seed,
+681	        mode=args.mode,
+682	        num_epochs=args.num_epochs if args.mode == "offline" else None,
+683	        max_workers=args.max_workers,
+684	        start_time=datetime.now().isoformat(),
+685	    )
+686	
+687	    train_correct = 0
+688	    run_start = time.time()
+689	
+690	    if args.load_memory:
+691	        # Skip training — load saved memory state
+692	        state = Path(args.load_memory).read_text()
+693	        memory.set_state(state)
+694	        print(f"Loaded memory state from {args.load_memory}", flush=True)
+695	        train_acc = 0.0
+696	    else:
+697	        # Training loop
+698	        mode_str = f"mode={args.mode}" + (
+699	            f" epochs={args.num_epochs}" if args.mode == "offline" else ""
+700	        )
+701	        print(
+702	            f"[0/{len(train_examples)}] {mode_str} {time.time() - run_start:.1f}s",
+703	            flush=True,
+704	        )
+705	
+706	        if args.mode == "offline":
+707	            chunk_results = run_inner_loop(
+708	                memory,
+709	                train_examples,
+710	                evaluator,
+711	                batch_size=il["batch_size"],
+712	                max_workers=args.max_workers,
+713	                logger=logger,
+714	                step_offset=0,
+715	                mode="offline",
+716	                num_epochs=args.num_epochs,
+717	                val_examples=val_examples if val_examples else None,
+718	                skip_train_eval=not eval_test,
+719	            )
+720	            train_correct = chunk_results["correct"]
+721	            print(
+722	                f"[{len(train_examples)}/{len(train_examples)}] {time.time() - run_start:.1f}s",
+723	                flush=True,
+724	            )
+725	        else:
+726	            for chunk_start in range(0, len(train_examples), eval_interval):
+727	                chunk_end = min(chunk_start + eval_interval, len(train_examples))
+728	                chunk_results = run_inner_loop(
+729	                    memory,
+730	                    train_examples[chunk_start:chunk_end],
+731	                    evaluator,
+732	                    batch_size=il["batch_size"],
+733	                    max_workers=args.max_workers,
+734	                    logger=logger,
+735	                    step_offset=chunk_start,
+736	                    mode="online",
+737	                )
+738	                train_correct += chunk_results["correct"]
+739	                print(
+740	                    f"[{chunk_end}/{len(train_examples)}] {time.time() - run_start:.1f}s",
+741	                    flush=True,
+742	                )
+743	
+744	        train_acc = train_correct / len(train_examples) if train_examples else 0.0
+745	
+746	        # Save memory state after training
+747	        if args.save_memory:
+748	            Path(args.save_memory).parent.mkdir(parents=True, exist_ok=True)
+749	            Path(args.save_memory).write_text(memory.get_state())
+750	            print(f"Saved memory state to {args.save_memory}", flush=True)
+751	
+752	    # Eval: only run what's requested
+753	    val_preds = []
+754	    test_preds = []
+755	    avg_context_len = 0
+756	
+757	    if eval_val and eval_test:
+758	        combined = evaluate_memory(
+759	            memory,
+760	            val_examples + test_examples,
+761	            evaluator,
+762	            max_workers=args.max_workers,
+763	        )
+764	        avg_context_len = combined["avg_context_len"]
+765	        val_preds = combined["predictions"][: len(val_examples)]
+766	        test_preds = combined["predictions"][len(val_examples) :]
+767	    elif eval_val:
+768	        result = evaluate_memory(
+769	            memory, val_examples, evaluator, max_workers=args.max_workers
+770	        )
+771	        avg_context_len = result["avg_context_len"]
+772	        val_preds = result["predictions"]
+773	    elif eval_test:
+774	        result = evaluate_memory(
+775	            memory, test_examples, evaluator, max_workers=args.max_workers
+776	        )
+777	        avg_context_len = result["avg_context_len"]
+778	        test_preds = result["predictions"]
+779	
+780	    val_result = make_result(val_preds) if val_preds else None
+781	    test_result = make_result(test_preds) if test_preds else None
+782	
+783	    val_acc = val_result["accuracy"] if val_result else None
+784	    test_acc = test_result["accuracy"] if test_result else None
+785	
+786	    runtime = time.time() - run_start
+787	    llm_usage = llm.get_usage()
+788	
+789	    logger.log(
+790	        "done",
+791	        train_acc=round(train_acc, 4),
+792	        train_correct=train_correct,
+793	        train_total=len(train_examples),
+794	        val_acc=round(val_acc, 4) if val_acc is not None else None,
+795	        test_acc=round(test_acc, 4) if test_acc is not None else None,
+796	        runtime_seconds=round(runtime, 2),
+797	        memory_context_chars=avg_context_len,
+798	        llm_calls=llm.total_calls,
+799	        llm_input_tokens=llm.total_input_tokens,
+800	        llm_output_tokens=llm.total_output_tokens,
+801	    )
+802	
+803	    # Print summary
+804	    summary = f"Done: train={train_acc:.0%}"
+805	    if val_acc is not None:
+806	        summary += f" val={val_acc:.0%}"
+807	    if test_acc is not None:
+808	        summary += f" test={test_acc:.0%}"
+809	    summary += f" time={runtime:.1f}s"
+810	    print(summary, flush=True)
+811	
+812	    # Build common metadata for output JSON
+813	    def _build_output(result_dict: dict) -> dict:
+814	        return {
+815	            "accuracy": result_dict["accuracy"],
+816	            "correct": result_dict["correct"],
+817	            "total": result_dict["total"],
+818	            "dataset": args.dataset,
+819	            "memory": args.memory,
+820	            "model": model,
+821	            "seed": args.seed,
+822	            "mode": args.mode,
+823	            "num_epochs": args.num_epochs if args.mode == "offline" else None,
+824	            "timestamp": datetime.now().isoformat(),
+825	            "runtime_seconds": round(runtime, 2),
+826	            "memory_context_chars": avg_context_len,
+827	            "llm_calls": llm_usage["calls"],
+828	            "llm_input_tokens": llm_usage["input_tokens"],
+829	            "llm_output_tokens": llm_usage["output_tokens"],
+830	            "llm_total_tokens": llm_usage["total_tokens"],
+831	        }
+832	
+833	    if args.val_output and val_result:
+834	        Path(args.val_output).parent.mkdir(parents=True, exist_ok=True)
+835	        with open(args.val_output, "w") as f:
+836	            json.dump(_build_output(val_result), f, indent=2)
+837	        print(f"Saved val results to {args.val_output}", flush=True)
+838	
+839	    if args.test_output and test_result:
+840	        Path(args.test_output).parent.mkdir(parents=True, exist_ok=True)
+841	        with open(args.test_output, "w") as f:
+842	            json.dump(_build_output(test_result), f, indent=2)
+843	        print(f"Saved test results to {args.test_output}", flush=True)
+844	

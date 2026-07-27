@@ -1,0 +1,103 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; for s in retrieval_reliability_router corroboration_gated_commit guarded_commit_retrieval fewshot_all no_memory; do echo "=== $s ==="; cat "$s/qwen3-8b/val.json" 2>/dev/null; echo; done
+
+description: Print val.json for top systems
+
+--- output ---
+=== retrieval_reliability_router ===
+{
+  "accuracy": 0.9,
+  "correct": 45,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/retrieval_reliability_router.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T08:33:05.910472",
+  "runtime_seconds": 0.43,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}
+=== corroboration_gated_commit ===
+{
+  "accuracy": 0.86,
+  "correct": 43,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/corroboration_gated_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T05:35:46.093197",
+  "runtime_seconds": 0.48,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}
+=== guarded_commit_retrieval ===
+{
+  "accuracy": 0.84,
+  "correct": 42,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/guarded_commit_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T04:27:53.957882",
+  "runtime_seconds": 0.37,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}
+=== fewshot_all ===
+{
+  "accuracy": 0.76,
+  "correct": 38,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/fewshot_all.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:19:15.441446",
+  "runtime_seconds": 907.79,
+  "memory_context_chars": 29682,
+  "llm_calls": 100,
+  "llm_input_tokens": 372429,
+  "llm_output_tokens": 31475,
+  "llm_total_tokens": 403904
+}
+=== no_memory ===
+{
+  "accuracy": 0.6,
+  "correct": 30,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/no_memory.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:19:04.672907",
+  "runtime_seconds": 897.13,
+  "memory_context_chars": 191,
+  "llm_calls": 100,
+  "llm_input_tokens": 12674,
+  "llm_output_tokens": 40431,
+  "llm_total_tokens": 53105
+}

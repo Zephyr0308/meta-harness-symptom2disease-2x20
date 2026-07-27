@@ -1,0 +1,34 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_13.md [ERROR]
+
+replace_all: False
+old_string:
+## Why
+- Both tie: the 2 residual val errors are unrecoverable (case A: fever/headache/lymph-node with
+  NO chicken-pox signal, true class ranks ~7th by every signal; case B: patient literally says
+  "asthma" but gold label is allergy, on the no-demo tail). No general mechanism reaches them.
+- Posterior gate fired 0 times on val (conservative margins) - it is a test-set generaliser of
+  the pairwise gate, not a val mover. Agreement gate's extra LLM call bought nothing on val.
+
+## Takeaway
+- Val is SATURATED at 96% (48/50); both remaining errors are label-noise/tail. Optimise for
+  zero-regression + TEST generalisation, not the 2 val errors.
+- Deterministic content gates have hit diminishing returns. The untapped signal is the model's
+  REASONING trace (its self-generated differential) - no system has used it. Next: mine it.
+
+new_string:
+## Why
+- Both tie: the 2 residual val errors are unrecoverable (case A: fever/headache/lymph-node,
+  NO chicken-pox signal, true class ranks ~7th by every signal; case B: patient says "asthma"
+  but gold label is allergy, on the no-demo tail). No general mechanism reaches them.
+- Posterior gate fired 0x on val - a test-set generaliser of the pairwise gate, not a val
+  mover. Agreement gate's extra LLM call bought nothing on val.
+
+## Takeaway
+- Val is SATURATED at 96% (48/50); both errors are label-noise/tail. Optimise for
+  zero-regression + TEST generalisation, not the 2 val errors.
+- Content gates have hit diminishing returns. The untapped signal is the model's REASONING
+  trace (its self-generated differential) - no system has used it. Next: mine it.
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "from text_classification.data.loaders import load_mce_dataset" 2>&1 | tail -6; echo "---datasets?---"; python -c "import datasets; print('datasets ok')" 2>&1 | tail -3
+
+
+--- output ---
+    from .api import load_dataset_for_eval, load_dataset_splits, load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\api.py", line 11, in <module>
+    from .loaders import load_mce_dataset, load_transfer_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\loaders.py", line 8, in <module>
+    from datasets import load_dataset
+ModuleNotFoundError: No module named 'datasets'
+---datasets?---
+    import datasets; print('datasets ok')
+    ^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'datasets'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

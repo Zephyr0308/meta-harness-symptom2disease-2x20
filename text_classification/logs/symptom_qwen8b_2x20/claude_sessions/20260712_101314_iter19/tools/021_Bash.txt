@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "raw_question\|def get\|num_val\|split\|def __init__\|input\|target\|question" data/symptom_diagnosis/*.py 2>/dev/null | head -40
+
+description: Inspect symptom loader internals
+
+--- output ---
+(Bash completed with no output)

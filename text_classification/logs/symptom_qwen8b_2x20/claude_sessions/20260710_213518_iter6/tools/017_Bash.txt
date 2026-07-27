@@ -1,0 +1,52 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; cat guarded_commit_retrieval/qwen3-8b/memory.json | python -c "
+import sys,json
+d=json.load(sys.stdin)
+ex=d.get('examples',[])
+print('=== FULL INPUT example[0] ===')
+print(ex[0]['input'])
+print()
+print('=== FULL INPUT example[5] ===')
+print(ex[5]['input'])
+print('TARGET:', ex[5]['target'])
+"
+
+description: Show full input text of examples
+
+--- output ---
+=== FULL INPUT example[0] ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+
+=== FULL INPUT example[5] ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I have been having a fever for a few days and now I have sores near my nose. The sores are painful and I feel uncomfortable.
+
+Please provide your reasoning and final diagnosis.
+TARGET: impetigo

@@ -1,0 +1,11 @@
+Bash
+
+command:
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "import litellm; print('s2d20venv has litellm')" 2>&1 | tail -1; cd "<LOCAL_REPO>\reference_examples" && "$PY" -c "from text_classification.agents.hierarchical_shortlist import HierarchicalShortlist; print('OK HierarchicalShortlist import')" 2>&1 | tail -15
+
+description: Validate import with s2d20venv python
+
+--- output ---
+s2d20venv has litellm
+OK HierarchicalShortlist import
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

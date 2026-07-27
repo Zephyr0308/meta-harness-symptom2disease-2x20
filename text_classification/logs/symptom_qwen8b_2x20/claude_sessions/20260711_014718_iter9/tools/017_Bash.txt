@@ -1,0 +1,75 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== python/uv ==="; uv run python -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -3; echo "=== import base systems ==="; uv run python -c "from text_classification.agents.retrieval_reliability_router import *; print('router OK')" 2>&1 | tail -3; echo "=== LLM server? ==="; curl -s -m 4 http://127.0.0.1:8000/v1/models 2>&1 | head -c 300; echo; echo "=== llm.py head ==="; sed -n '1,60p' llm.py
+
+description: Check environment, imports, and LLM server status
+
+--- output ---
+=== python/uv ===
+/usr/bin/bash: line 1: uv: command not found
+=== import base systems ===
+/usr/bin/bash: line 1: uv: command not found
+=== LLM server? ===
+{"object":"list","data":[{"id":"Qwen/Qwen3-8B","object":"model","created":1783732520,"owned_by":"vllm","root":"<REMOTE_HOME>/autodl-tmp/models/Qwen3-8B","parent":null,"max_model_len":40960,"permission":[{"id":"modelperm-91641fb649575931","object":"model_permission","created":1783732520,"allow_create_engine"
+=== llm.py head ===
+"""LLM abstraction for memory systems.
+
+Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Protocol
+
+from litellm import completion as litellm_completion
+from litellm import completion_cost, token_counter
+from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+    wait_random,
+)
+
+logger = logging.getLogger(__name__)
+
+CACHE_DIR = Path(
+    os.path.expanduser(
+        os.environ.get(
+            "TEXT_CLASSIFICATION_LLM_CACHE_DIR",
+            "~/.cache/text-classification/litellm",
+        )
+    )
+)
+CACHE_VERSION = 1
+KNOWN_PROVIDER_PREFIXES = (
+    "anthropic/",
+    "azure/",
+    "bedrock/",
+    "cohere/",
+    "gemini/",
+    "groq/",
+    "ollama/",
+    "openai/",
+    "openrouter/",
+    "together_ai/",
+    "togethercomputer/",
+    "vertex_ai/",
+    "xai/",
+)
+
+MAX_PROMPT_CHARS = 224_000
+
+_HARMONY_ENC = None
+
+
+def _get_harmony_enc():
+    """Lazy-load harmony encoder to avoid import overhead when not using GPT-OSS."""
+    global _HARMONY_ENC

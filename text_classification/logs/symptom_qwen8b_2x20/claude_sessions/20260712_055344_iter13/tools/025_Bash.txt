@@ -1,0 +1,96 @@
+Bash
+
+command:
+cat > /tmp/proto/c2c_loo.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+d=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json"))
+EX=d["examples"]; K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems because able".split())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+labels=[e["target"] for e in EX]; n=len(EX)
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in EX]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r]); mat[r]/= nr if nr>0 else 1
+S=mat@mat.T; np.fill_diagonal(S,-1)
+CT=[ctoks(e["input"]) for e in EX]
+# global profiles then subtract case i for LOO
+cdf=defaultdict(Counter); cn=Counter()
+for i in range(n):
+    cn[labels[i]]+=1
+    for w in CT[i]: cdf[labels[i]][w]+=1
+def nb_loo(i,qt,lab,alpha=1.0):
+    Nc=cn[lab]-(1 if lab==labels[i] else 0)
+    def cnt(w):
+        c=cdf[lab].get(w,0)
+        if lab==labels[i] and w in CT[i]: c-=1
+        return c
+    if Nc<=0: return -1e9
+    return sum(math.log((cnt(w)+alpha)/(Nc+2*alpha)) for w in qt)
+def knn(i,k=K): return [labels[j] for j in np.argsort(-S[i])[:k]]
+
+nb_ok=fo=cons=0
+for i in range(n):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]; supp=list(cnt)
+    scores={c:nb_loo(i,qt,c) for c in supp}
+    top=max(scores,key=scores.get); nb_ok+=(top==labels[i])
+    if labels[i] in supp:
+        cons+=1
+        if top!=labels[i]: fo+=1
+print("=== HONEST LOO ===")
+print(f"NB argmax-among-supported acc: {nb_ok/n:.3f}")
+print(f"false-override (true present): {fo}/{cons} = {fo/cons:.3f}")
+
+# --- Simulate the actual GATE as a zero-regression commit repair ---
+# Model 'commits' A. We only have store labels; simulate two regimes:
+#  (i) model CORRECT  => A = true label. Gate must NOT flip (regression if it does).
+#  (ii) model WRONG   => A = a plausible confusable (nearest neighbor whose label != true).
+# Gate rule: flip A->R iff R in supported, R!=A, support(R)>=support(A),
+#            nb(R)-nb(A) >= MARGIN, and nb(A) is not the max.
+def gate(i, A, margin):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]; supp=list(cnt)
+    if A not in supp: return A  # off-manifold -> handled elsewhere
+    sc={c:nb_loo(i,qt,c) for c in supp}
+    R=max(sc,key=sc.get)
+    if R==A: return A
+    if cnt[R]>=cnt[A] and (sc[R]-sc[A])>=margin:
+        return R
+    return A
+for margin in [0.0,2.0,4.0,6.0]:
+    reg=fixable=neutral=0
+    for i in range(n):
+        nl=knn(i); cnt=Counter(nl)
+        if labels[i] in cnt:  # true supported
+            # regime (i): model correct
+            if gate(i, labels[i], margin)!=labels[i]: reg+=1
+            # regime (ii): model wrong with a confusable neighbor as A
+            wrong=[l for l in nl if l!=labels[i]]
+            if wrong:
+                A=Counter(wrong).most_common(1)[0][0]
+                out=gate(i,A,margin)
+                if out==labels[i]: fixable+=1
+                elif out!=A: neutral+=1
+    print(f"margin={margin}: regressions(correct flipped)={reg}  fixable(wrong->true)={fixable}  wrong->other={neutral}  (of {cons} true-supported)")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c2c_loo.py
+
+description: Honest LOO NB posterior + zero-regression gate simulation
+
+--- output ---
+=== HONEST LOO ===
+NB argmax-among-supported acc: 0.780
+false-override (true present): 22/178 = 0.124
+margin=0.0: regressions(correct flipped)=15  fixable(wrong->true)=122  wrong->other=4  (of 178 true-supported)
+margin=2.0: regressions(correct flipped)=6  fixable(wrong->true)=106  wrong->other=3  (of 178 true-supported)
+margin=4.0: regressions(correct flipped)=2  fixable(wrong->true)=88  wrong->other=1  (of 178 true-supported)
+margin=6.0: regressions(correct flipped)=0  fixable(wrong->true)=62  wrong->other=0  (of 178 true-supported)

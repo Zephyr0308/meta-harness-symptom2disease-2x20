@@ -1,0 +1,40 @@
+Edit: agents\reciprocal_nn_commit.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+new_string:
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    def _reciprocal_backs(self, query: str) -> set[str]:
+        """Normalised labels RECIPROCALLY corroborated for the query (the new mechanism).
+
+        A label is returned when at least one stored case of that label would rank the
+        query within its own top-m neighbourhood (sim(query, case) >= that case's m-th
+        neighbour radius) - i.e. the query and the stored case are MUTUAL neighbours. This
+        is the symmetric complement of the frontier's forward top-k corroboration and
+        recovers rare-class matches that hubness pushes just outside the forward top-k.
+        """
+        if not self.examples or self._nn_thresh is None:
+            return set()
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        mutual = np.where(sims >= self._nn_thresh)[0]
+        return {self._norm(self.examples[int(i)]["target"]) for i in mutual}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reciprocal_nn_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

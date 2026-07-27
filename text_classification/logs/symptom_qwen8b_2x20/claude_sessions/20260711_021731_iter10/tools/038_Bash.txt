@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; which python; python --version; echo "--- parent dir ---"; ls ..; echo "--- has __init__? ---"; ls __init__.py 2>/dev/null; ls ../text_classification/__init__.py 2>/dev/null
+
+description: Check python and package layout quickly
+
+--- output ---
+/c/Python314/python
+Python 3.14.4
+--- parent dir ---
+terminal_bench_2
+text_classification
+--- has __init__? ---
+__init__.py
+../text_classification/__init__.py

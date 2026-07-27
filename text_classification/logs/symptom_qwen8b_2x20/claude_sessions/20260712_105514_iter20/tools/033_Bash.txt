@@ -1,0 +1,114 @@
+Bash
+
+command:
+cat > /tmp/proto3.py << 'PYEOF'
+import json, math, sys
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8})); S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8; classes=sorted(set(labels))
+G=M@M.T; np.fill_diagonal(G,-1.0)
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+def fidx(i,k=K): return np.argsort(-G[i])[:k]
+
+# global token stats for log-odds / NB (LOO by subtracting self)
+DF=defaultdict(Counter); NC=Counter(); TOTdf=Counter(); Ntot=0
+for i in range(n):
+    NC[labels[i]]+=1; Ntot+=1
+    for w in qt_all[i]: DF[labels[i]][w]+=1; TOTdf[w]+=1
+def nb_scores_loo(i):
+    c0=labels[i]; qt=qt_all[i]; out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0)
+        if ncl<=0: out[c]=-1e18; continue
+        denom=ncl+2.0; s=0.0
+        for w in qt:
+            cnt=DF[c].get(w,0)-(1 if c==c0 else 0)
+            s+=math.log((cnt+1.0)/denom)
+        out[c]=s
+    return out
+def lo_scores_loo(i):  # one-vs-rest log-odds (NBSVM-ish): sum over qt of log( p(w|c)/p(w|not c) )
+    c0=labels[i]; qt=qt_all[i]; out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0)
+        if ncl<=0: out[c]=-1e18; continue
+        s=0.0
+        for w in qt:
+            inc=DF[c].get(w,0)-(1 if c==c0 else 0)
+            outc=(TOTdf.get(w,0)-DF[c].get(w,0))  # not adjusting self on the "rest" side (approx)
+            pc=(inc+0.5)/(ncl+1.0); pr=(outc+0.5)/(Ntot-ncl+1.0)
+            s+=math.log(pc/pr)
+        out[c]=s
+    return out
+# centroid LOO (subtract self from its class centroid)
+csum={c:np.zeros(M.shape[1],dtype=np.float64) for c in classes}
+for i in range(n): csum[labels[i]]+=M[i]
+def cent_scores_loo(i):
+    c0=labels[i]; out={}
+    for c in classes:
+        v=csum[c].copy()
+        if c==c0: v=v-M[i]
+        nrm=np.linalg.norm(v); vv=v/nrm if nrm>0 else v
+        out[c]=float(vv@M[i])
+    return out
+def plur_scores(i):
+    nl=[labels[j] for j in fidx(i)]; c=Counter(nl); return {cl:c.get(cl,0) for cl in classes}
+
+def top1(fn): return np.mean([max(fn(i),key=fn(i).get)==labels[i] for i in range(n)])
+print("LOO top1:  NB=%.3f  logodds=%.3f  centroid=%.3f  plurality=%.3f"%(top1(nb_scores_loo),top1(lo_scores_loo),top1(cent_scores_loo),top1(plur_scores)))
+
+# rank-fusion committee (RRF) over NB, logodds, centroid
+def ranks(fn,i):
+    sc=fn(i); order=sorted(classes,key=lambda c:sc[c],reverse=True)
+    return {c:r for r,c in enumerate(order)}
+def rrf_scores(i,fns,kk=10):
+    agg=defaultdict(float)
+    for fn in fns:
+        rk=ranks(fn,i)
+        for c in classes: agg[c]+=1.0/(kk+rk[c])
+    return agg
+fns=[nb_scores_loo,lo_scores_loo,cent_scores_loo]
+print("RRF committee LOO top1: %.3f"%np.mean([max(rrf_scores(i,fns),key=rrf_scores(i,fns).get)==labels[i] for i in range(n)]))
+
+# ---- SELECTIVE PRECISION (override regime): among cases where a method is confident (top1-top2 margin normalized), precision ----
+def sel_prec(fn, use_margin=True, frac=0.4):
+    rows=[]
+    for i in range(n):
+        sc=fn(i); order=sorted(classes,key=lambda c:sc[c],reverse=True)
+        m=(sc[order[0]]-sc[order[1]]); m=m/max(1,len(qt_all[i])) if use_margin else m
+        rows.append((m,order[0]==labels[i]))
+    rows.sort(reverse=True); topN=rows[:int(n*frac)]
+    return np.mean([r[1] for r in topN]), len(topN)
+for name,fn in [("NB",nb_scores_loo),("logodds",lo_scores_loo),("centroid",cent_scores_loo)]:
+    p,cnt=sel_prec(fn); print(f"selective precision top-40% conf, {name}: {p:.3f} (n={cnt})")
+def rrf_margin(i):
+    agg=rrf_scores(i,fns); order=sorted(classes,key=lambda c:agg[c],reverse=True)
+    return agg[order[0]]-agg[order[1]], order[0]
+rows=[(rrf_margin(i)[0], rrf_margin(i)[1]==labels[i]) for i in range(n)]
+rows.sort(reverse=True); tn=rows[:int(n*0.4)]
+print("selective precision top-40% conf, RRF-committee: %.3f (n=%d)"%(np.mean([r[1] for r in tn]),len(tn)))
+# agreement gate: all 3 classifiers agree on top1
+agree=[i for i in range(n) if len({max(fn(i),key=fn(i).get) for fn in fns})==1]
+agree_acc=np.mean([max(nb_scores_loo(i),key=nb_scores_loo(i).get)==labels[i] for i in agree])
+print(f"\n3-classifier AGREEMENT: fires {len(agree)}/{n}, precision when all agree = {agree_acc:.3f}")
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto3.py 2>&1 | tail -30
+
+description: Test stacked committee, rank-fusion, and selective-precision override regimes
+
+--- output ---
+LOO top1:  NB=0.805  logodds=0.930  centroid=0.755  plurality=0.600
+RRF committee LOO top1: 0.845
+selective precision top-40% conf, NB: 0.988 (n=80)
+selective precision top-40% conf, logodds: 1.000 (n=80)
+selective precision top-40% conf, centroid: 0.988 (n=80)
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto3.py", line 90, in <module>
+    print("selective precision top-40% conf, RRF-committee: %.3f (n=%d)"%(np.mean([r[1] for r in tn]),len(tn)))
+          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TypeError: %c requires an int or a unicode character, not numpy.float64

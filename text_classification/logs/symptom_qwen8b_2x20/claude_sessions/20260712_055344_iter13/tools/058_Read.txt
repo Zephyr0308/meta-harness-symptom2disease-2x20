@@ -1,0 +1,46 @@
+Read: agents\agreement_gated_arbitration.py
+
+offset: 99
+limit: 40
+
+--- output ---
+99	        llm: LLMCallable,
+100	        k: int = 8,
+101	        flat_frac: float = 0.25,
+102	        sim_floor: float = 0.62,
+103	        gate_min_support: int = 2,
+104	        gate_margin: int = 2,
+105	        gate_cap_a: int = 1,
+106	        profile_topn: int = 10,
+107	    ):
+108	        super().__init__(llm)
+109	        self.k = k
+110	        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+111	        # consensus) if the most common label covers <= this fraction of the k
+112	        # neighbours (0.25 == "no class appears more than twice out of eight").
+113	        # sim_floor: the top cosine similarity is a "weak match" below this value.
+114	        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+115	        # band; the conjunction restricts firing to the genuine low-signal tail.
+116	        self.flat_frac = flat_frac
+117	        self.sim_floor = sim_floor
+118	        # Discriminative-vocabulary commit gate (the new mechanism).
+119	        # gate_min_support: rival B must be backed by >= this many of the k neighbours.
+120	        # gate_margin: query must contain >= this many MORE of B's distinctive terms
+121	        #   than A's before we flip A->B.
+122	        # gate_cap_a: the flip is allowed only if the query matches at most this many of
+123	        #   A's own distinctive terms (A's hallmark vocabulary is essentially absent).
+124	        # profile_topn: size of each per-pair distinctive-term list.
+125	        self.gate_min_support = gate_min_support
+126	        self.gate_margin = gate_margin
+127	        self.gate_cap_a = gate_cap_a
+128	        self.profile_topn = profile_topn
+129	        self.examples: list[dict[str, str]] = []
+130	        # Learned label vocabulary (general; populated from ground-truth).
+131	        self._labels: list[str] = []
+132	        self._label_norm: dict[str, str] = {}
+133	        # Derived index (rebuilt lazily when the example set changes).
+134	        self._lock = threading.Lock()
+135	        self._index_n = -1
+136	        self._vocab: dict[str, int] = {}
+137	        self._idf: dict[str, float] = {}
+138	        self._mat: np.ndarray | None = None

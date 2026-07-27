@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== content_posterior val ===" && cat logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/val.json | python -c "import json,sys; d=json.load(sys.stdin); print('acc',d.get('accuracy')); print('keys',list(d.keys()))" && echo "=== log line count ===" && wc -l logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl && echo "=== first log record structure ===" && head -1 logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print(list(d.keys()))"
+
+description: Inspect frontier val and log structure
+
+--- output ---
+=== content_posterior val ===
+acc 0.96
+keys ['accuracy', 'correct', 'total', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'timestamp', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens', 'llm_total_tokens']
+=== log line count ===
+205 logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl
+=== first log record structure ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

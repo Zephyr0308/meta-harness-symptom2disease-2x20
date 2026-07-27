@@ -1,0 +1,85 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto11.py << 'PYEOF'
+import sys, os, json, types, re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=np.array([norm(e["target"]) for e in s.examples])
+S=mat@mat.T; np.fill_diagonal(S,-1.0)
+m=8
+# trust
+trust=np.array([sum(1 for j in np.argsort(-S[i])[:K] if labels[j]==labels[i])/K for i in range(N)])
+
+# ---- reciprocal-NN selectivity ----
+# for ALL store queries: how many distinct labels get reciprocally corroborated? (want few)
+sel=[]
+for i in range(N):
+    corr=set()
+    for x in range(N):
+        if x==i: continue
+        if i in np.argsort(-S[x])[:m]: corr.add(labels[x])
+    sel.append(len(corr))
+print(f"reciprocal-NN: mean #labels corroborated/query = {np.mean(sel):.2f} (median {np.median(sel):.0f}, max {max(sel)})")
+# fraction of queries where reciprocal set == {true} or contains true only among few
+# precision proxy: among on-manifold queries, does reciprocal corroborate the true label? and how many wrong?
+onm_true=onm_wrong=0; cnt=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    if labels[i] not in set(labels[j] for j in order): continue  # on-manifold only
+    cnt+=1
+    corr=set()
+    for x in range(N):
+        if x==i: continue
+        if i in np.argsort(-S[x])[:m]: corr.add(labels[x])
+    onm_true+=(labels[i] in corr); onm_wrong+=len(corr-{labels[i]})
+print(f"  on-manifold: true reciprocally-corroborated {onm_true}/{cnt}; avg wrong labels corroborated/query {onm_wrong/cnt:.2f}")
+
+# ---- trust-precedent recall on off-manifold ----
+for th in [0.40,0.45,0.50]:
+  rec=0; off=0; wrongkeep=0
+  for i in range(N):
+    order=np.argsort(-S[i])[:K]; true=labels[i]
+    if true in set(labels[j] for j in order): continue
+    off+=1
+    # is there a high-trust same-label example within sim>=th ?
+    ok=any(labels[x]==true and trust[x]>=0.5 and S[i][x]>=th for x in range(N) if x!=i)
+    rec+=ok
+  print(f"trust-precedent (sim>={th}, trust>=0.5): off-manifold recall {rec}/{off}")
+
+# selectivity of trust-precedent: for on-manifold queries, how many WRONG labels have a high-trust example within th=0.45?
+th=0.45; wrong=0; cc=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    if labels[i] not in set(labels[j] for j in order): continue
+    cc+=1
+    wl=set(labels[x] for x in range(N) if x!=i and labels[x]!=labels[i] and trust[x]>=0.5 and S[i][x]>=th)
+    wrong+=len(wl)
+print(f"trust-precedent selectivity: avg wrong labels with high-trust close precedent (sim>=0.45)/query = {wrong/cc:.2f}")
+PYEOF
+python _proto11.py 2>&1 | tail -12
+
+description: Validate reciprocal-NN selectivity and trust-precedent recall/precision
+
+--- output ---
+reciprocal-NN: mean #labels corroborated/query = 3.42 (median 2, max 16)
+  on-manifold: true reciprocally-corroborated 158/178; avg wrong labels corroborated/query 2.53
+trust-precedent (sim>=0.4, trust>=0.5): off-manifold recall 4/22
+trust-precedent (sim>=0.45, trust>=0.5): off-manifold recall 2/22
+trust-precedent (sim>=0.5, trust>=0.5): off-manifold recall 2/22
+trust-precedent selectivity: avg wrong labels with high-trust close precedent (sim>=0.45)/query = 3.29

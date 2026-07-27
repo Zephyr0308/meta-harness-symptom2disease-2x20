@@ -1,0 +1,74 @@
+Bash
+
+command:
+cat > /tmp/proto17/validate.py << 'PYEOF'
+import sys, types, json, os
+# make the package importable (parent of text_classification) and stub litellm
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+ll = types.ModuleType("litellm")
+ll.completion = lambda *a, **k: None
+ll.completion_cost = lambda *a, **k: 0.0
+ll.token_counter = lambda *a, **k: 0
+sys.modules["litellm"] = ll
+
+from text_classification.agents.centroid_prototype_commit import CentroidPrototypeCommit
+from text_classification.agents.multiview_rescue_commit import MultiviewRescueCommit
+print("IMPORT OK: both classes")
+
+ex = json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json", encoding="utf-8"))["examples"]
+
+class FakeLLM:
+    """Returns a JSON answer we control per-call to exercise commit branches."""
+    def __init__(self): self.answer="malaria"; self.reasoning="differential considers malaria and dengue"
+    def __call__(self, prompt): return json.dumps({"reasoning": self.reasoning, "final_answer": self.answer})
+
+for name, Cls in [("centroid_prototype_commit", CentroidPrototypeCommit),
+                  ("multiview_rescue_commit", MultiviewRescueCommit)]:
+    print(f"\n===== {name} =====")
+    llm = FakeLLM()
+    sys_ = Cls(llm)
+    # learn all 200 (as offline batch_size=1 would, one at a time)
+    for e in ex:
+        sys_.learn_from_batch([{"input": e["input"], "prediction": "", "ground_truth": e["target"], "was_correct": False, "metadata": {}}])
+    # cold-start already learned; now predict a real held-out-ish input
+    q = ex[10]["input"]
+    # normal on-manifold answer
+    llm.answer = ex[10]["target"]
+    ans, meta = sys_.predict(q)
+    print("  predict(true-label) ->", repr(ans), "| mode:", meta["resolution"], "| route:", meta["route"])
+    # off-manifold answer to trigger rescue/veto (a label unlikely in this nbhd)
+    llm.answer = "psoriasis"; llm.reasoning = "maybe psoriasis"
+    ans2, meta2 = sys_.predict(q)
+    print("  predict(offmanifold 'psoriasis') ->", repr(ans2), "| mode:", meta2["resolution"])
+    # unusable generation
+    llm.answer = "zzz not a disease"; llm.reasoning = "unsure, could be malaria"
+    ans3, meta3 = sys_.predict(q)
+    print("  predict(unusable) ->", repr(ans3), "| mode:", meta3["resolution"])
+    # centroid scores sanity (candidate 1 only)
+    if hasattr(sys_, "_centroid_scores"):
+        cs = sys_._centroid_scores(q)
+        top = sorted(cs, key=lambda c:-cs[c])[:3]
+        print("  centroid top-3 for q:", [(t, round(cs[t],3)) for t in top], "| true:", sys_._norm(ex[10]["target"]))
+    if hasattr(sys_, "_cen_labels"):
+        print("  panel cen_labels(q):", sys_._cen_labels(q), "| char_labels(q):", list(sys_._char_labels(q))[:4])
+    # state round trip
+    st = sys_.get_state(); sys2 = Cls(FakeLLM()); sys2.set_state(st)
+    a4,_ = sys2.predict(q)
+    print("  set_state round-trip predict ->", repr(a4), "| ctx_len:", sys2.get_context_length())
+print("\nALL SMOKE TESTS PASSED")
+PYEOF
+cd /tmp/proto17 && python validate.py 2>&1 | tail -40
+
+description: Validate imports and run functional smoke tests on both candidates
+
+--- output ---
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto17\validate.py", line 10, in <module>
+    from text_classification.agents.centroid_prototype_commit import CentroidPrototypeCommit
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>/reference_examples\text_classification\llm.py", line 17, in <module>
+    from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+ModuleNotFoundError: No module named 'openai_harmony'

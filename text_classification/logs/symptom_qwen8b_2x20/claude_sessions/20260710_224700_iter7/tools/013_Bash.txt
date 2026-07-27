@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"
+echo "=== Entry types ==="
+cat corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+from collections import Counter
+types=Counter()
+samples={}
+for line in sys.stdin:
+    d=json.loads(line)
+    t=d.get('type')
+    types[t]+=1
+    if t not in samples: samples[t]=d
+print('TYPE COUNTS:',dict(types))
+for t,d in samples.items():
+    print()
+    print('=== TYPE:',t,'=== keys:',list(d.keys()))
+"
+
+description: Enumerate log entry types and their keys
+
+--- output ---
+=== Entry types ===
+TYPE COUNTS: {'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+
+=== TYPE: meta === keys: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+
+=== TYPE: train_batch === keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+
+=== TYPE: checkpoint === keys: ['type', 't', 'step', 'memory_state']
+
+=== TYPE: val_epoch === keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+
+=== TYPE: done === keys: ['type', 't', 'train_acc', 'train_correct', 'train_total', 'val_acc', 'test_acc', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens']

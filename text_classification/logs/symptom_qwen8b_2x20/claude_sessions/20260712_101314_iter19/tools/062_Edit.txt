@@ -1,0 +1,30 @@
+Edit: agents\crossview_consensus_commit.py
+
+replace_all: False
+old_string:
+        # view 1: char n-gram top-k labels
+        if self._matC is not None and self._vocabC:
+            csims = self._matC @ self._vectorize_char(query)
+            for i in np.argsort(-csims)[: self.k]:
+                votes[self._norm(self.examples[int(i)]["target"])] += 0  # ensure key
+            char_labels = {
+                self._norm(self.examples[int(i)]["target"])
+                for i in np.argsort(-csims)[: self.k]
+            }
+            for l in char_labels:
+                votes[l] += 1
+
+new_string:
+        # view 1: char n-gram top-k labels
+        if self._matC is not None and self._vocabC:
+            csims = self._matC @ self._vectorize_char(query)
+            char_labels = {
+                self._norm(self.examples[int(i)]["target"])
+                for i in np.argsort(-csims)[: self.k]
+            }
+            for l in char_labels:
+                votes[l] += 1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\crossview_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

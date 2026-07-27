@@ -1,0 +1,10 @@
+Bash
+
+command:
+rm -f /tmp/proto.py /tmp/proto2.py /tmp/proto3.py /tmp/proto4.py /tmp/validate.py /tmp/verify.py; echo "prototype scripts deleted"; ls /tmp/*.py 2>/dev/null | grep -E "proto|validate|verify" || echo "clean"
+
+description: Delete prototype scripts
+
+--- output ---
+prototype scripts deleted
+/tmp/proto_loo.py

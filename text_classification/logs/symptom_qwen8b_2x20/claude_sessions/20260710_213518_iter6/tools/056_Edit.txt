@@ -1,0 +1,57 @@
+Edit: agents\consensus_primed_commit.py
+
+replace_all: False
+old_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+new_string:
+"""Consensus-Primed Commit - surface the retrieval consensus as decision support.
+
+Builds on the corroboration-gated commit layer (snap to the learned label set;
+hedges kept by retrieval order; unusable generations fall back to plurality; and a
+corroboration gate that defers an off-manifold answer to the nearest precedent).
+
+Novel mechanism vs the frontier: it changes the PROMPT ARCHITECTURE. Instead of
+handing the model k raw demonstrations and leaving it to reconstruct the aggregate
+signal from them, this system computes an explicit CONSENSUS SUMMARY of the
+retrieved neighbourhood - the tally of recorded answers among the nearest cases -
+and injects it as a compact decision-support block. When the two leading
+candidates are closely matched (a confusable pair), it explicitly flags the tie so
+the model concentrates on the distinguishing evidence rather than defaulting.
+
+Motivation: offline analysis of the frontier's errors shows a recurring pattern -
+the model commits to a minority class while the neighbourhood consensus points to
+the correct, clinically-adjacent alternative; the model has to infer that
+consensus from many verbose, boilerplate-heavy demonstrations and often
+under-weights it. Surfacing the consensus explicitly (as evidence to WEIGH, not a
+command - the model still beats blind majority voting, so the prompt keeps the
+model's judgement primary and uses the summary mainly to break genuine ties)
+targets exactly those confusable-pair errors without any extra LLM calls. The
+summary is computed purely from ground-truth retrieval counts; nothing about any
+dataset is hardcoded.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\consensus_primed_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

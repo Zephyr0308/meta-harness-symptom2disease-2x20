@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== First log entry (similarity_retrieval) keys ===" && head -1 "logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl" | python -c "import sys, json; d=json.loads(sys.stdin.read()); print(list(d.keys())); print(json.dumps(d, indent=2)[:2500])"
+
+description: Inspect structure of log entry
+
+--- output ---
+=== First log entry (similarity_retrieval) keys ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+{
+  "type": "meta",
+  "t": 0.0,
+  "dataset": "Symptom2Disease",
+  "memory": "similarity_retrieval",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "max_workers": 4,
+  "start_time": "2026-07-11T02:19:14.580156"
+}

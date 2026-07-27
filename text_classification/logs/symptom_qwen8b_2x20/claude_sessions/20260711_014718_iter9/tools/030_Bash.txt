@@ -1,0 +1,10 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output"; until grep -q "disagreements=" "$OUT" 2>/dev/null; do sleep 3; done; echo "=== DONE ==="; grep -v "WARNING\|INFO\|LiteLLM\|litellm\|HTTP\|Give Feedback\|Provider List\|^\s*$" "$OUT" | tail -75
+
+description: Wait for prototype completion then show filtered output
+timeout: 500000
+
+--- output ---
+Command running in background with ID: b1j3m7nr7. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b1j3m7nr7.output. You will be notified when it completes. To check interim output, use Read on that file path.

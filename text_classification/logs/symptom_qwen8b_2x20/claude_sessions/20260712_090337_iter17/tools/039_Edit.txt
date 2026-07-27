@@ -1,0 +1,109 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            # Parse the model's reasoning differential from the SAME response (no extra
+            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+            # a fully-malformed generation recovers via the frontier's own fallback.
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+            route = "demos"
+            # --- commit gates (only on a genuine on-manifold model answer) -----
+            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) NEW holistic NB content-posterior gate - fires only when the
+                    # pairwise gate declined, so the frontier's repairs are preserved.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+        else:
+            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+            prompt = NO_DEMO_TEMPLATE.format(input=input)
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final = self._resolve_no_demo(raw, neighbors, mentioned)
+            mode = "no-demo"
+            route = "no_demos"
+        return final, {
+
+new_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        # Dense class-prototype affinities for this query (new mechanism). Computed from
+        # the store only; no effect on the generation. Used for degraded-branch targets
+        # and the atypicality flip.
+        cen_scores = self._centroid_scores(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            # Parse the model's reasoning differential from the SAME response (no extra
+            # LLM call, generation unchanged). Only the JSON reasoning field is used, so
+            # a fully-malformed generation recovers via the frontier's own fallback.
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned, cen_scores)
+            route = "demos"
+            # --- commit gates (only on a genuine on-manifold model answer) -----
+            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) frontier's holistic NB content-posterior gate - fires only when
+                    # the pairwise gate declined, so its repairs are preserved.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+                    else:
+                        # 3) NEW dense class-centroid atypicality flip - fires only when
+                        # BOTH sparse gates declined, so every proven fix is preserved.
+                        flipped, gate_info = self._centroid_flip(
+                            final, neighbors, cen_scores
+                        )
+                        if gate_info is not None:
+                            final = flipped
+                            mode = "centroid-flip"
+        else:
+            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+            prompt = NO_DEMO_TEMPLATE.format(input=input)
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final = self._resolve_no_demo(raw, neighbors, mentioned)
+            mode = "no-demo"
+            route = "no_demos"
+        return final, {
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

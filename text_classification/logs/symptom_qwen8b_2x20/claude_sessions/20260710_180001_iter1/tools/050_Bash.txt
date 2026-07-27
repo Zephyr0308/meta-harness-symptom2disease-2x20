@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && PYTHONPATH="<LOCAL_REPO>/reference_examples" "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" /tmp/func_test.py 2>&1 | grep -E "=====|PASSED|answer:|shortlist|num_|context|round-trip" | head -25
+
+description: Re-run functional test after ASCII edits
+
+--- output ---
+===== SimilarityRetrieval =====
+cold-start predict ok, answer: typhoid | meta keys: ['full_response', 'num_examples', 'num_retrieved']
+after-learn predict ok, answer: typhoid
+meta (minus full_response): {'num_examples': 200, 'num_retrieved': 8}
+context_length: 1345
+state round-trip ok, examples restored: 200 | answer: typhoid
+===== PrototypeShortlist =====
+cold-start predict ok, answer: typhoid | meta keys: ['full_response', 'num_classes', 'shortlist']
+after-learn predict ok, answer: typhoid
+meta (minus full_response): {'num_classes': 22, 'shortlist': ['cervical spondylosis', 'bronchial asthma', 'dengue', 'drug reaction', 'typhoid', 'common cold']}
+context_length: 1033
+state round-trip ok, examples restored: 200 | answer: typhoid
+ALL FUNCTIONAL TESTS PASSED
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

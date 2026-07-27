@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== find MCE data files ===" && find . -iname "*symptom*" 2>/dev/null | head && find . -path "*mce*" -name "*.jsonl" 2>/dev/null | head && echo "=== _get_mce_split_path ===" && grep -n "_get_mce_split_path\|symptom_diagnosis\|MCE_DIR\|data_dir\|_load_jsonl\|Path(__file__)" data/loaders.py | head -20
+
+description: Locate vendored MCE data files
+
+--- output ---
+=== find MCE data files ===
+./data/symptom_diagnosis
+./logs/symptom_qwen8b_2x20
+./logs/symptom_qwen8b_2x20/.launcher/00_val_Symptom2Disease_fewshot_all_qwen3-8b.log
+./logs/symptom_qwen8b_2x20/.launcher/00_val_Symptom2Disease_no_memory_qwen3-8b.log
+./logs/symptom_qwen8b_2x20/Symptom2Disease
+./trace_symptom2disease_flow.py
+=== _get_mce_split_path ===
+25:def _load_jsonl(path: str, limit: int | None = None) -> list[dict]:
+35:def _get_mce_split_path(task_dir: str, split: str) -> str:
+59:    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+88:    data = _load_jsonl(_get_mce_split_path("uspto", split), limit)
+133:    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+163:    data = _load_jsonl(_get_mce_split_path("crime_prediction", split), limit)
+190:    data = _load_jsonl(_get_mce_split_path("aegis2", split), limit)

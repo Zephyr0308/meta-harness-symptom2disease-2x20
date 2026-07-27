@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; rm -f _validate.py _proto_retrieval.py; echo "cleaned temp scripts:"; ls _*.py 2>/dev/null || echo "  (none)"; echo "=== pending_eval exists? ==="; ls -la logs/symptom_qwen8b_2x20/pending_eval.json 2>/dev/null || echo "  no existing pending_eval.json"; echo "=== reports present ==="; ls logs/symptom_qwen8b_2x20/reports/
+
+description: Clean up temp scripts and check pending_eval and reports
+
+--- output ---
+cleaned temp scripts:
+__init__.py
+=== pending_eval exists? ===
+  no existing pending_eval.json
+=== reports present ===
+iteration_1.md
+iteration_2.md
+iteration_3.md

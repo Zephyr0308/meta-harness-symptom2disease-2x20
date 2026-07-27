@@ -1,0 +1,104 @@
+Bash
+
+command:
+cat > /tmp/recon_struct.py << 'PYEOF'
+import json, sys
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+
+MEM = "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+VAL = "<LOCAL_REPO>/reference_examples/text_classification/data/symptom_diagnosis/val.jsonl"
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+sys_ = SymptomProfileCommit(lambda p: '{"final_answer":"stub"}')
+sys_.set_state(open(MEM).read())
+print("store size:", len(sys_.examples), "labels:", len(sys_._labels))
+
+val = [json.loads(l) for l in open(VAL, encoding="utf-8")]
+print("val size:", len(val))
+
+reliable_cnt = 0
+recall_top8 = 0
+recall_top1 = 0
+true_is_plurality = 0
+true_support_hist = Counter()
+rows = []
+for ex in val:
+    q = ex["question"]; gt = ex["answer"]
+    inp = TEMPLATE.format(q=q)
+    neigh, sims = sys_._retrieve(inp)
+    labels = [n["target"] for n in neigh]
+    reliable = sys_._is_reliable(neigh, sims)
+    reliable_cnt += reliable
+    cnt = Counter(labels)
+    plurality = max(cnt, key=lambda k: (cnt[k], -labels.index(k)))
+    gtn = sys_._norm(gt)
+    tsupport = sum(1 for l in labels if sys_._norm(l)==gtn)
+    true_support_hist[tsupport]+=1
+    if tsupport>0: recall_top8+=1
+    if labels and sys_._norm(labels[0])==gtn: recall_top1+=1
+    if sys_._norm(plurality)==gtn: true_is_plurality+=1
+    rows.append(dict(q=q, gt=gt, reliable=reliable, top_sim=round(sims[0],3) if sims else None,
+                     labels=labels, tsupport=tsupport, plurality=plurality,
+                     top_frac=round(max(cnt.values())/len(labels),3)))
+
+print("\n=== AGGREGATE (50 val) ===")
+print("reliable route:", reliable_cnt, " no-demo route:", 50-reliable_cnt)
+print("recall@1 (nearest label==true):", recall_top1)
+print("recall@8 (true in neighbourhood):", recall_top8)
+print("true label is plurality:", true_is_plurality)
+print("true-label support histogram (0=not retrieved):", dict(sorted(true_support_hist.items())))
+
+print("\n=== CASES WHERE TRUE LABEL NOT PLURALITY (error-risk) ===")
+for r in rows:
+    if sys_._norm(r["plurality"])!=sys_._norm(r["gt"]):
+        print(f"  gt={r['gt']:<28} plurality={r['plurality']:<26} tsup={r['tsupport']} reliable={r['reliable']} top_sim={r['top_sim']} labels={Counter(r['labels'])}")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/recon_struct.py 2>&1 | grep -v "Warning\|warn"
+
+
+--- output ---
+store size: 200 labels: 22
+val size: 50
+
+=== AGGREGATE (50 val) ===
+reliable route: 41  no-demo route: 9
+recall@1 (nearest label==true): 34
+recall@8 (true in neighbourhood): 47
+true label is plurality: 33
+true-label support histogram (0=not retrieved): {0: 3, 1: 7, 2: 10, 3: 9, 4: 11, 5: 4, 6: 3, 7: 2, 8: 1}
+
+=== CASES WHERE TRUE LABEL NOT PLURALITY (error-risk) ===
+  gt=dengue                       plurality=malaria                    tsup=1 reliable=True top_sim=0.524 labels=Counter({'malaria': 4, 'dengue': 1, 'common cold': 1, 'psoriasis': 1, 'cervical spondylosis': 1})
+  gt=drug reaction                plurality=peptic ulcer disease       tsup=0 reliable=False top_sim=0.521 labels=Counter({'peptic ulcer disease': 2, 'diabetes': 1, 'bronchial asthma': 1, 'typhoid': 1, 'dengue': 1, 'hypertension': 1, 'jaundice': 1})
+  gt=typhoid                      plurality=dengue                     tsup=2 reliable=True top_sim=0.662 labels=Counter({'dengue': 3, 'typhoid': 2, 'malaria': 2, 'hypertension': 1})
+  gt=drug reaction                plurality=malaria                    tsup=0 reliable=False top_sim=0.593 labels=Counter({'malaria': 2, 'peptic ulcer disease': 1, 'hypertension': 1, 'pneumonia': 1, 'typhoid': 1, 'jaundice': 1, 'bronchial asthma': 1})
+  gt=migraine                     plurality=hypertension               tsup=2 reliable=True top_sim=0.787 labels=Counter({'hypertension': 5, 'migraine': 2, 'allergy': 1})
+  gt=varicose veins               plurality=arthritis                  tsup=1 reliable=False top_sim=0.517 labels=Counter({'arthritis': 2, 'dengue': 2, 'chicken pox': 1, 'peptic ulcer disease': 1, 'varicose veins': 1, 'urinary tract infection': 1})
+  gt=chicken pox                  plurality=hypertension               tsup=0 reliable=True top_sim=0.588 labels=Counter({'hypertension': 4, 'common cold': 2, 'dengue': 1, 'pneumonia': 1})
+  gt=psoriasis                    plurality=cervical spondylosis       tsup=2 reliable=False top_sim=0.546 labels=Counter({'cervical spondylosis': 2, 'psoriasis': 2, 'chicken pox': 1, 'drug reaction': 1, 'dengue': 1, 'impetigo': 1})
+  gt=psoriasis                    plurality=dengue                     tsup=2 reliable=True top_sim=0.626 labels=Counter({'dengue': 2, 'psoriasis': 2, 'impetigo': 1, 'varicose veins': 1, 'cervical spondylosis': 1, 'fungal infection': 1})
+  gt=psoriasis                    plurality=cervical spondylosis       tsup=1 reliable=False top_sim=0.604 labels=Counter({'cervical spondylosis': 2, 'dengue': 2, 'psoriasis': 1, 'arthritis': 1, 'varicose veins': 1, 'peptic ulcer disease': 1})
+  gt=dengue                       plurality=malaria                    tsup=1 reliable=False top_sim=0.605 labels=Counter({'malaria': 2, 'bronchial asthma': 2, 'dengue': 1, 'cervical spondylosis': 1, 'arthritis': 1, 'typhoid': 1})
+  gt=peptic ulcer disease         plurality=typhoid                    tsup=2 reliable=True top_sim=0.52 labels=Counter({'typhoid': 3, 'peptic ulcer disease': 2, 'jaundice': 1, 'dengue': 1, 'chicken pox': 1})
+  gt=common cold                  plurality=bronchial asthma           tsup=2 reliable=True top_sim=0.642 labels=Counter({'bronchial asthma': 3, 'common cold': 2, 'allergy': 2, 'pneumonia': 1})
+  gt=impetigo                     plurality=chicken pox                tsup=1 reliable=True top_sim=0.722 labels=Counter({'chicken pox': 2, 'psoriasis': 2, 'dengue': 1, 'impetigo': 1, 'varicose veins': 1, 'arthritis': 1})
+  gt=pneumonia                    plurality=bronchial asthma           tsup=3 reliable=True top_sim=0.789 labels=Counter({'bronchial asthma': 5, 'pneumonia': 3})
+  gt=diabetes                     plurality=pneumonia                  tsup=1 reliable=False top_sim=0.589 labels=Counter({'pneumonia': 2, 'psoriasis': 1, 'hypertension': 1, 'urinary tract infection': 1, 'diabetes': 1, 'peptic ulcer disease': 1, 'dengue': 1})
+  gt=allergy                      plurality=hypertension               tsup=1 reliable=False top_sim=0.605 labels=Counter({'hypertension': 2, 'chicken pox': 2, 'allergy': 1, 'diabetes': 1, 'psoriasis': 1, 'pneumonia': 1})

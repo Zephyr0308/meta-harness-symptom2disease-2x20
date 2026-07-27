@@ -1,0 +1,20 @@
+Bash
+
+command:
+which python python3 uv uvx 2>/dev/null; echo "---"; python --version 2>&1; echo "=== venvs ==="; ls -d "<LOCAL_REPO>\reference_examples\.venv" "<LOCAL_REPO>\reference_examples\text_classification\.venv" 2>/dev/null; echo "=== find uv ==="; ls ~/.local/bin/uv* ~/.cargo/bin/uv* /c<LOCAL_USER>/.local/bin/uv* 2>/dev/null; echo "=== python datasets check ==="; python -c "import datasets; print('datasets OK', datasets.__version__)" 2>&1 | tail -2; echo "=== pip list relevant ==="; python -m pip list 2>/dev/null | grep -i "datasets\|numpy\|litellm\|pyyaml" | head
+
+description: Locate python env, uv, and check datasets availability
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+---
+Python 3.14.4
+=== venvs ===
+=== find uv ===
+=== python datasets check ===
+    ^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'datasets'
+=== pip list relevant ===
+numpy                   2.4.2
+PyYAML                  6.0.3

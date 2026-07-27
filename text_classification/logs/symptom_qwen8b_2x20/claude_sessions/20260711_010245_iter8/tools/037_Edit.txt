@@ -1,0 +1,90 @@
+Edit: agents\pairwise_runoff_commit.py
+
+replace_all: False
+old_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+        else:
+
+new_string:
+    def _find_rival(
+        self, answer: str, neighbors: list[dict[str, str]]
+    ) -> tuple[str | None, int, int]:
+        """Return (rival_label, rival_support, answer_support). The rival is the
+        neighbourhood class with the most support OTHER than the model's answer."""
+        cnt: Counter = Counter(self._norm(n["target"]) for n in neighbors)
+        a_norm = self._norm(answer)
+        a_sup = cnt.get(a_norm, 0)
+        rival = None
+        rival_sup = 0
+        for n in neighbors:  # nearest-first, so ties keep the closest rival
+            ln = self._norm(n["target"])
+            if ln != a_norm and cnt[ln] > rival_sup:
+                rival, rival_sup = n["target"], cnt[ln]
+        return rival, rival_sup, a_sup
+
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        runoff_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+            # --- Pairwise runoff (the new mechanism) ---------------------------
+            # Only when the model gave a confident, on-manifold answer ("model")
+            # that retrieval CONTESTS: a serious rival R draws >= support. Re-ask
+            # the SAME commit prompt over only the nearest exemplars of A and R.
+            if mode == "model":
+                rival, rival_sup, a_sup = self._find_rival(final, neighbors)
+                if (
+                    rival is not None
+                    and rival_sup >= self.rival_min_support
+                    and rival_sup >= a_sup
+                ):
+                    focused = self._class_neighbors(
+                        input, [final, rival], self.runoff_per_class
+                    )
+                    r_prompt = PROMPT_TEMPLATE.format(
+                        examples_section=self._format(focused), input=input
+                    )
+                    r_resp = self.call_llm(r_prompt)
+                    r_raw = extract_json_field(r_resp, "final_answer")
+                    r_lab, _ = self._snap(r_raw)
+                    allowed = {self._norm(final), self._norm(rival)}
+                    # Accept only A or R; anything else -> keep the original answer.
+                    chosen = final
+                    if r_lab is not None and self._norm(r_lab) in allowed:
+                        chosen = r_lab
+                    runoff_info = {
+                        "answer_A": final,
+                        "rival_R": rival,
+                        "rival_support": rival_sup,
+                        "answer_support": a_sup,
+                        "runoff_raw": r_raw,
+                        "chosen": chosen,
+                    }
+                    if self._norm(chosen) != self._norm(final):
+                        mode = "runoff-flip"
+                    else:
+                        mode = "runoff-keep"
+                    final = chosen
+                    response = r_resp
+        else:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\pairwise_runoff_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

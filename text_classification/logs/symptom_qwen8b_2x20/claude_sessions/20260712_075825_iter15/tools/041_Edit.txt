@@ -1,0 +1,22 @@
+Edit: agents\rank_fusion_retrieval.py
+
+replace_all: False
+old_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+
+new_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, base_nb, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        # Routing is decided on the ORIGINAL word-TF-IDF neighbourhood (base_nb/sims) so it
+        # is byte-identical to the frontier; the fused `neighbors` drive demos + commit.
+        if self._is_reliable(base_nb, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\rank_fusion_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" - << 'PYEOF' 2>&1 | tail -12
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit
+from text_classification.agents.consensus_primed_commit import ConsensusPrimedCommit
+def rec(a):
+    return lambda p: '{"reasoning":"x","final_answer":"%s"}' % a
+train=[{"input":"cough wheeze breathless","ground_truth":"bronchial asthma","raw_question":"cough wheeze"},
+       {"input":"cough wheeze attacks","ground_truth":"bronchial asthma","raw_question":"cough attacks"},
+       {"input":"cough phlegm fever","ground_truth":"pneumonia","raw_question":"cough fever"}]
+for cls,n in [(CorroborationGatedCommit,"C1"),(ConsensusPrimedCommit,"C2")]:
+    m=cls(rec("pneumonia"),k=2); m.learn_from_batch(train)   # pneumonia absent from 2 asthma neigh -> veto
+    a,me=m.predict("cough wheeze breathless"); print(n,"off-manifold->",a,me['resolution'])
+    m2=cls(rec("bronchial asthma"),k=2); m2.learn_from_batch(train)  # corroborated
+    a2,me2=m2.predict("cough wheeze breathless"); print(n,"corroborated->",a2,me2['resolution'])
+print("FINAL OK")
+PYEOF
+
+description: Final smoke test after comment edits
+
+--- output ---
+C1 off-manifold-> bronchial asthma veto
+C1 corroborated-> bronchial asthma model
+C2 off-manifold-> bronchial asthma veto
+C2 corroborated-> bronchial asthma model
+FINAL OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

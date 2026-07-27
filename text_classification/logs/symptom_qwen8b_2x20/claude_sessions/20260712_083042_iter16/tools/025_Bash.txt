@@ -1,0 +1,9 @@
+Bash
+
+command:
+rm -f "$TEMP/proto_iter16.py" "$TEMP/proto2.py" "$TEMP/proto3.py" "$TEMP/proto4.py" "$TEMP/proto5.py"; echo "cleaned prototype scripts"
+
+description: Delete temporary prototype scripts
+
+--- output ---
+cleaned prototype scripts

@@ -1,0 +1,35 @@
+Read: agents\discriminative_overlap_retrieval.py
+
+limit: 30
+
+--- output ---
+1	"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+2	
+3	Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+4	byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+5	layer) for the case where retrieval is reliable.
+6	
+7	Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+8	query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+9	system in this line always feeds the k nearest cases to the model. But retrieval is
+10	not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+11	scatter of unrelated classes (no class recurs, and even the single closest case is a
+12	weak match). In that regime the demonstrations do not carry a reliable signal - they
+13	actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+14	
+15	So this router splits prediction into two modes driven purely by retrieval geometry:
+16	  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+17	    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+18	  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+19	    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+20	    model answer from the task description and its own domain knowledge, then snap the
+21	    answer to the learned label set. The unreliable neighbours are NOT used to
+22	    corroborate or override, precisely because they are untrustworthy here.
+23	
+24	Why it is principled and general: the gate uses only two scale-free retrieval
+25	statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+26	similarity (match strength). It fires only on the low-signal tail (a minority of
+27	queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+28	dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+29	thresholds encode the general notion of "retrieval found nothing convincing".
+30	"""

@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+which python python3 py 2>/dev/null
+echo "--- uv locations ---"
+ls ~/.local/bin/uv* 2>/dev/null; ls ~/.cargo/bin/uv* 2>/dev/null
+where uv.exe 2>/dev/null || cmd //c "where uv" 2>/dev/null
+echo "--- try python -c import ---"
+python -c "import sys; print(sys.version)" 2>&1 | head -3
+
+description: Locate python and uv executables
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+--- uv locations ---
+--- try python -c import ---
+3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]

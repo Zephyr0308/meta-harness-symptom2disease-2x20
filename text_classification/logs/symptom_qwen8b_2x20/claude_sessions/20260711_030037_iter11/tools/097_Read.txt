@@ -1,0 +1,90 @@
+Read: agents\contrastive_pair_lessons.py
+
+offset: 352
+limit: 84
+
+--- output ---
+352	        if labels:
+353	            cnt = Counter(labels)
+354	            mx = max(cnt.values())
+355	            for l in labels:  # nearest-first tie-break
+356	                if cnt[l] == mx:
+357	                    return l, "fallback"
+358	        return raw_answer.strip(), "model"
+359	
+360	    def _resolve_no_demo(self, raw_answer: str, neighbors: list[dict[str, str]]) -> str:
+361	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+362	        label set; do NOT corroborate/override with the (untrusted) neighbours. Only
+363	        an unusable generation falls back to the nearest precedent as a last resort."""
+364	        lab, subs = self._snap(raw_answer)
+365	        if lab is not None:
+366	            return lab
+367	        if subs:
+368	            return subs[0]
+369	        if neighbors:  # unusable generation: nearest precedent is the safest guess
+370	            return neighbors[0]["target"]
+371	        return raw_answer.strip()
+372	
+373	    # --- MemorySystem API ----------------------------------------------------
+374	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+375	        neighbors, sims = self._retrieve(input)
+376	        if self._is_reliable(neighbors, sims):
+377	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+378	            prompt = PROMPT_TEMPLATE.format(
+379	                examples_section=self._format(neighbors), input=input
+380	            )
+381	            response = self.call_llm(prompt)
+382	            raw = extract_json_field(response, "final_answer")
+383	            final, mode = self._resolve(raw, neighbors)
+384	            route = "demos"
+385	        else:
+386	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+387	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+388	            response = self.call_llm(prompt)
+389	            raw = extract_json_field(response, "final_answer")
+390	            final = self._resolve_no_demo(raw, neighbors)
+391	            mode = "no-demo"
+392	            route = "no_demos"
+393	        return final, {
+394	            "full_response": response,
+395	            "raw_answer": raw,
+396	            "resolution": mode,
+397	            "route": route,
+398	            "top_sim": round(sims[0], 4) if sims else None,
+399	            "num_retrieved": len(neighbors),
+400	        }
+401	
+402	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+403	        for r in batch_results:
+404	            ex = {"input": r["input"], "target": r["ground_truth"]}
+405	            if "raw_question" in r:
+406	                ex["raw_question"] = r["raw_question"]
+407	            self.examples.append(ex)
+408	            lab = r["ground_truth"]
+409	            nlab = self._norm(lab)
+410	            if nlab not in self._label_norm:
+411	                self._labels.append(lab)
+412	                self._label_norm[nlab] = lab
+413	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+414	
+415	    def get_context_length(self) -> int:
+416	        return len(self._format(self.examples[: self.k]))
+417	
+418	    def get_state(self) -> str:
+419	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+420	
+421	    def set_state(self, state: str) -> None:
+422	        data = json.loads(state)
+423	        self.examples = data.get("examples", [])
+424	        self.k = data.get("k", self.k)
+425	        self._labels = []
+426	        self._label_norm = {}
+427	        for e in self.examples:
+428	            lab = e["target"]
+429	            nlab = self._norm(lab)
+430	            if nlab not in self._label_norm:
+431	                self._labels.append(lab)
+432	                self._label_norm[nlab] = lab
+433	        self._mat = None
+434	        self._index_n = -1
+435	

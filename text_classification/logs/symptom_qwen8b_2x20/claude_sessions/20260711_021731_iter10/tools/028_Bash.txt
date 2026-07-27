@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cp agents/retrieval_reliability_router.py agents/discriminative_term_retrieval.py; cp agents/retrieval_reliability_router.py agents/discriminative_overlap_retrieval.py; echo "copied"; ls -la agents/discriminative_*.py
+
+description: Copy frontier base to two new candidate files
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 14000 Jul 11 10:06 agents/discriminative_overlap_retrieval.py
+-rw-r--r-- 1 fader 197609 14000 Jul 11 10:06 agents/discriminative_term_retrieval.py

@@ -1,0 +1,61 @@
+Read: llm.py
+
+offset: 1
+limit: 55
+
+--- output ---
+1	"""LLM abstraction for memory systems.
+2	
+3	Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+4	"""
+5	
+6	import hashlib
+7	import json
+8	import logging
+9	import os
+10	import threading
+11	from concurrent.futures import ThreadPoolExecutor, as_completed
+12	from pathlib import Path
+13	from typing import Any, Protocol
+14	
+15	from litellm import completion as litellm_completion
+16	from litellm import completion_cost, token_counter
+17	from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+18	from tenacity import (
+19	    retry,
+20	    retry_if_exception,
+21	    stop_after_attempt,
+22	    wait_exponential,
+23	    wait_random,
+24	)
+25	
+26	logger = logging.getLogger(__name__)
+27	
+28	CACHE_DIR = Path(
+29	    os.path.expanduser(
+30	        os.environ.get(
+31	            "TEXT_CLASSIFICATION_LLM_CACHE_DIR",
+32	            "~/.cache/text-classification/litellm",
+33	        )
+34	    )
+35	)
+36	CACHE_VERSION = 1
+37	KNOWN_PROVIDER_PREFIXES = (
+38	    "anthropic/",
+39	    "azure/",
+40	    "bedrock/",
+41	    "cohere/",
+42	    "gemini/",
+43	    "groq/",
+44	    "ollama/",
+45	    "openai/",
+46	    "openrouter/",
+47	    "together_ai/",
+48	    "togethercomputer/",
+49	    "vertex_ai/",
+50	    "xai/",
+51	)
+52	
+53	MAX_PROMPT_CHARS = 224_000
+54	
+55	_HARMONY_ENC = None

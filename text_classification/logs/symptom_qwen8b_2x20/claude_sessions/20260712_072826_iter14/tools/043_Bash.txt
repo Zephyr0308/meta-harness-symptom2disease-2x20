@@ -1,0 +1,104 @@
+Bash
+
+command:
+cat > /tmp/proto/loo.py << 'PYEOF'
+import recon, fr, math
+from collections import Counter
+import numpy as np
+train,val=recon.make_splits(); F=fr.Frontier(train)
+
+# LOO reliability of each store item: among its k nearest OTHER store items, fraction sharing its label
+def loo_reliability(k=8):
+    n=len(F.examples); rel=np.zeros(n)
+    S=F._mat@F._mat.T
+    np.fill_diagonal(S,-1)
+    for j in range(n):
+        order=np.argsort(-S[j])[:k]
+        labs=[fr.norm(F.examples[int(t)]["target"]) for t in order]
+        own=fr.norm(F.examples[j]["target"])
+        rel[j]=sum(1 for l in labs if l==own)/len(labs)
+    return rel
+
+rel=loo_reliability()
+labs=[fr.norm(e["target"]) for e in F.examples]
+print("LOO reliability: mean %.3f  min %.3f"%(rel.mean(),rel.min()))
+print("atypical (rel<=0.125, i.e. <=1/8):",int((rel<=0.125).sum()),"/",len(rel))
+print("atypical (rel==0):",int((rel==0).sum()))
+# per-class mean reliability
+byc={}
+for j,l in enumerate(labs): byc.setdefault(l,[]).append(rel[j])
+worst=sorted(((sum(v)/len(v),l) for l,v in byc.items()))[:5]
+print("lowest-reliability classes:",[(l,round(m,2)) for m,l in worst])
+
+# Build reliability-weighted content profiles + weighted support, floor weight so nothing is zeroed
+def wclip(r, floor=0.25): return floor+(1-floor)*r   # map [0,1]->[floor,1]
+W=[wclip(r) for r in rel]
+
+class WFrontier(fr.Frontier):
+    def _bp(self):
+        df={}; n={}
+        for idx,e in enumerate(self.examples):
+            lab=fr.norm(e["target"]); w=self._W[idx] if hasattr(self,'_W') else 1.0
+            df.setdefault(lab,Counter()); n[lab]=n.get(lab,0)+w
+            for tk in fr.ctoks(e["input"]): df[lab][tk]+=w
+        self._cdf=df; self._cn=n; self._pc={}
+WF=WFrontier(train); WF._W=W; WF._bp()
+
+# weighted support: map each neighbour to its store index to fetch weight
+idx_of={id(e):i for i,e in enumerate(train)}
+def wsupport(nb):
+    c=Counter()
+    for nn in nb:
+        c[fr.norm(nn["target"])]+=W[idx_of[id(nn)]]
+    return c
+
+# Re-run frontier but with WF content (distinctive/nll) and weighted support in guards
+def predict_w(ex, weighted_support=True):
+    inp=ex["input"]; nb,sims=F.retrieve(inp); rel_=F.reliable(nb,sims)
+    content=recon.get_cached(fr.build_prompt(nb,inp) if rel_ else fr.build_nodemo(inp))
+    raw=fr.extract_field(content,"final_answer")
+    if not rel_: return F.resolve_no_demo(raw,nb)
+    A,mode=F.resolve(raw,nb)
+    if mode!="model": 
+        # replicate frontier gates path only for model mode; else return resolved
+        return A
+    a=fr.norm(A); qt=fr.ctoks(inp)
+    cnt=wsupport(nb) if weighted_support else Counter(fr.norm(n["target"]) for n in nb)
+    sa=cnt.get(a,0)
+    # margin-flip + off-manifold veto using WEIGHTED content (WF distinctive) and weighted support
+    best=None;bkey=None
+    seen=set()
+    for nn in nb:
+        r=fr.norm(nn["target"])
+        if r==a or r in seen: continue
+        seen.add(r); rs=cnt[r]
+        if rs<2: continue
+        ha=sum(1 for w in WF.distinctive(a,r) if w in qt)
+        hb=sum(1 for w in WF.distinctive(r,a) if w in qt)
+        mf=ha<=1 and (hb-ha)>=2
+        veto=ha==0 and hb>=1 and rs>=sa
+        if not(mf or veto): continue
+        key=(hb-ha,rs)
+        if best is None or key>bkey: best=r;bkey=key
+    if best is not None: return F._label_norm.get(best,best)
+    return A
+
+ok=sum(1 for ex in val if fr.norm(predict_w(ex))==fr.norm(ex["target"]))
+ok_uw=sum(1 for ex in val if fr.norm(predict_w(ex,False))==fr.norm(ex["target"]))
+print("\nweighted-support+weighted-content val:",ok,"/",len(val))
+print("weighted-content only (unweighted support) val:",ok_uw,"/",len(val))
+# baseline for reference
+base=sum(1 for ex in val if fr.norm((lambda e: (F.resolve_no_demo(fr.extract_field(recon.get_cached(fr.build_nodemo(e['input'])),'final_answer'),F.retrieve(e['input'])[0]) if not F.reliable(*F.retrieve(e['input'])) else None))(ex) or "")==fr.norm(ex["target"]))
+PYEOF
+cd /tmp/proto && python loo.py
+
+description: Prototype leave-one-out store self-cleaning and its val effect
+
+--- output ---
+LOO reliability: mean 0.391  min 0.000
+atypical (rel<=0.125, i.e. <=1/8): 52 / 200
+atypical (rel==0): 22
+lowest-reliability classes: [('drug reaction', np.float64(0.03)), ('dengue', np.float64(0.15)), ('gastroesophageal reflux disease', np.float64(0.17)), ('psoriasis', np.float64(0.19)), ('allergy', np.float64(0.2))]
+
+weighted-support+weighted-content val: 45 / 50
+weighted-content only (unweighted support) val: 43 / 50

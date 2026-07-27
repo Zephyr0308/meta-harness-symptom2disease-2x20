@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && echo "=== dataset-specific terms (should be NONE) ===" && grep -Ein "asthma|pneumonia|dengue|malaria|symptom|diagnos|disease|medical|patient|chicken|typhoid" symptom_profile_commit.py contrastive_pair_lessons.py | grep -v "look-alike\|categories\|category" || echo "NONE (general-purpose, good)"; echo ""; echo "=== new mechanism markers present ==="; grep -c "_profile_gate\|_distinctive\|log.odds\|distinctive" symptom_profile_commit.py | sed 's/^/symptom_profile_commit hits: /'; grep -c "_build_lessons\|_mine_confusable_pairs\|_lesson_for\|LESSON_TEMPLATE" contrastive_pair_lessons.py | sed 's/^/contrastive_pair_lessons hits: /'
+
+
+--- output ---
+=== dataset-specific terms (should be NONE) ===
+symptom_profile_commit.py:1:"""Symptom-Profile Commit - a discriminative-feature commit gate on the router frontier.
+symptom_profile_commit.py:96:class SymptomProfileCommit(MemorySystem):
+symptom_profile_commit.py:275:        symptom vocabulary points to B (>= margin more distinctive B-terms than A-terms)
+contrastive_pair_lessons.py:63:LESSON_TEMPLATE = """You are building a concise diagnostic tip sheet from CONFIRMED past cases.
+
+=== new mechanism markers present ===
+symptom_profile_commit hits: 16
+contrastive_pair_lessons hits: 8

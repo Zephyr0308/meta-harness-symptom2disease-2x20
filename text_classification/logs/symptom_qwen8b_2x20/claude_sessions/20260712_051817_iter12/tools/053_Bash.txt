@@ -1,0 +1,90 @@
+Bash
+
+command:
+cat > /tmp/proto_c2.py << 'PYEOF'
+import json, sys, re
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.contrastive_pair_lessons import ContrastivePairLessons
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+from text_classification.llm import LLM
+
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json")); items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+
+cpl=ContrastivePairLessons(lambda p:'{}'); cpl.set_state(open(MEM).read()); cpl._ensure_index()
+pairs=cpl._mine_confusable_pairs()
+print("mined confusable pairs:", pairs)
+
+KW_PROMPT="""You are comparing two easily-confused diagnoses using confirmed past patient descriptions.
+List the distinguishing SYMPTOM KEYWORDS for each, so they can be told apart.
+
+Confirmed "{x}" cases:
+{xc}
+
+Confirmed "{y}" cases:
+{yc}
+
+Give single words or 2-word phrases, lowercase, that are typical of ONE class and not the other.
+Respond ONLY in JSON:
+{{"x_keywords": ["kw", ...], "y_keywords": ["kw", ...]}}"""
+
+def parse_lists(txt):
+    xk=yk=[]
+    m=re.search(r'"x_keywords"\s*:\s*\[(.*?)\]', txt, re.S); 
+    if m: xk=[w.strip().strip('"\'').lower() for w in m.group(1).split(",") if w.strip()]
+    m=re.search(r'"y_keywords"\s*:\s*\[(.*?)\]', txt, re.S)
+    if m: yk=[w.strip().strip('"\'').lower() for w in m.group(1).split(",") if w.strip()]
+    return xk,yk
+
+llm=LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0, max_workers=4)
+kw={}
+for nx,ny in pairs:
+    xc=cpl._class_examples(nx,5); yc=cpl._class_examples(ny,5)
+    p=KW_PROMPT.format(x=nx,y=ny,xc="\n".join("- "+c for c in xc),yc="\n".join("- "+c for c in yc))
+    out=llm(p); xk,yk=parse_lists(out)
+    kw[frozenset((nx,ny))]=(nx,ny,xk,yk)
+    print(f"\nPAIR {nx} vs {ny}:\n  {nx}: {xk}\n  {ny}: {yk}")
+json.dump({",".join(sorted(k)):v for k,v in kw.items()}, open("/tmp/c2_keywords.json","w"), indent=1)
+print("\nsaved keywords")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/proto_c2.py 2>&1 | grep -v "Warning\|LiteLLM\|warn\|HTTP"
+
+
+--- output ---
+mined confusable pairs: [('cervical spondylosis', 'hypertension'), ('bronchial asthma', 'pneumonia'), ('chicken pox', 'dengue'), ('psoriasis', 'varicose veins'), ('allergy', 'common cold'), ('chicken pox', 'varicose veins'), ('impetigo', 'varicose veins'), ('diabetes', 'hypertension')]
+
+PAIR cervical spondylosis vs hypertension:
+  cervical spondylosis: ['neck pain', 'numbness', 'tingling', 'balance issues']
+  hypertension: ['headache', 'chest pain', 'dizziness', 'concentration issues']
+
+PAIR bronchial asthma vs pneumonia:
+  bronchial asthma: ['wheezing', 'chest tightness', 'dry cough', 'shortness of breath', 'allergies']
+  pneumonia: ['fever', 'chills', 'sweating', 'productive cough', 'chest pain', 'brown mucus']
+
+PAIR chicken pox vs dengue:
+  chicken pox: ['rash', 'itchy', 'fever', 'headache', 'loss of appetite', 'fatigue']
+  dengue: ['high fever', 'joint pain', 'retro-orbital pain', 'nausea', 'vomiting', 'weakness']
+
+PAIR psoriasis vs varicose veins:
+  psoriasis: ['dry', 'flaky', 'scaly', 'itchy', 'painful', 'peeling', 'stress', 'sunlight', 'chemicals', 'bleeding', 'nail_dents', 'joint_pain']
+  varicose veins: ['swollen', 'protruding', 'visible', 'pain_standing', 'redness', 'inflammation', 'itching', 'cramps', 'bulging', 'discomfort', 'leg_pain', 'swelling']
+
+PAIR allergy vs common cold:
+  allergy: ['sneezing', 'itchy eyes', 'runny nose', 'nasal congestion', 'postnasal drip', 'reduced smell', 'fatigue']
+  common cold: ['sore throat', 'cough', 'fever', 'body aches', 'clear discharge', 'fatigue']
+
+PAIR chicken pox vs varicose veins:
+  chicken pox: ['rash', 'itchy', 'fever', 'headache', 'fatigue', 'loss appetite', 'red bumps', 'malaise']
+  varicose veins: ['swollen veins', 'protruding', 'visible', 'pain', 'swelling', 'redness', 'inflammation', 'cramps', 'discomfort', 'difficulty running']
+
+PAIR impetigo vs varicose veins:
+  impetigo: ['sores', 'fever', 'painful', 'itching']
+  varicose veins: ['swollen veins', 'protruding', 'standing pain', 'redness', 'cramps']
+
+PAIR diabetes vs hypertension:
+  diabetes: ['thirst', 'frequent urination', 'vision loss', 'fatigue', 'tremors', 'muscle twitching', 'decreased taste/smell']
+  hypertension: ['headache', 'chest pain', 'dizziness', 'trouble concentrating', 'balance issues']
+
+saved keywords

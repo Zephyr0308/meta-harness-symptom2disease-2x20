@@ -1,0 +1,50 @@
+Read: ..\..\..\..\.claude\projects\C--Users-fader-Desktop-111\memory\heterogeneous-view-vote-breaks-s2d-plateau.md
+
+
+--- output ---
+1	---
+2	name: heterogeneous-view-vote-breaks-s2d-plateau
+3	description: "CORRECTED: heterogeneous decision-VIEW voting did NOT beat the S2D 76.0 plateau; the proto +1 was noise (full bench tied). Retrieval/decision levers exhausted; input-surface is the last untried one."
+4	metadata: 
+5	  node_type: memory
+6	  type: project
+7	  originSessionId: 92d4966b-349c-4d6f-a8b5-31a4ce575a09
+8	---
+9	
+10	**CORRECTION (iter18 full-bench).** The earlier claim that heterogeneous decision-VIEW
+11	voting beats the S2D 76.0 plateau was WRONG. `heterogeneous_view_vote` (majority vote of
+12	joint pick + isolated per-class 0-10 scoring + distilled-signature match, tie->joint)
+13	scored 39/50 in the real-val PROTO but **38/50 (76.0, tie)** on the full benchmark — the
+14	+1 was noise ([[pool-loo-overstates-val]]: proto/pool consistently overstates val).
+15	`heterogeneous_quad_vote` (added a 4th deterministic NBC view) also tied. The stuck ~12
+16	items are ones where the strong views AGREE on the wrong look-alike rival, so no minority
+17	vote rescues them without breaking correct majorities.
+18	
+19	**Exhausted at 38/50 (all tie):** retrieval/selection (contrastive, diversity, graph,
+20	rank-fusion, rocchio, mutual-kNN, label-prop), memory content/representation (signatures,
+21	curated exemplars, normalized both-sides), decision substrate (joint / isolated per-class
+22	absolute scoring / partitioned disjoint groups / voted heterogeneous views), post-hoc
+23	correction, statistical deferral (NBC), error-targeted discrimination. Homogeneous voting
+24	ties: temp is fixed 0.0 and an agent CANNOT change it (llm.py sets it), so same prompt =
+25	same output ([[qwen-local-1024-token-output-cap]]).
+26	
+27	**Prototyped offline (iter19; qwen server was DOWN, so LLM decision untestable — only
+28	deterministic retrieval was checked):** it is a DISCRIMINATION ceiling, not recall. TF-IDF
+29	retrieval already puts the true class in the candidate set 48/50 and at rank-1 34/50;
+30	denoising the query or consensus-reranking candidates moves NEITHER (48->48, 34->34).
+31	Retrieval is not the gate.
+32	
+33	**Last untried lever = INPUT-SURFACE diversity** (the query text the model READS, not the
+34	exemplars or the decision procedure). Denoising to ONE surface in a single decision tied
+35	(query_abstraction, semantic_normalized) because the raw narrative still dominates the
+36	read. NOTE `query_paraphrase_tta` (full-paraphrase ensemble) was 38/tie but PROTO-only.
+37	iter19 tests presenting surfaces SEPARATELY and VOTING (raw / denoised findings / one-line
+38	focus): `query_view_ensemble` (retrieval fixed) and `query_view_reretrieve` (each surface
+39	re-retrieves; candidate sets differ 35/50). If both tie, 76.0 is the qwen3-8b in-context
+40	ceiling.
+41	
+42	**How to apply:** distrust proto/pool +1 signals — only trust full-bench deltas. Prefer
+43	independent votes over forced pairwise re-asks (those regress: a targeted 2-class runoff
+44	on contested items scored 37, inheriting the LLM's bias). Keep prompts compact (1024
+45	output-token cap).
+46	

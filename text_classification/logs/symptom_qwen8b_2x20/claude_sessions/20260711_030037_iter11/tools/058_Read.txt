@@ -1,0 +1,6 @@
+Read: ..\..\..\..\AppData\Local\Temp\iter11\terms.py
+
+
+--- output ---
+1	# stub
+2	

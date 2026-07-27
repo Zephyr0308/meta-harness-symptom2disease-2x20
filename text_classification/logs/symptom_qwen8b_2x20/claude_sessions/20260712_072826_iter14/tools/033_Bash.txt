@@ -1,0 +1,27 @@
+Bash
+
+command:
+ls -la /tmp/proto/ 2>/dev/null; echo "=== recon.py exists? ==="; test -f /tmp/proto/recon.py && echo "yes, lines:" && wc -l /tmp/proto/recon.py; echo "=== test tiny heredoc with double-quote-in-single ==="; cat > /tmp/proto/t.py << 'ZZZ'
+x = '"'
+y = "{"
+print("ok", x, y)
+ZZZ
+echo "exit: $?"; cat /tmp/proto/t.py 2>/dev/null; python /tmp/proto/t.py 2>&1
+
+description: Debug heredoc with quote characters
+
+--- output ---
+total 2568
+drwxr-xr-x 1 fader 197609    0 Jul 12 15:03 .
+drwxr-xr-x 1 fader 197609    0 Jul 12 15:03 ..
+-rw-r--r-- 1 fader 197609 1979 Jul 12 15:03 fr.py
+-rw-r--r-- 1 fader 197609 2616 Jul 12 15:01 recon.py
+=== recon.py exists? ===
+yes, lines:
+59 /tmp/proto/recon.py
+=== test tiny heredoc with double-quote-in-single ===
+exit: 0
+x = '"'
+y = "{"
+print("ok", x, y)
+ok " {

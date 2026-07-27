@@ -1,0 +1,74 @@
+Edit: agents\pairwise_runoff_commit.py [ERROR]
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+new_string:
+"""Pairwise-Runoff Commit - a focused binary re-decision on contested cases.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte:
+the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+low-signal tail, the standard demo prompt, and the snap/corroboration/hedge/fallback
+commit layer. On the low-signal (no-demo) tail nothing changes.
+
+Novel mechanism vs the frontier: a second-pass PAIRWISE RUNOFF on the reliable path.
+The frontier makes ONE 22-way decision from a diluted k-neighbourhood in which several
+look-alike classes compete; leave-one-out shows the true class is among the top-2
+retrieved classes 0.85 of the time but the single best guess is right only 0.72 - a
+real headroom that is only unlocked if the model can reliably pick between TWO focused
+candidates instead of ranking all classes at once.
+
+So when RETRIEVAL CONTESTS the model - the model committed to an on-manifold answer A,
+yet some rival class R draws at least as much neighbourhood support (R is a serious
+look-alike, not a singleton) - we hold a runoff:
+  * gather the nearest exemplars of ONLY A and R (a few each) from the full memory,
+  * re-ask the SAME commit prompt over just that focused, contrastive evidence set,
+  * accept the model's choice only if it is A or R (never a third class).
+Because the closest cases of both rivals are now side by side and undiluted, the model
+makes the fine A-vs-R distinction on concentrated evidence rather than re-deriving it
+from an 8-way mixture. The prompt is byte-identical to the winning one (only the
+examples change), so this is not a prompt-architecture change - it is evidence
+concentration. It fires only when retrieval genuinely disputes the model, so confident,
+uncontested answers and the whole no-demo tail are untouched.
+
+Why it is safe and general: the runoff can only ever return A (keep the model's answer)
+or R (a class already corroborated by the neighbourhood), so it never sends the answer
+off-manifold and never invents a class; on model-vs-retrieval disagreements the model
+already beats blind plurality, so re-confirmation is the common, harmless outcome and
+the rare flips go toward a retrieval-backed rival. Nothing dataset-specific is added:
+labels, rivals and exemplars all come from ground-truth retrieval.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

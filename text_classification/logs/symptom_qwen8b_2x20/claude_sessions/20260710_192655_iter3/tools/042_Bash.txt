@@ -1,0 +1,127 @@
+Bash
+
+command:
+cat >> "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py" << "PYEOF"
+
+    def _format(self, idxs: list[int]) -> str:
+        parts, total = [], 0
+        for i in idxs:
+            ex = self.examples[i]
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    def _view_near(self, order: np.ndarray, n: int) -> list[int]:
+        return [int(i) for i in order[:n]]
+
+    def _view_cover(self, order: np.ndarray) -> list[int]:
+        """One best case per distinct category over a wide pool (nearest-first)."""
+        seen: dict[str, int] = {}
+        out: list[int] = []
+        for i in order[: self.cover_pool]:
+            lab = self.examples[int(i)]["target"]
+            if seen.get(lab, 0) < 1:
+                out.append(int(i))
+                seen[lab] = 1
+            if len(out) >= self.cover_cap:
+                break
+        return out
+
+    def _answer_view(self, idxs: list[int], input: str) -> str:
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(idxs), input=input
+        )
+        resp = self.call_llm(prompt)
+        return self._canon(extract_json_field(resp, "final_answer"))
+
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        # Cold start / too few cases -> a single frontier-style call.
+        if len(self.examples) < self.k:
+            idxs = list(range(len(self.examples)))
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(idxs), input=input
+            )
+            resp = self.call_llm(prompt)
+            return extract_json_field(resp, "final_answer"), {
+                "views": 1,
+                "num_examples": len(self.examples),
+            }
+
+        sims = self._sims(input)
+        order = np.argsort(-sims)
+        # Views listed in tie-break priority order (frontier NEAR first).
+        views = [
+            ("near", self._view_near(order, self.k)),
+            ("tight", self._view_near(order, self.k_tight)),
+            ("cover", self._view_cover(order)),
+        ]
+        answers = [self._answer_view(idxs, input) for _, idxs in views]
+
+        counts = Counter(answers)
+        max_c = max(counts.values())
+        # First answer (in view-priority order) that attains the max vote wins.
+        final = next(a for a in answers if counts[a] == max_c)
+        return final, {
+            "views": len(views),
+            "view_answers": dict(zip([n for n, _ in views], answers)),
+            "votes": dict(counts),
+            "num_examples": len(self.examples),
+        }
+
+    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+        for r in batch_results:
+            ex = {"input": r["input"], "target": r["ground_truth"]}
+            if "raw_question" in r:
+                ex["raw_question"] = r["raw_question"]
+            self.examples.append(ex)
+            lab = r["ground_truth"]
+            if lab not in self._label_norm.values():
+                self._labels.append(lab)
+                self._label_norm[self._norm(lab)] = lab
+
+    def get_context_length(self) -> int:
+        if not self.examples:
+            return 0
+        self._ensure_index()
+        return len(self._format(list(range(min(self.k, len(self.examples))))))
+
+    def get_state(self) -> str:
+        return json.dumps(
+            {
+                "examples": self.examples,
+                "k": self.k,
+                "k_tight": self.k_tight,
+                "cover_pool": self.cover_pool,
+                "cover_cap": self.cover_cap,
+            },
+            indent=2,
+        )
+
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self.k_tight = data.get("k_tight", self.k_tight)
+        self.cover_pool = data.get("cover_pool", self.cover_pool)
+        self.cover_cap = data.get("cover_cap", self.cover_cap)
+        self._labels = []
+        self._label_norm = {}
+        for e in self.examples:
+            lab = e["target"]
+            if lab not in self._label_norm.values():
+                self._labels.append(lab)
+                self._label_norm[self._norm(lab)] = lab
+        self._mat = None
+        self._index_n = -1
+PYEOF
+echo "c2-chunk3 exit=$?"; wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py"
+
+description: Append chunk 3 of retrieval_ensemble_vote
+
+--- output ---
+c2-chunk3 exit=0
+269 <LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py

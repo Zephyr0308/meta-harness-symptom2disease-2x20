@@ -1,0 +1,46 @@
+Read: config.yaml
+
+
+--- output ---
+1	# Dataset split sizes — full datasets
+2	dataset:
+3	  num_train: 200
+4	  num_val: 50
+5	  num_test: 100
+6	  overrides:
+7	    # MCE tasks: use full official splits
+8	    USPTO:                     {num_train: 50, num_val: 30, num_test: 100}
+9	    Symptom2Disease:           {num_train: 200, num_val: 50, num_test: 212}
+10	    LawBench:                  {num_train: 200, num_val: 50, num_test: 100}
+11	
+12	# Inner loop settings
+13	inner_loop:
+14	  mode: offline      # "online" or "offline"
+15	  num_epochs: 1      # For offline mode: 1 epoch for local server speed (was 5)
+16	  temperature: 0.0   # LLM temperature (null = model default)
+17	  eval_interval: 0   # 0 = no intermediate evals
+18	  batch_size: 1
+19	  max_workers: 4     # Concurrent LLM calls inside one inner_loop eval
+20	  seed: 42
+21	
+22	# Models to test
+23	models:
+24	  - model: Qwen/Qwen3-8B
+25	    api_base: http://127.0.0.1:8000/v1  # SSH tunnel or AutoDL OpenAI-compatible endpoint
+26	
+27	# Benchmark sweep settings
+28	benchmark:
+29	  seeds: [42]              # multi-seed: [42, 123, 456]
+30	  concurrency: 2
+31	
+32	# Datasets to test
+33	datasets:
+34	  - Symptom2Disease
+35	
+36	# Memory systems to test
+37	memory_systems:
+38	  baselines:
+39	    - no_memory
+40	    - fewshot_all
+41	  proposed: []  # meta_harness.py writes candidate files into agents/ at runtime
+42	

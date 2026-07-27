@@ -1,0 +1,14 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+class ReciprocalNNCommit(MemorySystem):
+    """Router frontier + reasoning recovery + reciprocal (mutual-NN) off-manifold rescue."""
+
+new_string:
+class ContentRecoveredCommit(MemorySystem):
+    """Frontier + reciprocal off-manifold rescue + discriminative recovery of degraded generations."""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

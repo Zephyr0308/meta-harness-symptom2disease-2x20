@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; python -c "
+import json
+lines=open('content_offmanifold_commit/qwen3-8b/log.jsonl',encoding='utf-8').read().splitlines()
+for ln in lines:
+    d=json.loads(ln)
+    if d.get('type')=='train_batch':
+        print('TRAIN_BATCH keys:',list(d.keys()))
+        r=d.get('results') or d.get('batch_results') or d
+        print(json.dumps(d,indent=1)[:2000])
+        break
+"
+
+description: Inspect train_batch schema
+
+--- output ---
+TRAIN_BATCH keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+{
+ "type": "train_batch",
+ "t": 0.0,
+ "step": 0,
+ "epoch": 0,
+ "batch_size": 1,
+ "train_ms": 0
+}

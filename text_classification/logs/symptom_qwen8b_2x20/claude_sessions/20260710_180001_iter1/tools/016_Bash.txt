@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== loaders.py Symptom2Disease ===" && grep -n "Symptom2Disease\|raw_question\|def load\|raw_input\|labels\|target" data/loaders.py | head -40
+
+description: Inspect loaders for dataset format
+
+--- output ---
+=== loaders.py Symptom2Disease ===
+43:def load_mce_dataset(
+51:        "Symptom2Disease": _load_symptom2disease,
+79:                "target": example["target"],
+80:                "raw_question": example["question"],
+124:                "target": example["target"],
+125:                "raw_question": example["question"],
+154:                "target": example["answer"],
+155:                "raw_question": example["question"],
+181:                "target": answer,
+182:                "raw_question": example["question"],
+212:                "target": example["prompt_label"],
+213:                "raw_question": example["prompt"],
+235:                "target": label,
+236:                "raw_question": text,
+250:def load_transfer_dataset(
+277:    labels_str = ", ".join(AG_NEWS_LABELS)
+283:Categories: {labels_str}
+302:    data = [example for example in ds[hf_split] if len(example["labels"]) == 1]
+303:    labels_str = ", ".join(GOEMOTIONS_LABELS)
+311:Emotions: {labels_str}
+321:        label_fn=lambda ex: GOEMOTIONS_LABELS[ex["labels"][0]],
+335:    labels_str = ", ".join(label_names)
+343:Possible intents: {labels_str}
+373:    labels_str = ", ".join(FINANCIAL_PHRASEBANK_LABELS)
+381:Categories: {labels_str}
+402:    labels_str = ", ".join(SCICITE_LABELS)
+413:Categories: {labels_str}
+433:    labels_str = ", ".join(TWEETEVAL_HATE_LABELS)
+441:Categories: {labels_str}
+461:    labels_str = ", ".join(AMAZON5_LABELS)
+469:Ratings: {labels_str}
+489:    labels_str = ", ".join(SCITAIL_LABELS)
+497:Categories: {labels_str}

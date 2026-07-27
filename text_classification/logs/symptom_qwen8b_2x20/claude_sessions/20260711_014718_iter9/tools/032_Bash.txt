@@ -1,0 +1,10 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output"; wc -l "$OUT"; echo "=== raw tail ==="; tail -40 "$OUT"
+
+description: Check raw output file size and tail
+
+--- output ---
+0 <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bq759471n.output
+=== raw tail ===

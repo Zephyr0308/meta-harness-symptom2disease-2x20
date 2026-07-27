@@ -1,0 +1,74 @@
+Edit: agents\payload_focus_demos.py
+
+replace_all: False
+old_string:
+"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+reliability gate that drops demonstrations on the low-signal tail, the standard demo
+prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+model's reasoning field typically NAMES the intended answer - a far better signal than
+a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+(its self-generated differential) and consults that set precisely on those degraded
+branches, disjoint from the confident content-flip path:
+
+  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+    names one or more, commit the named label with the most neighbourhood support (the
+    model's own stated answer) instead of the nearest-precedent plurality.
+  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+    prefer a candidate the reasoning actually named over blind retrieval order.
+  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+    the reasoning names THAT label and no other (the model is unambiguous), rather than
+    overriding a correct rare-class answer that the small store simply failed to retrieve.
+
+The confident model-mode path and all content gates are untouched, so proven fixes are
+preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+already unsure about. No extra LLM calls - the reasoning is read from the same response.
+General: labels are matched by their learned surface forms, nothing dataset-specific.
+"""
+
+new_string:
+"""Payload-Focus Demos - strip the repeated task scaffold from the demonstrations.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / router frontier and
+keeps ALL of its retrieval, routing, and commit behaviour byte-for-byte: the word-TF-IDF
+k-NN SELECTION (same neighbours, same order), the reliability gate that drops demos on the
+low-signal tail, the pairwise log-odds margin-flip, the content off-manifold veto, the
+Naive-Bayes posterior gate, and the reasoning-trace recovery. The retrieved SET is
+identical, the routing is identical, and the answer-commitment layer is identical.
+
+Novel mechanism vs the frontier: CHANGE ONLY HOW THE DEMONSTRATIONS ARE RENDERED IN THE
+PROMPT. Every stored case is a fixed task-template wrapper (task instructions + the full
+option list + a format spec) around a short unique payload. The frontier renders each of
+the k demos as its FULL input, so that constant scaffold is repeated verbatim k times -
+measured here as a 639-char shared prefix + 52-char shared suffix, i.e. ~79% of the demo
+block is corpus-constant boilerplate that carries no discriminative signal yet the model
+must re-scan it k times. This system detects that scaffold GENERICALLY (the longest common
+prefix and suffix shared by all stored inputs - no dataset knowledge) and strips it from
+the DEMO rendering, presenting each demonstration as its distinctive payload -> label
+pair only. The QUERY is left as the full input (unchanged), so the model still sees the
+task framing and the complete option set exactly once; nothing about which cases are
+retrieved or how the answer is committed changes.
+
+Hypothesis: concentrating the k demonstrations on their discriminative payload (dropping
+~5.3k characters of repeated scaffold) sharpens the model's attention on the signal that
+actually separates the classes, improving discrimination on the noisier held-out
+distribution, while the byte-identical retrieval/routing/commit layer protects the
+saturated reliable path. General: boilerplate is found by shared-affix detection over the
+learned store, nothing dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\payload_focus_demos.py has been updated successfully. (file state is current in your context — no need to Read it back)

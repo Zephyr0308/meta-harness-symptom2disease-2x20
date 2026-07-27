@@ -1,0 +1,45 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== leftover old class-name refs? ==="
+grep -nE "ReasoningRecoveryCommit" agents/global_content_fallback.py agents/calibrated_content_override.py || echo "none (good)"
+echo ""
+echo "=== combined import + discovery-style load validation ==="
+cat > /tmp/final_val.py <<'PY'
+import sys, types
+lit=types.ModuleType("litellm"); lit.completion=lit.completion_cost=lit.token_counter=lambda*a,**k:0
+sys.modules["litellm"]=lit
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=type("H",(),{"HARMONY_GPT_OSS":"x"}); oh.Role=type("R",(),{"ASSISTANT":"a"}); oh.load_harmony_encoding=lambda*a,**k:None
+sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity"); ten.retry=lambda*a,**k:(lambda fn:fn); ten.retry_if_exception=lambda*a,**k:None
+ten.stop_after_attempt=ten.wait_exponential=ten.wait_random=lambda*a,**k:0
+sys.modules["tenacity"]=ten
+sys.path.insert(0,"..")
+import importlib, inspect
+from text_classification.memory_system import MemorySystem
+for modname in ("global_content_fallback","calibrated_content_override"):
+    module=importlib.import_module(f".agents.{modname}", package="text_classification")
+    cls=None
+    for _,obj in inspect.getmembers(module, inspect.isclass):
+        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+            cls=obj; break
+    assert cls is not None, f"no MemorySystem subclass in {modname}"
+    m=cls(llm=lambda p:'{"reasoning":"x","final_answer":"y"}')
+    a,meta=m.predict("cold start no learning test")
+    assert isinstance(a,str)
+    print(f"  {modname}: discovered class = {cls.__name__}; cold-start ok; ctx_len={m.get_context_length()}")
+print("ALL-OK")
+PY
+python /tmp/final_val.py
+
+description: Final combined validation via discovery-style loader
+
+--- output ---
+=== leftover old class-name refs? ===
+none (good)
+
+=== combined import + discovery-style load validation ===
+  global_content_fallback: discovered class = GlobalContentFallback; cold-start ok; ctx_len=0
+  calibrated_content_override: discovered class = CalibratedContentOverride; cold-start ok; ctx_len=0
+ALL-OK

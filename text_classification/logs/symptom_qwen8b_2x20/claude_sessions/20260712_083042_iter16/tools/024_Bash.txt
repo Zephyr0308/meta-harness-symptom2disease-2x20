@@ -1,0 +1,67 @@
+Bash
+
+command:
+cat > "$TEMP/proto5.py" << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+EX = json.load(open(MEM, encoding="utf-8"))["examples"]
+N=len(EX); TOK=re.compile(r"[a-z0-9]+")
+def tok(t): return TOK.findall(t.lower())
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+def build(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(mat[r]);
+        if nr>0: mat[r]/=nr
+    return mat
+Wmat=build(inputs)
+def sims(mat,i):
+    s=mat@mat[i]; s[i]=-1e9; return s
+# recall@k scaling
+for K in (6,8,10,12,16,20):
+    rec=sum(1 for i in range(N) if labels[i] in [labels[int(j)] for j in np.argsort(-sims(Wmat,i))[:K]])
+    top1=sum(1 for i in range(N) if labels[i]==labels[int(np.argsort(-sims(Wmat,i))[0])])
+    print(f"K={K:2d}  recall@K={rec/N:.3f}  (top1={top1/N:.3f})")
+
+print("\n--- LOO store curation: flag examples whose own top-8 neighbourhood disagrees ---")
+# An example is 'noisy' if its true label is NOT the plurality of its 8 neighbours.
+noisy=[]; 
+for i in range(N):
+    nl=[labels[int(j)] for j in np.argsort(-sims(Wmat,i))[:8]]
+    plur=Counter(nl).most_common(1)[0][0]
+    if plur!=labels[i]: noisy.append(i)
+print(f"noisy (own label != nbhd plurality): {len(noisy)}/{N}")
+by_lab=Counter(labels[i] for i in noisy)
+print("noisy by label:", by_lab.most_common(8))
+# If we REMOVE noisy from the store, does nn-label-acc improve for the rest?
+keep=[i for i in range(N) if i not in set(noisy)]
+Wk=build([inputs[i] for i in keep]); lk=[labels[i] for i in keep]
+def sims_sub(mat,i):
+    s=mat@mat[i]; s[i]=-1e9; return s
+top1_clean=sum(1 for a in range(len(keep)) if lk[a]==lk[int(np.argsort(-sims_sub(Wk,a))[0])])
+print(f"top1 among kept (clean store): {top1_clean/len(keep):.3f}  vs full-store top1 0.700")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python "$TEMP/proto5.py"
+
+description: Probe recall@k scaling and LOO store curation
+
+--- output ---
+K= 6  recall@K=0.870  (top1=0.700)
+K= 8  recall@K=0.890  (top1=0.700)
+K=10  recall@K=0.905  (top1=0.700)
+K=12  recall@K=0.920  (top1=0.700)
+K=16  recall@K=0.945  (top1=0.700)
+K=20  recall@K=0.950  (top1=0.700)
+
+--- LOO store curation: flag examples whose own top-8 neighbourhood disagrees ---
+noisy (own label != nbhd plurality): 70/200
+noisy by label: [('dengue', 9), ('drug reaction', 9), ('gastroesophageal reflux disease', 7), ('migraine', 6), ('typhoid', 5), ('urinary tract infection', 5), ('psoriasis', 4), ('peptic ulcer disease', 4)]
+top1 among kept (clean store): 0.885  vs full-store top1 0.700

@@ -1,0 +1,109 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+new_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    # --- learn-time contrastive-lesson library (the new mechanism) -----------
+    def _mine_confusable_pairs(self) -> list[tuple[str, str]]:
+        """Leave-one-out over the store: pairs of classes that repeatedly CO-DOMINATE a
+        case's own k-NN neighbourhood are treated as look-alikes (data-driven, general)."""
+        self._ensure_index()
+        if self._mat is None:
+            return []
+        cooc: Counter = Counter()
+        n = len(self.examples)
+        for i in range(n):
+            sims = self._mat @ self._mat[i]
+            sims[i] = -1.0  # exclude self
+            order = np.argsort(-sims)[: self.k]
+            labs = [self._norm(self.examples[int(j)]["target"]) for j in order]
+            top = Counter(labs).most_common(2)
+            if len(top) >= 2 and top[0][1] >= 2 and top[1][1] >= 2:
+                cooc[tuple(sorted([top[0][0], top[1][0]]))] += 1
+        pairs = [p for p, c in cooc.most_common() if c >= self.min_cooc]
+        return pairs[: self.max_pairs]
+
+    def _class_examples(self, norm_label: str, limit: int) -> list[str]:
+        out = []
+        for e in self.examples:
+            if self._norm(e["target"]) == norm_label:
+                out.append(e.get("raw_question", e["input"]))
+                if len(out) >= limit:
+                    break
+        return out
+
+    def _build_lessons(self) -> None:
+        """Distil one contrastive lesson per mined pair via a single grounded LLM call."""
+        with self._lock:
+            if self._lessons_built_n == len(self.examples):
+                return
+            self._lessons_built_n = len(self.examples)  # set first: distil at most once
+            lessons: dict[frozenset, str] = {}
+        for nx, ny in self._mine_confusable_pairs():
+            x_lab = self._label_norm.get(nx, nx)
+            y_lab = self._label_norm.get(ny, ny)
+            x_cases = self._class_examples(nx, self.cases_per_class)
+            y_cases = self._class_examples(ny, self.cases_per_class)
+            if not x_cases or not y_cases:
+                continue
+            prompt = LESSON_TEMPLATE.format(
+                x=x_lab,
+                y=y_lab,
+                x_cases="\n".join(f"- {c}" for c in x_cases),
+                y_cases="\n".join(f"- {c}" for c in y_cases),
+            )
+            try:
+                rule = extract_json_field(self.call_llm(prompt), "final_answer").strip()
+            except Exception:
+                rule = ""
+            if rule:
+                lessons[frozenset((nx, ny))] = rule
+        with self._lock:
+            self._lessons = lessons
+
+    def _lesson_for(self, neighbors: list[dict[str, str]]) -> str:
+        """Return the injectable lesson section for the neighbourhood's two dominant
+        classes, if a distilled lesson exists and both have real support. Else ''."""
+        if not self._lessons or not neighbors:
+            return ""
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        top = cnt.most_common(2)
+        if len(top) < 2:
+            return ""
+        (a, na), (b, nb) = top[0], top[1]
+        if na < self.pair_support or nb < self.pair_support:
+            return ""
+        rule = self._lessons.get(frozenset((a, b)))
+        if not rule:
+            return ""
+        return f"\n**Key distinction between look-alike categories:**\n- {rule}\n"
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

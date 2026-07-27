@@ -1,0 +1,17 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+
+new_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+WS_RE = re.compile(r"\s+")
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

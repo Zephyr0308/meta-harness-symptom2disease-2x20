@@ -1,0 +1,14 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\feature_gate.py
+
+replace_all: False
+old_string:
+    gt = norm(ex["target"]); qt = set(toks(ex["rq"]))
+    rows.append(dict(gt=gt, A=A, B=B, qt=qt, cnt=cnt))
+
+new_string:
+    gt = norm(ex["target"]); qt = set(toks(ex["input"] if USE_FULL else ex["rq"]))
+    rows.append(dict(gt=gt, A=A, B=B, qt=qt, cnt=cnt))
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\feature_gate.py has been updated successfully. (file state is current in your context — no need to Read it back)

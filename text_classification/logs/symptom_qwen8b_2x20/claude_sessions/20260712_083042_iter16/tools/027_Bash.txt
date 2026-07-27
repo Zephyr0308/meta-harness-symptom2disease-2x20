@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && cp reasoning_recovery_commit.py payload_focus_demos.py && cp reasoning_recovery_commit.py soft_consensus_commit.py && echo "copied both"; ls -la payload_focus_demos.py soft_consensus_commit.py
+
+description: Copy frontier system as base for both candidates
+
+--- output ---
+copied both
+-rw-r--r-- 1 fader 197609 28831 Jul 12 16:19 payload_focus_demos.py
+-rw-r--r-- 1 fader 197609 28831 Jul 12 16:19 soft_consensus_commit.py

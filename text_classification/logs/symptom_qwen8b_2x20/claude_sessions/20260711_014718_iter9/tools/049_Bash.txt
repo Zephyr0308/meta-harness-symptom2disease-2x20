@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.coverage_anchored_tail import *; print('coverage_anchored_tail OK')" 2>&1 | tail -5
+
+description: Validate candidate 1 import
+
+--- output ---
+coverage_anchored_tail OK

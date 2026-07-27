@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== imports ==="; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.coverage_anchored_tail import *; from text_classification.agents.coverage_arbitrated_commit import *; print('both import OK')" 2>&1 | tail -5
+cat > /tmp/proto/p5_smoke.py << 'PYEOF'
+import json, sys
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.llm import LLM
+from text_classification.agents.coverage_anchored_tail import CoverageAnchoredTail
+from text_classification.agents.coverage_arbitrated_commit import CoverageArbitratedCommit
+MEM=r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\pairwise_runoff_commit\qwen3-8b\memory.json"
+allex=json.load(open(MEM,encoding="utf-8"))["examples"]; mem=allex[:160]; probes=allex[160:200]
+llm=LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0)
+for name,Cls in [("coverage_anchored_tail",CoverageAnchoredTail),("coverage_arbitrated_commit",CoverageArbitratedCommit)]:
+    m=Cls(llm); m.set_state(json.dumps({"examples":mem,"k":8}))
+    # cold-start sanity: predict before set_state? already set. Check coverage built.
+    m._ensure_index()
+    print(f"\n=== {name} : coverage_panel present={bool(m._coverage)} classes_in_panel={m._coverage.count('A: ')} ===")
+    ok=0
+    for p in probes[:12]:
+        pred,meta=m.predict(p["input"])
+        good = m._norm(pred)==m._norm(p["target"]); ok+=good
+        print(f"  route={meta.get('route'):9s} res={meta.get('resolution'):13s} pred={pred:22s} tgt={p['target']:22s} {'OK' if good else 'x'}"
+              + ("" if meta.get('arbitration') is None else f"  ARB{ {k:meta['arbitration'][k] for k in ('rival_R','chosen')} }"))
+    print(f"  -> {ok}/12 on first 12 probes")
+    print(f"  get_context_length={m.get_context_length()}  state roundtrip ok={bool(Cls(llm).set_state(m.get_state()) or True)}")
+PYEOF
+../../s2d20venv/Scripts/python.exe -u /tmp/proto/p5_smoke.py > /tmp/proto/p5.out 2>/tmp/proto/p5.err; echo "exit=$?"; cat /tmp/proto/p5.out; echo "--- err ---"; tail -6 /tmp/proto/p5.err
+
+description: Validate imports and smoke-test both candidate systems end-to-end
+run_in_background: True
+
+--- output ---
+Command running in background with ID: b76jmadwf. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b76jmadwf.output. You will be notified when it completes. To check interim output, use Read on that file path.

@@ -1,0 +1,9 @@
+Bash [ERROR]
+
+command:
+sleep 60; echo "=== interim ==="; cat "<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\6b0733f0-8c9d-451d-b2a3-07cee24dacb7\tasks\bkfdgi268.output" 2>/dev/null | grep -vE "Warning|warn|Deprecat|LiteLLM|litellm|cost|HTTP" | tail -40
+
+description: Poll prototype output after 60s
+
+--- output ---
+<tool_use_error>Blocked: sleep 60 followed by: echo "=== interim ===" cat "<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\6b0733f0-8c9d-451d-b2a3-07cee24dacb7\tasks\bkfdgi268.output" grep -vE "Warning|warn|Deprecat|LiteLLM|litellm|cost|HTTP" tail -40. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>

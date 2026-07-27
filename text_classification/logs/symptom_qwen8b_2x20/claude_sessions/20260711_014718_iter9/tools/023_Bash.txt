@@ -1,0 +1,106 @@
+Bash
+
+command:
+cat > /tmp/proto/p2_repr.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\pairwise_runoff_commit\qwen3-8b\memory.json"
+ex = json.load(open(MEM, encoding="utf-8"))["examples"]
+texts=[e["input"] for e in ex]; labs=[e["target"] for e in ex]; N=len(ex)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+
+# find common template prefix/suffix (as dense_symptom did)
+def lcp(a,b):
+    n=min(len(a),len(b)); i=0
+    while i<n and a[i]==b[i]: i+=1
+    return i
+pre=texts[0]
+for t in texts[1:]:
+    pre=pre[:lcp(pre,t)]
+def rev(s): return s[::-1]
+suf=rev(texts[0])
+for t in texts[1:]:
+    suf=suf[:lcp(suf,rev(t))]
+suf=rev(suf)
+print(f"template prefix chars={len(pre)} suffix chars={len(suf)}")
+payloads=[t[len(pre): len(t)-len(suf)] for t in texts]
+print("payload sample:", repr(payloads[0][:120]))
+
+STOP=set("i i've ive im i'm a an the and or but of to in on for with without been have has had my me was were is are be been feeling feel really also had having get getting got very quite bit lately days day weeks week sometimes been past few more".split())
+
+def build(seqs):
+    df=Counter()
+    for s in seqs:
+        for w in set(s): df[w]+=1
+    idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    M=np.zeros((N,len(vocab)),dtype=np.float32)
+    for r,s in enumerate(seqs):
+        for w,c in Counter(s).items():
+            M[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nb=np.linalg.norm(M[r])
+        if nb>0: M[r]/=nb
+    return M
+def loo(M,K=8,tag=""):
+    S=M@M.T; np.fill_diagonal(S,-1.0)
+    top1=rec=0; tc=0
+    for i in range(N):
+        nb=np.argsort(-S[i])[:K]; nl=[labs[j] for j in nb]
+        if nl[0]==labs[i]: top1+=1
+        if labs[i] in nl: rec+=1
+        tc+=nl.count(labs[i])
+    print(f"[{tag}] top1={top1/N:.3f} recall@{K}={rec/N:.3f} tc_support={tc/N:.2f}")
+
+def toks_word(t): return TOKEN_RE.findall(t.lower())
+def toks_content(t): return [w for w in TOKEN_RE.findall(t.lower()) if w not in STOP and len(w)>2]
+def toks_char(t, n=(3,4,5)):
+    s=re.sub(r"\s+"," ",t.lower()); out=[]
+    for k in n:
+        out+=[s[i:i+k] for i in range(len(s)-k+1)]
+    return out
+def toks_bigram(t):
+    w=TOKEN_RE.findall(t.lower()); return w+[w[i]+"_"+w[i+1] for i in range(len(w)-1)]
+
+print("\n=== full input (baseline) ===")
+loo(build([toks_word(t) for t in texts]), tag="word-full")
+print("=== payload only ===")
+loo(build([toks_word(p) for p in payloads]), tag="word-payload")
+print("=== payload content-words (no stopwords) ===")
+loo(build([toks_content(p) for p in payloads]), tag="content-payload")
+print("=== payload word+bigram ===")
+loo(build([toks_bigram(p) for p in payloads]), tag="bigram-payload")
+print("=== payload char 3-5 gram ===")
+loo(build([toks_char(p) for p in payloads]), tag="char-payload")
+
+# Best-case oracle: if we retrieve by TRUE symptom overlap - upper bound on recall
+# Measure: for each query, is true class reachable at ALL in top-30?
+S=build([toks_word(t) for t in texts]); SS=S@S.T; np.fill_diagonal(SS,-1)
+for K in (8,12,16,20,30):
+    rec=sum(labs[i] in [labs[j] for j in np.argsort(-SS[i])[:K]] for i in range(N))
+    print(f"recall@{K} (word-full) = {rec/N:.3f}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe /tmp/proto/p2_repr.py 2>&1 | tail -30
+
+description: Representation-space sweep and recall@k ceiling analysis
+
+--- output ---
+template prefix chars=639 suffix chars=52
+payload sample: "I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild f"
+
+=== full input (baseline) ===
+[word-full] top1=0.700 recall@8=0.890 tc_support=3.12
+=== payload only ===
+[word-payload] top1=0.730 recall@8=0.895 tc_support=3.40
+=== payload content-words (no stopwords) ===
+[content-payload] top1=0.745 recall@8=0.930 tc_support=3.77
+=== payload word+bigram ===
+[bigram-payload] top1=0.735 recall@8=0.915 tc_support=3.34
+=== payload char 3-5 gram ===
+[char-payload] top1=0.765 recall@8=0.915 tc_support=3.72
+recall@8 (word-full) = 0.890
+recall@12 (word-full) = 0.920
+recall@16 (word-full) = 0.945
+recall@20 (word-full) = 0.950
+recall@30 (word-full) = 0.970

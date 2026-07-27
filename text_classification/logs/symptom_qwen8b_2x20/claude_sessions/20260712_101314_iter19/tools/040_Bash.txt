@@ -1,0 +1,96 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto7.py << 'PYEOF'
+import sys, os, json, hashlib, types, re, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm")); KW={"temperature":0.0,"max_tokens":4096}
+def cget(p):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":KW}
+    k=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()
+    f=CACHE/f"{k}.json"; return json.loads(f.read_text())["content"] if f.exists() else None
+from text_classification.memory_system import extract_json_field
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class Rr:
+    def __call__(self,p):
+        c=cget(p); return c if c is not None else '{"reasoning":"MISS","final_answer":"MISS"}'
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(Rr()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index(); s._ensure_profiles()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+def load_val():
+    rows=[json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl",encoding="utf-8")]; out=[]
+    for ex in rows:
+        p=f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input":p,"target":ex["answer"]})
+    return out
+val=load_val()
+
+# Test consensus (does NB posterior agree with the profile-flip target?) on the 4 flip cases
+print("=== consensus check on profile-flip cases (NB posterior direction) ===")
+for vi in [4,21,25,46]:
+    ex=val[vi]; neigh,sims=s._retrieve(ex["input"])
+    dprompt=mod.PROMPT_TEMPLATE.format(examples_section=s._format(neigh),input=ex["input"])
+    dr=cget(dprompt); raw=extract_json_field(dr,"final_answer")
+    a_lab,_=s._snap(raw); A=norm(a_lab)
+    flipped,gate=s._profile_gate(a_lab,neigh,ex["input"])
+    R=norm(flipped)
+    qt=s._content_tokens(ex["input"])
+    cnt=Counter(norm(n["target"]) for n in neigh)
+    nbA=s._nb_loglik(qt,A); nbR=s._nb_loglik(qt,R)
+    nb_prefers_R = nbR>nbA
+    # also full posterior best among supported
+    scores={r:s._nb_loglik(qt,r) for r in cnt}
+    nb_best=max(scores,key=scores.get)
+    print(f" vi{vi:2d} true={norm(ex['target']):16s} A={A:12s} ->profileR={R:14s} nb(A)={nbA:.2f} nb(R)={nbR:.2f} NB_prefersR={nb_prefers_R} NB_best_supported={nb_best}")
+
+# Reciprocal-NN: confirm 0 firings on val (no confident off-manifold cases)
+print("\n=== reciprocal-NN rescue firing on val (should be ~0) ===")
+mat=s._mat; N=len(s.examples); labels=np.array([norm(e['target']) for e in s.examples])
+Sm=mat@mat.T; np.fill_diagonal(Sm,-1.0)
+m=8
+fired=0
+for vi,ex in enumerate(val):
+    ans,meta=s.predict(ex["input"])
+    res=meta.get("resolution")
+    # off-manifold on confident path == resolution 'kept-offmanifold' or 'veto'
+    if res in ("kept-offmanifold","veto"):
+        fired+=1
+        print(f" vi{vi} off-manifold res={res} pred={ans}")
+print(f"off-manifold confident-path cases on val: {fired}")
+PYEOF
+python _proto7.py 2>&1 | tail -20
+
+description: Validate consensus flip preserves proven flips and reciprocal-NN safety
+
+--- output ---
+=== consensus check on profile-flip cases (NB posterior direction) ===
+ vi 4 true=bronchial asthma A=pneumonia    ->profileR=bronchial asthma nb(A)=-23.84 nb(R)=-24.01 NB_prefersR=False NB_best_supported=pneumonia
+ vi21 true=chicken pox      A=dengue       ->profileR=common cold    nb(A)=-19.52 nb(R)=-16.74 NB_prefersR=True NB_best_supported=common cold
+ vi25 true=bronchial asthma A=pneumonia    ->profileR=bronchial asthma nb(A)=-14.05 nb(R)=-13.21 NB_prefersR=True NB_best_supported=bronchial asthma
+ vi46 true=bronchial asthma A=pneumonia    ->profileR=bronchial asthma nb(A)=-18.57 nb(R)=-16.62 NB_prefersR=True NB_best_supported=bronchial asthma
+
+=== reciprocal-NN rescue firing on val (should be ~0) ===
+off-manifold confident-path cases on val: 0

@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data dirs ===" && find . -type d -iname "*data*" 2>/dev/null | grep -v ".git" | head; echo "=== symptom data files ==="; find . -iname "*symptom*" 2>/dev/null | grep -v logs | grep -v ".git" | head -20; echo "=== datasets module ==="; ls -la datasets 2>/dev/null; find . -path ./.git -prune -o -iname "*.csv" -print 2>/dev/null | head; find . -path ./.git -prune -o -name "data_loaders*" -print 2>/dev/null | head
+
+description: Search for dataset files and loaders
+
+--- output ---
+=== data dirs ===
+./data
+=== symptom data files ===
+./agents/dense_symptom_retrieval.py
+./agents/__pycache__/dense_symptom_retrieval.cpython-314.pyc
+./data/symptom_diagnosis
+./trace_symptom2disease_flow.py
+=== datasets module ===

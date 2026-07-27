@@ -1,0 +1,31 @@
+Bash
+
+command:
+ls -la "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports/" 2>/dev/null; echo "---AGENTS---"; ls "<LOCAL_REPO>\reference_examples\text_classification\agents/"
+
+description: List reports and agents directories
+
+--- output ---
+total 24
+drwxr-xr-x 1 fader 197609    0 Jul 11 04:57 .
+drwxr-xr-x 1 fader 197609    0 Jul 11 05:09 ..
+-rw-r--r-- 1 fader 197609 1447 Jul 11 02:52 iteration_1.md
+-rw-r--r-- 1 fader 197609 1616 Jul 11 03:16 iteration_2.md
+-rw-r--r-- 1 fader 197609 1611 Jul 11 04:26 iteration_3.md
+-rw-r--r-- 1 fader 197609 1674 Jul 11 04:57 iteration_4.md
+---AGENTS---
+__init__.py
+__pycache__
+bm25_commit_retrieval.py
+contrastive_field_guide.py
+dense_symptom_retrieval.py
+differential_retrieval.py
+fewshot_all.py
+fewshot_memory.py
+guarded_commit_retrieval.py
+hierarchical_shortlist.py
+no_memory.py
+prototype_shortlist.py
+retrieval_ensemble_vote.py
+similarity_retrieval.py
+subword_ngram_retrieval.py

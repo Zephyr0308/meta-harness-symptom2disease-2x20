@@ -1,0 +1,329 @@
+Read: agents\retrieval_reliability_router.py
+
+
+--- output ---
+1	"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+2	
+3	Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+4	byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+5	layer) for the case where retrieval is reliable.
+6	
+7	Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+8	query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+9	system in this line always feeds the k nearest cases to the model. But retrieval is
+10	not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+11	scatter of unrelated classes (no class recurs, and even the single closest case is a
+12	weak match). In that regime the demonstrations do not carry a reliable signal - they
+13	actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+14	
+15	So this router splits prediction into two modes driven purely by retrieval geometry:
+16	  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+17	    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+18	  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+19	    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+20	    model answer from the task description and its own domain knowledge, then snap the
+21	    answer to the learned label set. The unreliable neighbours are NOT used to
+22	    corroborate or override, precisely because they are untrustworthy here.
+23	
+24	Why it is principled and general: the gate uses only two scale-free retrieval
+25	statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+26	similarity (match strength). It fires only on the low-signal tail (a minority of
+27	queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+28	dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+29	thresholds encode the general notion of "retrieval found nothing convincing".
+30	"""
+31	
+32	import json
+33	import math
+34	import re
+35	import threading
+36	from collections import Counter
+37	from typing import Any
+38	
+39	import numpy as np
+40	
+41	from ..llm import LLMCallable
+42	from ..memory_system import MemorySystem, extract_json_field
+43	
+44	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+45	solved cases retrieved from past experience - the closest matches appear first. \
+46	Use them as evidence.
+47	
+48	{examples_section}
+49	
+50	**Problem:**
+51	{input}
+52	
+53	**Instructions:**
+54	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+55	- Think briefly, then commit to one answer.
+56	- "final_answer" must be a concise answer only (no explanation, no extra words).
+57	
+58	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+59	
+60	# Demonstration-free prompt used when retrieval is deemed unreliable. Kept
+61	# byte-identical to the standard no-memory baseline so the model reasons purely from
+62	# the task description (which already carries the option set) and its own knowledge.
+63	NO_DEMO_TEMPLATE = """Answer the following question.
+64	
+65	{input}
+66	
+67	**Answer in this exact JSON format:**
+68	{{
+69	  "reasoning": "[Your chain of thought / reasoning process]",
+70	  "final_answer": "[Your concise final answer here]"
+71	}}
+72	"""
+73	
+74	MAX_CHARS = 30000
+75	TOKEN_RE = re.compile(r"[a-z0-9]+")
+76	
+77	
+78	class RetrievalReliabilityRouter(MemorySystem):
+79	    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+80	
+81	    def __init__(
+82	        self,
+83	        llm: LLMCallable,
+84	        k: int = 8,
+85	        flat_frac: float = 0.25,
+86	        sim_floor: float = 0.62,
+87	    ):
+88	        super().__init__(llm)
+89	        self.k = k
+90	        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+91	        # consensus) if the most common label covers <= this fraction of the k
+92	        # neighbours (0.25 == "no class appears more than twice out of eight").
+93	        # sim_floor: the top cosine similarity is a "weak match" below this value.
+94	        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+95	        # band; the conjunction restricts firing to the genuine low-signal tail.
+96	        self.flat_frac = flat_frac
+97	        self.sim_floor = sim_floor
+98	        self.examples: list[dict[str, str]] = []
+99	        # Learned label vocabulary (general; populated from ground-truth).
+100	        self._labels: list[str] = []
+101	        self._label_norm: dict[str, str] = {}
+102	        # Derived index (rebuilt lazily when the example set changes).
+103	        self._lock = threading.Lock()
+104	        self._index_n = -1
+105	        self._vocab: dict[str, int] = {}
+106	        self._idf: dict[str, float] = {}
+107	        self._mat: np.ndarray | None = None
+108	
+109	    # --- TF-IDF vector space -------------------------------------------------
+110	    def _tok(self, text: str) -> list[str]:
+111	        return TOKEN_RE.findall(text.lower())
+112	
+113	    def _build_index(self) -> None:
+114	        texts = [e["input"] for e in self.examples]
+115	        toks = [self._tok(t) for t in texts]
+116	        df: Counter = Counter()
+117	        for t in toks:
+118	            for w in set(t):
+119	                df[w] += 1
+120	        n = len(toks)
+121	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+122	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+123	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+124	        for r, t in enumerate(toks):
+125	            for w, c in Counter(t).items():
+126	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+127	            norm = np.linalg.norm(mat[r])
+128	            if norm > 0:
+129	                mat[r] /= norm
+130	        self._mat = mat
+131	        self._index_n = n
+132	
+133	    def _vectorize(self, text: str) -> np.ndarray:
+134	        v = np.zeros(len(self._vocab), dtype=np.float32)
+135	        for w, c in Counter(self._tok(text)).items():
+136	            j = self._vocab.get(w)
+137	            if j is not None:
+138	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+139	        norm = np.linalg.norm(v)
+140	        return v / norm if norm > 0 else v
+141	
+142	    def _ensure_index(self) -> None:
+143	        with self._lock:
+144	            if self._mat is None or self._index_n != len(self.examples):
+145	                if self.examples:
+146	                    self._build_index()
+147	
+148	    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+149	        if not self.examples:
+150	            return [], []
+151	        self._ensure_index()
+152	        sims = self._mat @ self._vectorize(query)
+153	        order = np.argsort(-sims)[: self.k]
+154	        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+155	
+156	    def _is_reliable(
+157	        self, neighbors: list[dict[str, str]], sims: list[float]
+158	    ) -> bool:
+159	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+160	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+161	        if not neighbors:
+162	            return False
+163	        labels = [n["target"] for n in neighbors]
+164	        top_frac = max(Counter(labels).values()) / len(labels)
+165	        flat = top_frac <= self.flat_frac
+166	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+167	        return not (flat and weak)
+168	
+169	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+170	        parts, total = [], 0
+171	        for ex in neighbors:
+172	            question = ex.get("raw_question", ex["input"])
+173	            part = f"Q: {question}\nA: {ex['target']}"
+174	            if total + len(part) > MAX_CHARS:
+175	                break
+176	            parts.append(part)
+177	            total += len(part) + 2
+178	        return "\n\n".join(parts)
+179	
+180	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+181	    @staticmethod
+182	    def _norm(s: str) -> str:
+183	        s = str(s).lower().strip()
+184	        s = re.sub(r"\s+", " ", s)
+185	        return re.sub(r"[.!?]+$", "", s)
+186	
+187	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+188	        """Map a raw answer onto the learned label set.
+189	
+190	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+191	        confident single label; several matches signal a hedge to arbitrate by
+192	        retrieval; no match signals an unusable generation.
+193	        """
+194	        key = self._norm(ans)
+195	        if not key:
+196	            return None, []
+197	        if key in self._label_norm:  # exact canonical answer -> never overridden
+198	            return self._label_norm[key], [self._label_norm[key]]
+199	        # substring containment either direction (short form <-> full label, or a
+200	        # label embedded inside a tagged / verbose answer)
+201	        subs = [
+202	            canon
+203	            for nlab, canon in self._label_norm.items()
+204	            if nlab and (nlab in key or key in nlab)
+205	        ]
+206	        if not subs:  # acronym match (initials of a multi-word label)
+207	            for nlab, canon in self._label_norm.items():
+208	                parts = nlab.split()
+209	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+210	                    subs.append(canon)
+211	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+212	        if len(subs) == 1:
+213	            return subs[0], subs
+214	        return None, subs
+215	
+216	    def _resolve(
+217	        self, raw_answer: str, neighbors: list[dict[str, str]]
+218	    ) -> tuple[str, str]:
+219	        """Commit to a single label. Returns (final_label, mode)."""
+220	        labels = [n["target"] for n in neighbors]
+221	        lab, subs = self._snap(raw_answer)
+222	        if lab is not None:
+223	            # Corroboration gate (the new mechanism): a confident single-label
+224	            # answer is committed only if the retrieved neighbourhood supports it.
+225	            # A label with zero neighbourhood support is "off-manifold" - the model
+226	            # chose a class none of its own nearest precedents back - so defer to
+227	            # the nearest precedent instead. Corroborated answers (incl. minority
+228	            # ones) are always kept: the model beats blind majority voting.
+229	            if any(self._norm(l) == self._norm(lab) for l in labels):
+230	                return lab, "model"
+231	            if labels:
+232	                return labels[0], "veto"
+233	            return lab, "model"
+234	        # Hedge: keep the candidate that is nearest in the retrieval order.
+235	        if subs:
+236	            sub_norm = {self._norm(s) for s in subs}
+237	            for l in labels:  # neighbors are nearest-first
+238	                if self._norm(l) in sub_norm:
+239	                    return l, "hedge"
+240	            return subs[0], "hedge"
+241	        # Unusable generation: commit to the nearest-first plurality label.
+242	        if labels:
+243	            cnt = Counter(labels)
+244	            mx = max(cnt.values())
+245	            for l in labels:  # nearest-first tie-break
+246	                if cnt[l] == mx:
+247	                    return l, "fallback"
+248	        return raw_answer.strip(), "model"
+249	
+250	    def _resolve_no_demo(self, raw_answer: str, neighbors: list[dict[str, str]]) -> str:
+251	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+252	        label set; do NOT corroborate/override with the (untrusted) neighbours. Only
+253	        an unusable generation falls back to the nearest precedent as a last resort."""
+254	        lab, subs = self._snap(raw_answer)
+255	        if lab is not None:
+256	            return lab
+257	        if subs:
+258	            return subs[0]
+259	        if neighbors:  # unusable generation: nearest precedent is the safest guess
+260	            return neighbors[0]["target"]
+261	        return raw_answer.strip()
+262	
+263	    # --- MemorySystem API ----------------------------------------------------
+264	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+265	        neighbors, sims = self._retrieve(input)
+266	        if self._is_reliable(neighbors, sims):
+267	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+268	            prompt = PROMPT_TEMPLATE.format(
+269	                examples_section=self._format(neighbors), input=input
+270	            )
+271	            response = self.call_llm(prompt)
+272	            raw = extract_json_field(response, "final_answer")
+273	            final, mode = self._resolve(raw, neighbors)
+274	            route = "demos"
+275	        else:
+276	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+277	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+278	            response = self.call_llm(prompt)
+279	            raw = extract_json_field(response, "final_answer")
+280	            final = self._resolve_no_demo(raw, neighbors)
+281	            mode = "no-demo"
+282	            route = "no_demos"
+283	        return final, {
+284	            "full_response": response,
+285	            "raw_answer": raw,
+286	            "resolution": mode,
+287	            "route": route,
+288	            "top_sim": round(sims[0], 4) if sims else None,
+289	            "num_retrieved": len(neighbors),
+290	        }
+291	
+292	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+293	        for r in batch_results:
+294	            ex = {"input": r["input"], "target": r["ground_truth"]}
+295	            if "raw_question" in r:
+296	                ex["raw_question"] = r["raw_question"]
+297	            self.examples.append(ex)
+298	            lab = r["ground_truth"]
+299	            nlab = self._norm(lab)
+300	            if nlab not in self._label_norm:
+301	                self._labels.append(lab)
+302	                self._label_norm[nlab] = lab
+303	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+304	
+305	    def get_context_length(self) -> int:
+306	        return len(self._format(self.examples[: self.k]))
+307	
+308	    def get_state(self) -> str:
+309	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+310	
+311	    def set_state(self, state: str) -> None:
+312	        data = json.loads(state)
+313	        self.examples = data.get("examples", [])
+314	        self.k = data.get("k", self.k)
+315	        self._labels = []
+316	        self._label_norm = {}
+317	        for e in self.examples:
+318	            lab = e["target"]
+319	            nlab = self._norm(lab)
+320	            if nlab not in self._label_norm:
+321	                self._labels.append(lab)
+322	                self._label_norm[nlab] = lab
+323	        self._mat = None
+324	        self._index_n = -1
+325	

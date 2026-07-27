@@ -1,0 +1,19 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_4.md
+
+replace_all: False
+old_string:
+- Output headroom is now small (LOO: model beats neighbour plurality 12-4 on
+  disagreements, so do not override valid answers). Representation is the live lever,
+  but strip boilerplate for VECTORS ONLY and keep full-text demos. Retrieval SCORING
+  is untried: LOO shows nearest-neighbour label acc 0.70->0.76 for BM25 and subword
+  char n-grams over payloads (recall@8 0.89->0.905/0.915). Target that next.
+
+new_string:
+- Output headroom is now small (LOO: model beats neighbour plurality 12-4 on
+  disagreements). Representation is the live lever: strip boilerplate for VECTORS
+  ONLY, keep full-text demos. Retrieval SCORING is untried - LOO nearest-neighbour
+  label acc 0.70->0.76 (BM25 / subword char n-grams over payloads). Target next.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_4.md has been updated successfully. (file state is current in your context — no need to Read it back)

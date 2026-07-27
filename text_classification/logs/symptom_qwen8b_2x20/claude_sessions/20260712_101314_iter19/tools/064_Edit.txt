@@ -1,0 +1,20 @@
+Edit: agents\crossview_consensus_commit.py
+
+replace_all: False
+old_string:
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+            route = "demos"
+
+new_string:
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            # Cross-view consensus corroboration for the off-manifold rescue (no LLM call).
+            rescue = self._consensus_backs(input)
+            final, mode = self._resolve(raw, neighbors, mentioned, rescue)
+            route = "demos"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\crossview_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

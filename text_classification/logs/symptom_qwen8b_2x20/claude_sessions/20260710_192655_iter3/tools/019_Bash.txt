@@ -1,0 +1,110 @@
+Bash
+
+command:
+cat > /tmp/proto_analyze.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+d=json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json"))
+ex=d['examples']
+texts=[e['input'] for e in ex]
+labs=[e['target'] for e in ex]
+N=len(ex)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+def build(texts, drop_ratio=None):
+    toks=[tok(t) for t in texts]
+    df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks)
+    if drop_ratio:
+        kept={w for w,c in df.items() if c < drop_ratio*n}
+    else:
+        kept=set(df)
+    idf={w: math.log((n+1)/(df[w]+1))+1.0 for w in kept}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            j=vocab.get(w)
+            if j is not None: mat[r,j]=(1.0+math.log(c))*idf[w]
+        nm=np.linalg.norm(mat[r])
+        if nm>0: mat[r]/=nm
+    return mat, vocab, idf
+
+def loo_eval(mat, labs, k, weighted=False):
+    N=len(labs)
+    S=mat@mat.T
+    np.fill_diagonal(S,-1e9)
+    correct_plur=0; recall=0
+    conf=Counter()
+    for i in range(N):
+        order=np.argsort(-S[i])[:k]
+        neigh=[labs[j] for j in order]
+        if labs[i] in neigh: recall+=1
+        if weighted:
+            score=defaultdict(float)
+            for j in order: score[labs[j]]+=max(0.0,float(S[i][j]))
+            pred=max(score, key=score.get)
+        else:
+            c=Counter(neigh)
+            top=c.most_common()
+            pred=top[0][0]
+        if pred==labs[i]: correct_plur+=1
+        else: conf[(labs[i],pred)]+=1
+    return correct_plur/N, recall/N, conf
+
+print("=== FULL-INPUT TF-IDF (frontier vector space) ===")
+mat,_,_=build(texts)
+for k in [4,8,12,16]:
+    plur,rec,conf=loo_eval(mat,labs,k)
+    wplur,_,_=loo_eval(mat,labs,k,weighted=True)
+    print(f"k={k:2d}: KNN-plurality={plur:.3f}  KNN-weighted={wplur:.3f}  recall@k={rec:.3f}")
+
+print("\n=== BOILERPLATE-STRIPPED (drop df>0.5) ===")
+mat2,_,_=build(texts, drop_ratio=0.5)
+for k in [4,8,12,16]:
+    plur,rec,conf=loo_eval(mat2,labs,k)
+    print(f"k={k:2d}: KNN-plurality={plur:.3f}  recall@k={rec:.3f}")
+
+print("\n=== TOP CONFUSION PAIRS (full input, k=8) ===")
+_,_,conf=loo_eval(mat,labs,8)
+for (t,p),c in conf.most_common(15):
+    print(f"  {c}x  {t}  ->  {p}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python /tmp/proto_analyze.py
+
+description: Leave-one-out KNN analysis of confusion structure
+
+--- output ---
+=== FULL-INPUT TF-IDF (frontier vector space) ===
+k= 4: KNN-plurality=0.690  KNN-weighted=0.695  recall@k=0.850
+k= 8: KNN-plurality=0.650  KNN-weighted=0.645  recall@k=0.890
+k=12: KNN-plurality=0.615  KNN-weighted=0.610  recall@k=0.920
+k=16: KNN-plurality=0.580  KNN-weighted=0.575  recall@k=0.945
+
+=== BOILERPLATE-STRIPPED (drop df>0.5) ===
+k= 4: KNN-plurality=0.710  recall@k=0.855
+k= 8: KNN-plurality=0.695  recall@k=0.910
+k=12: KNN-plurality=0.645  recall@k=0.925
+k=16: KNN-plurality=0.600  recall@k=0.945
+
+=== TOP CONFUSION PAIRS (full input, k=8) ===
+  5x  migraine  ->  hypertension
+  4x  dengue  ->  chicken pox
+  3x  dengue  ->  malaria
+  3x  drug reaction  ->  hypertension
+  2x  typhoid  ->  peptic ulcer disease
+  2x  peptic ulcer disease  ->  chicken pox
+  2x  typhoid  ->  malaria
+  2x  gastroesophageal reflux disease  ->  peptic ulcer disease
+  2x  drug reaction  ->  allergy
+  2x  allergy  ->  common cold
+  2x  gastroesophageal reflux disease  ->  allergy
+  2x  peptic ulcer disease  ->  gastroesophageal reflux disease
+  2x  drug reaction  ->  chicken pox
+  2x  pneumonia  ->  malaria
+  1x  psoriasis  ->  fungal infection

@@ -1,0 +1,58 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\test_a.py" << 'PYEOF'
+import sys, json
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.differential_retrieval import DifferentialRetrieval
+from text_classification.llm import make_stub_llm
+
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+llm = make_stub_llm('{"reasoning":"r","final_answer":"typhoid"}')
+m = DifferentialRetrieval(llm)
+
+# cold start (no learning yet)
+ans, meta = m.predict(EX[0]["input"])
+print("cold-start ans:", ans, "| num_retrieved:", meta["num_retrieved"])
+
+# learn all 200 (batch_size=1 like offline)
+for e in EX:
+    m.learn_from_batch([{"input": e["input"], "ground_truth": e["target"]}])
+
+ans, meta = m.predict(EX[3]["input"])
+info = m.get_last_prompt_info()
+print("after-learn ans:", ans, "| retrieved:", meta["num_retrieved"],
+      "| distinct candidate cats:", len(meta["candidate_categories"]))
+print("candidate_categories:", meta["candidate_categories"])
+print("prompt_len:", info["prompt_len"], "| ctx_len(get_context_length):", m.get_context_length())
+# show the differential panel headers
+panel = info["prompt_text"]
+heads = [l for l in panel.splitlines() if l.startswith("### Candidate category:")]
+print("panel category headers (order):")
+for h in heads: print("   ", h)
+# state round trip
+s = m.get_state()
+m2 = DifferentialRetrieval(llm); m2.set_state(s)
+ans2, meta2 = m2.predict(EX[3]["input"])
+print("state round-trip ok:", meta2["candidate_categories"] == meta["candidate_categories"])
+print("true label of query ex3:", EX[3]["target"], "-> present in panel:", EX[3]["target"] in meta["candidate_categories"])
+print("ALL OK")
+PYEOF
+"<LOCAL_REPO>/s2d20venv/Scripts/python.exe" "<LOCAL_USER>\AppData\Local\Temp\test_a.py" 2>&1 | tail -30
+
+description: Functional test of Candidate A with stub LLM
+
+--- output ---
+cold-start ans: typhoid | num_retrieved: 0
+after-learn ans: typhoid | retrieved: 8 | distinct candidate cats: 5
+candidate_categories: ['allergy', 'chicken pox', 'fungal infection', 'psoriasis', 'varicose veins']
+prompt_len: 8777 | ctx_len(get_context_length): 6972
+panel category headers (order):
+    ### Candidate category: fungal infection
+    ### Candidate category: chicken pox
+    ### Candidate category: psoriasis
+    ### Candidate category: varicose veins
+    ### Candidate category: allergy
+state round-trip ok: True
+true label of query ex3: fungal infection -> present in panel: True
+ALL OK

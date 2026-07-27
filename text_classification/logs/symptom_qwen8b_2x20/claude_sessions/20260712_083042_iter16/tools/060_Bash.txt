@@ -1,0 +1,49 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python - << 'PYEOF'
+import json
+data = {
+  "iteration": 16,
+  "candidates": [
+    {
+      "name": "payload_focus_demos",
+      "file": "agents/payload_focus_demos.py",
+      "hypothesis": "The frontier renders each of the k word-TF-IDF demos as its FULL input, so the corpus-constant task scaffold (measured here: a 639-char shared prefix + 53-char suffix = ~79% of the demo block) is repeated verbatim k times, diluting the model's attention with ~5.3k chars of non-discriminative boilerplate. Detecting that scaffold generically (longest prefix/suffix shared by all stored inputs) and stripping it so each demo is a payload->label pair only - while the retrieved SET/order, the reliability routing, the entire commit layer, and the full-input QUERY (which still carries the task framing + complete option set once) stay byte-identical - concentrates the demonstrations on discriminative content and improves reliable-path accuracy on the noisier held-out distribution. Distinct from dense_symptom_retrieval (-4), which also changed the retrieval vectors and removed the router/commit stack; here retrieval and commitment are untouched. Refuted if val < 96.0 (reasoning_recovery_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "reasoning_recovery_commit (router + word-TFIDF k-NN + content/off-manifold/NB commit gates + reasoning recovery)",
+      "components": ["prompt-architecture", "demonstration-compression", "shared-affix-detection", "boilerplate-stripping", "payload-focus", "retrieval-unchanged", "commit-layer-unchanged", "generation-changed"]
+    },
+    {
+      "name": "soft_consensus_commit",
+      "file": "agents/soft_consensus_commit.py",
+      "hypothesis": "Every frontier commit gate estimates neighbourhood support by a DISCRETE raw label COUNT over the k word neighbours (rival_sup = how many share label R; corroboration = label present; veto/fallback target = nearest word neighbour) - a coarse estimator that ignores how similar each neighbour is and sees only one retrieval view. Replacing it with a CONTINUOUS similarity-weighted, MULTI-VIEW consensus MASS (each neighbour contributes its cosine, summed per class over the union of word-TFIDF and char 3-5-gram-payload top-k) and using that mass uniformly for corroboration/rescue, rival eligibility, every override TARGET, and the off-manifold-veto + NB-posterior support guards - identifies the true class among supported neighbours better (LOO 0.76 vs 0.67 raw count; contested-case target 0.263 vs 0.184) and widens support recall (0.89->0.93), recovering commit-layer errors on the noisier held-out set. Generation is byte-identical (same word demos, same single LLM call), and the proven content margin-flip keeps its exact word-count firing floor so previously-correct flips are preserved. Distinct from cross_view_corroboration (binary char backer + discrete two-view fallback target); here the estimator itself is continuous, weighted, and unified across all gates. Refuted if val < 96.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "reasoning_recovery_commit (same retrieval/routing/generation; only the commit-layer support signal is replaced)",
+      "components": ["soft-consensus", "similarity-weighted-support", "multi-view-fusion", "char-ngram-payload-view", "continuous-support-mass", "union-supported-recall", "mass-based-target-selection", "off-manifold-rescue", "generation-unchanged", "count-floor-preserves-proven-flips"]
+    }
+  ]
+}
+path = r"logs/symptom_qwen8b_2x20/pending_eval.json"
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+print("wrote", path)
+print(json.dumps(data, indent=2)[:400])
+# re-read to confirm valid JSON
+json.load(open(path, encoding="utf-8"))
+print("\nVALID JSON confirmed")
+PYEOF
+
+description: Write pending_eval.json with both candidates
+
+--- output ---
+wrote logs/symptom_qwen8b_2x20/pending_eval.json
+{
+  "iteration": 16,
+  "candidates": [
+    {
+      "name": "payload_focus_demos",
+      "file": "agents/payload_focus_demos.py",
+      "hypothesis": "The frontier renders each of the k word-TF-IDF demos as its FULL input, so the corpus-constant task scaffold (measured here: a 639-char shared prefix + 53-char suffix = ~79% of the demo block) is repeated verbatim k times, diluting the model's attent
+
+VALID JSON confirmed

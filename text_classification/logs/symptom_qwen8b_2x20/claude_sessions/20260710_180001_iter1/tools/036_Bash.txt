@@ -1,0 +1,20 @@
+Bash
+
+command:
+echo "=== default python deps ===" && python -c "import litellm; print('default has litellm')" 2>&1 | tail -1
+echo "=== venv deps ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import litellm, openai_harmony, tenacity, numpy; print('venv: litellm+harmony+tenacity+numpy OK')" 2>&1 | tail -1
+echo "=== venv datasets ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import datasets; print('venv has datasets')" 2>&1 | tail -1
+echo "=== how meta_harness/benchmark invoke python ===" && grep -rn "s2d20venv\|Scripts/python\|sys.executable\|python.exe\|VIRTUAL_ENV\|-m text_classification" benchmark.py meta_harness.py 2>/dev/null | head -10
+
+description: Check litellm in both interpreters and how benchmark invokes python
+
+--- output ---
+=== default python deps ===
+ModuleNotFoundError: No module named 'litellm'
+=== venv deps ===
+venv: litellm+harmony+tenacity+numpy OK
+=== venv datasets ===
+venv has datasets
+=== how meta_harness/benchmark invoke python ===
+benchmark.py:141:            run_cmd = [sys.executable] + run_cmd[3:]
+meta_harness.py:124:    return [sys.executable] + args

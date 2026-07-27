@@ -1,0 +1,11 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "import numpy,sys; print('py',sys.version.split()[0],'numpy',numpy.__version__)" 2>&1 | tail -3; echo "--- venv? ---"; ls .venv/Scripts/python.exe 2>/dev/null && echo "venv python exists"
+
+description: Check plain python numpy
+
+--- output ---
+Exit code 2
+py 3.14.4 numpy 2.4.2
+--- venv? ---

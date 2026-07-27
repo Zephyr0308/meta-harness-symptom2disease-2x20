@@ -1,0 +1,127 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat >> _proto/router_full.py << 'PYEOF'
+
+print("\n\n########## CANDIDATE B ANALYSIS ##########")
+print("=== agreement between demo-answer and no-demo answer ===")
+agree=[r for r in rows if True]  # need actual preds; recompute quickly
+PYEOF
+cat > _proto/analyze_b.py << 'PYEOF'
+"""Analyze the reliable-consensus regime and demo/no-demo disagreement to design an
+exploration candidate distinct from the router."""
+import json, re, hashlib, os, math
+from collections import Counter
+from pathlib import Path
+import numpy as np
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+def load_jsonl(p): return [json.loads(l) for l in open(p,encoding="utf-8") if l.strip()]
+train=load_jsonl("data/symptom_diagnosis/train.jsonl"); val=load_jsonl("data/symptom_diagnosis/val.jsonl")
+TEMPLATE=("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n{q}\n\nPlease provide your reasoning and final diagnosis.")
+def make_input(q): return TEMPLATE.format(q=q)
+examples=[{"input":make_input(e["question"]),"target":e["answer"]} for e in train]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in examples]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(mat[r])
+    if nn>0: mat[r]/=nn
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(v); return v/nn if nn>0 else v
+def retrieve(q,k=8):
+    s=mat@vec(q); o=np.argsort(-s)[:k]; return [examples[i] for i in o],[float(s[i]) for i in o]
+def cpath(prompt,kw):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":kw}
+    return CACHE/(hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()+".json")
+def cached(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384}):
+        p=cpath(prompt,kw)
+        if p.exists(): return json.loads(p.read_text())["content"]
+    return None
+def ejf(text,field="final_answer",default=""):
+    for s in range(len(text)):
+        if text[s]!="{": continue
+        depth,pos,ins=1,s+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[s:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text); return m[-1] if m else default
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+LSET=list(dict.fromkeys([e["target"] for e in examples])); LNORM={norm(l):l for l in LSET}
+def snap(ans):
+    key=norm(ans)
+    if key in LNORM: return LNORM[key]
+    hits=[c for nl,c in LNORM.items() if nl and (nl in key or key in nl)]
+    return hits[0] if hits else ans.strip()
+PT=("Solve the problem below. The examples are the most relevant solved cases retrieved from past experience - the closest matches appear first. Use them as evidence.\n\n{examples_section}\n\n**Problem:**\n{input}\n\n**Instructions:**\n- Compare the problem to the retrieved cases and follow the pattern of the closest matches.\n- Think briefly, then commit to one answer.\n- \"final_answer\" must be a concise answer only (no explanation, no extra words).\n\n{{\"reasoning\": \"[your reasoning]\", \"final_answer\": \"[your answer]\"}}")
+def fmt(nb): return "\n\n".join(f"Q: {ex['input']}\nA: {ex['target']}" for ex in nb)
+NOMEM=("Answer the following question.\n\n{input}\n\n**Answer in this exact JSON format:**\n{{\n  \"reasoning\": \"[Your chain of thought / reasoning process]\",\n  \"final_answer\": \"[Your concise final answer here]\"\n}}\n")
+rows=[]
+for e in val:
+    qi=make_input(e["question"]); nb,sims=retrieve(qi,8)
+    fr=snap(ejf(cached(PT.format(examples_section=fmt(nb),input=qi)) or ""))
+    nm=snap(ejf(cached(NOMEM.format(input=qi)) or ""))
+    labels=[x["target"] for x in nb]; cnt=Counter(labels); mc=cnt.most_common()
+    plur_lab,plur=mc[0]
+    rows.append({"gt":e["answer"],"fr":fr,"nm":nm,"fr_ok":norm(fr)==norm(e["answer"]),
+                 "nm_ok":norm(nm)==norm(e["answer"]),"max_sim":sims[0],"plur":plur,
+                 "plur_lab":plur_lab,"model_is_plur":norm(fr)==norm(plur_lab),
+                 "plur_ok":norm(plur_lab)==norm(e["answer"])})
+# 1) demo vs no-demo agreement
+agree=[r for r in rows if norm(r["fr"])==norm(r["nm"])]
+dis=[r for r in rows if norm(r["fr"])!=norm(r["nm"])]
+print(f"agree: {len(agree)}/50  acc(frontier on agree)={sum(r['fr_ok'] for r in agree)}/{len(agree)}")
+print(f"disagree: {len(dis)}/50  frontier_right={sum(r['fr_ok'] for r in dis)} nodemo_right={sum(r['nm_ok'] for r in dis)} both_wrong={sum(1 for r in dis if not r['fr_ok'] and not r['nm_ok'])}")
+# 2) strong-consensus contradiction: model picks non-plurality under strong high-sim consensus
+print("\n=== strong-consensus deferral headroom (defer to plurality when plur>=P, max_sim>=S, model!=plurality) ===")
+for P in [4,5]:
+  for S in [0.60,0.65,0.70]:
+    fired=[r for r in rows if r["plur"]>=P and r["max_sim"]>=S and not r["model_is_plur"]]
+    gain=sum(1 for r in fired if r["plur_ok"] and not r["fr_ok"])
+    loss=sum(1 for r in fired if not r["plur_ok"] and r["fr_ok"])
+    print(f"  plur>={P} & max_sim>={S}: fires={len(fired)} gain={gain} loss={loss} net={gain-loss}")
+# show the fired cases at plur>=4,S>=0.60
+print("\n  detail plur>=4 & max_sim>=0.60 & model!=plurality:")
+for r in rows:
+    if r["plur"]>=4 and r["max_sim"]>=0.60 and not r["model_is_plur"]:
+        print(f"    GT={r['gt']!r:18} model={r['fr']!r:14} plurality={r['plur_lab']!r:14}(x{r['plur']}) sim={r['max_sim']:.2f} plur_ok={r['plur_ok']} fr_ok={r['fr_ok']}")
+PYEOF
+python _proto/analyze_b.py
+
+description: Analyze consensus deferral and demo/no-demo disagreement headroom
+
+--- output ---
+agree: 32/50  acc(frontier on agree)=27/32
+disagree: 18/50  frontier_right=14 nodemo_right=3 both_wrong=1
+
+=== strong-consensus deferral headroom (defer to plurality when plur>=P, max_sim>=S, model!=plurality) ===
+  plur>=4 & max_sim>=0.6: fires=5 gain=3 loss=2 net=1
+  plur>=4 & max_sim>=0.65: fires=5 gain=3 loss=2 net=1
+  plur>=4 & max_sim>=0.7: fires=3 gain=1 loss=2 net=-1
+  plur>=5 & max_sim>=0.6: fires=2 gain=0 loss=2 net=-2
+  plur>=5 & max_sim>=0.65: fires=2 gain=0 loss=2 net=-2
+  plur>=5 & max_sim>=0.7: fires=2 gain=0 loss=2 net=-2
+
+  detail plur>=4 & max_sim>=0.60 & model!=plurality:
+    GT='bronchial asthma' model='pneumonia'    plurality='bronchial asthma'(x4) sim=0.66 plur_ok=True fr_ok=False
+    GT='migraine'         model='migraine'     plurality='hypertension'(x5) sim=0.79 plur_ok=False fr_ok=True
+    GT='bronchial asthma' model='pneumonia'    plurality='bronchial asthma'(x4) sim=0.79 plur_ok=True fr_ok=False
+    GT='bronchial asthma' model='pneumonia'    plurality='bronchial asthma'(x4) sim=0.68 plur_ok=True fr_ok=False
+    GT='pneumonia'        model='pneumonia'    plurality='bronchial asthma'(x5) sim=0.79 plur_ok=False fr_ok=True

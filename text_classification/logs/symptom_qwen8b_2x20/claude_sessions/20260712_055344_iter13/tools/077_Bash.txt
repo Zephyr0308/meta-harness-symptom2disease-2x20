@@ -1,0 +1,19 @@
+Bash
+
+command:
+rm -rf /tmp/proto && echo "prototypes deleted" && cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== final file check ===" && ls -la agents/content_posterior_commit.py agents/agreement_gated_arbitration.py && echo "=== unique MemorySystem subclass per file ===" && grep -n "class.*MemorySystem" agents/content_posterior_commit.py agents/agreement_gated_arbitration.py && echo "=== pending_eval.json ===" && cat logs/symptom_qwen8b_2x20/pending_eval.json | python -c "import sys,json;d=json.load(sys.stdin);print('iteration',d['iteration']);[print(' -',c['name'],c['axis'],'base='+c['base_system']) for c in d['candidates']]"
+
+description: Clean up prototypes and final verification
+
+--- output ---
+prototypes deleted
+=== final file check ===
+-rw-r--r-- 1 fader 197609 25520 Jul 12 13:49 agents/agreement_gated_arbitration.py
+-rw-r--r-- 1 fader 197609 26143 Jul 12 13:43 agents/content_posterior_commit.py
+=== unique MemorySystem subclass per file ===
+agents/content_posterior_commit.py:99:class ContentPosteriorCommit(MemorySystem):
+agents/agreement_gated_arbitration.py:93:class AgreementGatedArbitration(MemorySystem):
+=== pending_eval.json ===
+iteration 13
+ - content_posterior_commit exploitation base=content_offmanifold_commit
+ - agreement_gated_arbitration exploration base=content_offmanifold_commit

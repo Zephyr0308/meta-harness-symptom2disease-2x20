@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '1,120p' data/loaders.py | grep -n "symptom\|def load\|prompt\|input\|question\|target\|Possible\|DIAGNOSIS" | head -40
+
+description: Find symptom loader prompt construction
+
+--- output ---
+43:def load_mce_dataset(
+51:        "Symptom2Disease": _load_symptom2disease,
+62:        prompt = f"""You are an expert domain problem solver.
+70:Question: {example["question"]}
+78:                "input": prompt,
+79:                "target": example["target"],
+80:                "raw_question": example["question"],
+91:        prompt = f"""You are an expert organic chemist specializing in retrosynthesis analysis.
+94:{example["question"]}

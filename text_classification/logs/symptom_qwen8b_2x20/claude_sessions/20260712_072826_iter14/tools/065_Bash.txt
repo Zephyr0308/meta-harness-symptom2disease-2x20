@@ -1,0 +1,89 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/val/check.py << 'PYEOF'
+import sys, os, json, hashlib, random
+sys.path.insert(0, "/tmp/val/stubs")                       # stub heavy imports
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")  # package root
+
+ROOT = r"<LOCAL_REPO>\reference_examples\text_classification"
+CACHE = os.path.expanduser("~/.cache/text-classification/litellm")
+TEMPLATE = '''You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis.'''
+
+def load_split(split):
+    out=[]
+    for line in open(os.path.join(ROOT,"data","symptom_diagnosis",split+".jsonl"),encoding="utf-8"):
+        line=line.strip()
+        if line:
+            d=json.loads(line); out.append({"input":TEMPLATE.format(q=d["question"]),"target":d["answer"]})
+    return out
+def splits():
+    tr=load_split("train"); va=load_split("val")
+    random.Random(42).shuffle(tr); random.Random(42).shuffle(va); return tr[:200], va[:50]
+
+def cache_key(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+
+class CacheLLM:
+    def __init__(self): self.miss=0
+    def __call__(self, prompt):
+        p=os.path.join(CACHE, cache_key(prompt)+".json")
+        if not os.path.exists(p): self.miss+=1; return '{"final_answer":"","reasoning":""}'
+        return json.loads(open(p,encoding="utf-8").read())["content"]
+
+def norm(s):
+    import re; s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+
+def run(mod, cls):
+    m=__import__(mod, fromlist=[cls]); C=getattr(m,cls)
+    llm=CacheLLM(); agent=C(llm=llm)
+    agent.set_state(open(os.path.join(ROOT,"logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/memory.json"),encoding="utf-8").read())
+    tr,va=splits()
+    ok=0; errs=[]; modes={}
+    for i,ex in enumerate(va):
+        pred,meta=agent.predict(ex["input"]); c=norm(pred)==norm(ex["target"]); ok+=c
+        mo=meta.get("resolution"); modes[mo]=modes.get(mo,0)+1
+        if not c: errs.append((i,ex["target"],pred,mo))
+    print(f"{cls}: {ok}/{len(va)}  cache_miss={llm.miss}  modes={modes}")
+    print("   errors:",errs)
+
+run("text_classification.agents.reasoning_corroborated_commit","ReasoningCorroboratedCommit")
+run("text_classification.agents.reasoning_recovery_commit","ReasoningRecoveryCommit")
+# sanity: frontier reproduces 48/50
+run("text_classification.agents.content_posterior_commit","ContentPosteriorCommit")
+PYEOF
+cd /tmp/val && python check.py
+
+description: Validate both real agent files end-to-end against cache
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\val\check.py", line 62, in <module>
+    run("text_classification.agents.reasoning_corroborated_commit","ReasoningCorroboratedCommit")
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<LOCAL_USER>\AppData\Local\Temp\val\check.py", line 50, in run
+    m=__import__(mod, fromlist=[cls]); C=getattr(m,cls)
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'

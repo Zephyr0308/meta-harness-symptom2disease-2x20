@@ -1,0 +1,17 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_5.md [ERROR]
+
+replace_all: False
+old_string:
+Dataset: Symptom2Disease (22-class). Frontier entering iter5: guarded_commit_retrieval
+84.0% (word TF-IDF cosine k-NN, k=8, flat nearest-first full-text demos + a guarded
+output-commitment layer). Iter4 predicted retrieval SCORING was the next lever
+(offline LOO nearest-neighbour label acc 0.70->0.76).
+
+new_string:
+Dataset: Symptom2Disease (22-class). Frontier entering iter5: guarded_commit_retrieval
+84.0% (word TF-IDF k-NN, k=8, flat nearest-first full-text demos + guarded output
+layer). Iter4 predicted retrieval SCORING was the next lever (LOO label acc 0.70->0.76).
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

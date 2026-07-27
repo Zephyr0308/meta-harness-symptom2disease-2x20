@@ -1,0 +1,20 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+            "cross_view": mode in ("cross-view", "veto") and bool(char_labels),
+        }
+
+new_string:
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+            "panel_rescue": mode == "panel-rescue",
+            "char_backed": mode in ("panel-rescue", "veto") and bool(char_labels),
+            "cen_backed": mode in ("panel-rescue", "veto") and bool(cen_labels),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

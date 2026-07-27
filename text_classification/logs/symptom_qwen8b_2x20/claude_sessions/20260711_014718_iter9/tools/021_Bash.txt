@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; PYTHONPATH=".." ../../s2d20venv/Scripts/python.exe -c "from text_classification.agents.retrieval_reliability_router import RetrievalReliabilityRouter; print('router import OK')" 2>&1 | tail -3
+
+description: Test import with correct PYTHONPATH
+
+--- output ---
+router import OK

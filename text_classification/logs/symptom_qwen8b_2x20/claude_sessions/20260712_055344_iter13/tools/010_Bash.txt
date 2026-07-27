@@ -1,0 +1,65 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease" && echo "=== content_offmanifold val ===" && cat content_offmanifold_commit/qwen3-8b/val.json && echo "" && echo "=== symptom_profile val ===" && cat symptom_profile_commit/qwen3-8b/val.json && echo "" && echo "=== router val ===" && cat retrieval_reliability_router/qwen3-8b/val.json
+
+description: Read val.json for top systems
+
+--- output ---
+=== content_offmanifold val ===
+{
+  "accuracy": 0.96,
+  "correct": 48,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/content_offmanifold_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-12T13:18:44.469622",
+  "runtime_seconds": 0.32,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}
+=== symptom_profile val ===
+{
+  "accuracy": 0.94,
+  "correct": 47,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/symptom_profile_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T11:01:03.217301",
+  "runtime_seconds": 0.4,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}
+=== router val ===
+{
+  "accuracy": 0.9,
+  "correct": 45,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/retrieval_reliability_router.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T08:33:05.910472",
+  "runtime_seconds": 0.43,
+  "memory_context_chars": 6030,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_tokens": 0,
+  "llm_total_tokens": 0
+}

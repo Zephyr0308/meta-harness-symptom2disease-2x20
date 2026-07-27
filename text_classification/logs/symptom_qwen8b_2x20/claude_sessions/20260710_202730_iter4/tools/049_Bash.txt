@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cp agents/guarded_commit_retrieval.py agents/dense_symptom_retrieval.py && echo copied && grep -n "raw_question\|def _build_index\|def _retrieve\|def _format\|class \|MAX_CHARS\|def __init__\|_index_n = -1\|self._mat: np" agents/dense_symptom_retrieval.py | head -40
+
+description: Copy guarded_commit as base for candidate 2 and locate edit points
+
+--- output ---
+copied
+52:MAX_CHARS = 30000
+56:class GuardedCommitRetrieval(MemorySystem):
+59:    def __init__(self, llm: LLMCallable, k: int = 8):
+68:        self._index_n = -1
+71:        self._mat: np.ndarray | None = None
+77:    def _build_index(self) -> None:
+112:    def _retrieve(self, query: str) -> list[dict[str, str]]:
+120:    def _format(self, neighbors: list[dict[str, str]]) -> str:
+123:            question = ex.get("raw_question", ex["input"])
+125:            if total + len(part) > MAX_CHARS:
+210:            if "raw_question" in r:
+211:                ex["raw_question"] = r["raw_question"]
+239:        self._index_n = -1

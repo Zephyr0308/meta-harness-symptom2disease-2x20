@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "--- how meta_harness/benchmark invoke python ---"; grep -rn "uv run\|sys.executable\|subprocess\|python -m\|\.venv\|VIRTUAL_ENV" meta_harness.py benchmark.py 2>/dev/null | head -20; echo "--- search uv.exe broadly ---"; find "<LOCAL_USER>" -maxdepth 5 -iname "uv.exe" 2>/dev/null | head; echo "--- any python.exe under a venv/Scripts with litellm ---"; find "<LOCAL_USER>" -maxdepth 6 -path "*Scripts/python.exe" 2>/dev/null | head
+
+description: Find how harness runs python and locate uv/venv
+
+--- output ---
+--- how meta_harness/benchmark invoke python ---
+meta_harness.py:6:    uv run python meta_harness.py --iterations 20 --fresh
+meta_harness.py:7:    uv run python meta_harness.py --iterations 10 --run-name my-run
+meta_harness.py:15:import subprocess
+meta_harness.py:106:    """Wraps subprocess.run; returns CompletedProcess with returncode=124 on timeout."""
+meta_harness.py:108:        return subprocess.run(
+meta_harness.py:111:    except subprocess.TimeoutExpired:
+meta_harness.py:112:        return subprocess.CompletedProcess(
+meta_harness.py:124:    return [sys.executable] + args
+benchmark.py:90:    run_cmd, run_env = _prepare_subprocess(cmd)
+benchmark.py:102:            proc = await asyncio.create_subprocess_exec(
+benchmark.py:105:                stderr=asyncio.subprocess.STDOUT,
+benchmark.py:122:def _prepare_subprocess(cmd: list[str]) -> tuple[list[str], dict[str, str]]:
+benchmark.py:154:            run_cmd = [sys.executable] + run_cmd[3:]
+--- search uv.exe broadly ---
+--- any python.exe under a venv/Scripts with litellm ---
+<LOCAL_REPO>/s2d20venv/Scripts/python.exe
+<LOCAL_USER>/Desktop/ai/agent项目/.venv/Scripts/python.exe
+<LOCAL_USER>/hf-cuda/Scripts/python.exe

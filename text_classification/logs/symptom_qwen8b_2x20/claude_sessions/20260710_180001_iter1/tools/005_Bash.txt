@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== logs top-level ===" && ls logs/ 2>/dev/null && echo "=== memory_system.py ===" && ls *.py 2>/dev/null && echo "=== package dir ===" && find . -maxdepth 2 -name "memory_system.py" 2>/dev/null && find . -maxdepth 2 -name "llm.py" 2>/dev/null
+
+description: Find memory_system.py and llm.py
+
+--- output ---
+=== logs top-level ===
+dryrun
+round_control
+smoke
+symptom_qwen8b_2x20
+wrapper_bare_smoke
+wrapper_smoke
+wrapper_smoke_utf8
+=== memory_system.py ===
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+=== package dir ===
+./memory_system.py
+./llm.py

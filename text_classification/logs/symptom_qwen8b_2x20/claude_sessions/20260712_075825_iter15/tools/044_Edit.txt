@@ -1,0 +1,76 @@
+Edit: agents\cross_view_corroboration.py
+
+replace_all: False
+old_string:
+"""Reasoning-Recovery Commit - mine the reasoning trace to salvage degraded generations.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF k-NN selection, the
+reliability gate that drops demonstrations on the low-signal tail, the standard demo
+prompt, the pairwise log-odds margin-flip, the content off-manifold veto, and the
+Naive-Bayes posterior gate. When the model returns a clean, retrieval-corroborated,
+on-manifold answer, this system behaves EXACTLY like the frontier. The generation is
+unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: USE THE MODEL'S REASONING TRACE AS A RECOVERY ORACLE ON
+THE DEGRADED-GENERATION BRANCHES. The frontier's commit layer handles non-confident
+outputs with retrieval-only heuristics that ignore the reasoning the model already wrote:
+an off-vocabulary / unusable final_answer falls back to the nearest-neighbour plurality;
+a hedged multi-label answer is disambiguated by retrieval order; and a snapped answer
+with zero neighbour support is vetoed to the nearest precedent. In all three cases the
+model's reasoning field typically NAMES the intended answer - a far better signal than
+a nearest-neighbour guess. This system parses the labels the model names in its reasoning
+(its self-generated differential) and consults that set precisely on those degraded
+branches, disjoint from the confident content-flip path:
+
+  * UNUSABLE GENERATION: if the final_answer maps to no learned label but the reasoning
+    names one or more, commit the named label with the most neighbourhood support (the
+    model's own stated answer) instead of the nearest-precedent plurality.
+  * HEDGED ANSWER: when a multi-label answer has no retrieval-corroborated candidate,
+    prefer a candidate the reasoning actually named over blind retrieval order.
+  * RETRIEVAL OFF-MANIFOLD: keep a confident answer that no neighbour supports only when
+    the reasoning names THAT label and no other (the model is unambiguous), rather than
+    overriding a correct rare-class answer that the small store simply failed to retrieve.
+
+The confident model-mode path and all content gates are untouched, so proven fixes are
+preserved; the recovery only replaces retrieval-only guesses on outputs the frontier was
+already unsure about. No extra LLM calls - the reasoning is read from the same response.
+General: labels are matched by their learned surface forms, nothing dataset-specific.
+"""
+
+new_string:
+"""Cross-View Corroboration - a second, independent retrieval view corroborates commitment.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / router frontier and
+keeps the GENERATION byte-for-byte: demonstrations are still the word-TF-IDF k nearest
+cases in nearest-first order, the reliability gate and its routing are unchanged, and the
+demo prompt is identical - so the model's single call and its output are exactly as on the
+frontier and the confident path cannot regress. All content-flip gates (pairwise log-odds
+margin-flip, off-manifold veto, Naive-Bayes posterior) also stay UNCHANGED and continue to
+use the word neighbourhood, so every proven flip is preserved.
+
+Novel mechanism vs the frontier: a SECOND, STRUCTURALLY INDEPENDENT retrieval view -
+character 3-5-gram TF-IDF over the boilerplate-stripped payload - is consulted purely as a
+CORROBORATION channel, and the two views must AGREE (query-by-committee over retrieval
+structures) before the commit layer overrides the model:
+
+  * CROSS-VIEW RESCUE: the frontier's off-manifold veto overrides a confident answer A that
+    NO word-neighbour supports, deferring to the nearest precedent. But the word view is a
+    single noisy retriever; when the independent char view DOES back A, A is corroborated
+    by a second structure and is KEPT, instead of overriding a correct rare-class pick the
+    word view simply failed to surface. (Leave-one-out over the 200-case store: the char
+    view holds the true class for 8 cases the word top-8 misses, vs 3 the other way.)
+  * CONSENSUS VETO TARGET: when A genuinely is off-manifold in BOTH views and a veto/
+    fallback is unavoidable, the target prefers a class the two views AGREE on (a
+    cross-view consensus precedent) over the word view's nearest label alone.
+
+Every override still requires the model's answer to be uncorroborated; the change only ADDS
+a second chance to corroborate it and makes the unavoidable fallbacks more grounded. Flips
+toward a rival are untouched. No extra LLM calls; the char view is built from the store.
+Why it is principled and general: char n-grams over the generically-detected payload are a
+standard fuzzy-lexical retriever, disjoint from whole-word cosine; nothing is dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\cross_view_corroboration.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+from collections import Counter
+path='logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl'
+types=Counter()
+rows=[]
+for line in open(path,encoding='utf-8'):
+    d=json.loads(line)
+    types[d.get('type')]+=1
+    rows.append(d)
+print('TYPES:', dict(types))
+# show keys for each type
+seen=set()
+for d in rows:
+    t=d.get('type')
+    if t not in seen:
+        seen.add(t)
+        print(t, '->', list(d.keys()))
+"
+
+description: Analyze log.jsonl record types
+
+--- output ---
+TYPES: {'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+meta -> ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+train_batch -> ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+checkpoint -> ['type', 't', 'step', 'memory_state']
+val_epoch -> ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+done -> ['type', 't', 'train_acc', 'train_correct', 'train_total', 'val_acc', 'test_acc', 'runtime_seconds', 'memory_context_chars', 'llm_calls', 'llm_input_tokens', 'llm_output_tokens']

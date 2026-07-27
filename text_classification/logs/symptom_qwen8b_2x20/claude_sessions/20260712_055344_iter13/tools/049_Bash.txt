@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== llm.py imports ===" && grep -nE "^(import|from) " llm.py | head -30 && echo "=== memory_system.py imports ===" && grep -nE "^(import|from) " memory_system.py | head
+
+description: List third-party imports of llm.py and memory_system.py
+
+--- output ---
+=== llm.py imports ===
+6:import hashlib
+7:import json
+8:import logging
+9:import os
+10:import threading
+11:from concurrent.futures import ThreadPoolExecutor, as_completed
+12:from pathlib import Path
+13:from typing import Any, Protocol
+15:from litellm import completion as litellm_completion
+16:from litellm import completion_cost, token_counter
+17:from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+18:from tenacity import (
+=== memory_system.py imports ===
+3:import hashlib
+4:import json
+5:import re
+6:import threading
+7:from abc import ABC, abstractmethod
+8:from typing import Any
+10:from .llm import LLMCallable

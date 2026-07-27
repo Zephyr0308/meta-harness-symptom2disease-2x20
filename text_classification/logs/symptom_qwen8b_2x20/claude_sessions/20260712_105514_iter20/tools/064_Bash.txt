@@ -1,0 +1,52 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; echo "===imports==="; "$PY" -c "from text_classification.agents.discriminative_rescue_commit import *; from text_classification.agents.content_recovered_commit import *; print('BOTH IMPORT OK')" 2>&1 | tail -3
+cat > /tmp/verify_both.py << 'PYEOF'
+import json, sys, hashlib, os
+from pathlib import Path
+from collections import Counter
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.discriminative_rescue_commit import DiscriminativeRescueCommit
+from text_classification.agents.content_recovered_commit import ContentRecoveredCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+val=[json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+inp0=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PRE=lcp(inp0); SUF=lcp([x[::-1] for x in inp0])[::-1]
+def ck(p): return hashlib.sha256(json.dumps({"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":{"temperature":0.0,"max_tokens":4096}},sort_keys=True,default=str).encode()).hexdigest()
+def mk_llm():
+    miss=[0]
+    def llm(p):
+        f=CACHE/f"{ck(p)}.json"
+        if f.exists(): return json.loads(f.read_text(encoding="utf-8"))["content"]
+        miss[0]+=1; return '{"reasoning":"MISS","final_answer":"MISS"}'
+    return llm,miss
+for name,Cls in [("discriminative_rescue_commit",DiscriminativeRescueCommit),("content_recovered_commit",ContentRecoveredCommit)]:
+    llm,miss=mk_llm()
+    S=Cls(llm); S.set_state(json.dumps({"examples":examples,"k":8})); nm=S._norm
+    correct=0; modes=Counter()
+    for ex in val:
+        inp=PRE+ex["question"]+SUF; pred,meta=S.predict(inp); modes[meta["resolution"]]+=1
+        correct+= nm(pred)==nm(ex["answer"])
+    new=[m for m in modes if m in ("disc-rescue","hedge-disc","unusable-disc")]
+    print(f"{name}: {correct}/50  miss={miss[0]}  modes={dict(modes)}")
+    print(f"    new-mechanism branches fired on val: {[(m,modes[m]) for m in new] or 'NONE (val-inert -> safe)'}")
+PYEOF
+"$PY" /tmp/verify_both.py 2>&1 | tail -8
+
+description: Validate imports and reconstruct-verify both candidates hold 48/50
+
+--- output ---
+===imports===
+BOTH IMPORT OK
+discriminative_rescue_commit: 48/50  miss=0  modes={'model': 36, 'no-demo': 9, 'profile-flip': 4, 'fallback': 1}
+    new-mechanism branches fired on val: NONE (val-inert -> safe)
+content_recovered_commit: 48/50  miss=0  modes={'model': 36, 'no-demo': 9, 'profile-flip': 4, 'fallback': 1}
+    new-mechanism branches fired on val: NONE (val-inert -> safe)
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

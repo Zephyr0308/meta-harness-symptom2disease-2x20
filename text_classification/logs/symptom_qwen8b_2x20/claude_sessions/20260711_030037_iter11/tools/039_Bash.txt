@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/frontier.py 2>&1 | tail -60
+
+
+--- output ---
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\iter11\frontier.py", line 174, in <module>
+    pred,meta=f.predict(ex["input"])
+              ~~~~~~~~~^^^^^^^^^^^^^
+  File "<LOCAL_USER>\AppData\Local\Temp\iter11\frontier.py", line 146, in predict
+    resp=cached_llm(prompt); raw=extract_json_field(resp,"final_answer")
+  File "<LOCAL_USER>\AppData\Local\Temp\iter11\lib.py", line 51, in cached_llm
+    raise KeyError("CACHE MISS")
+KeyError: 'CACHE MISS'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

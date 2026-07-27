@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+sed -i 's#/tmp/iter7/recon_records.json#str(Path(__file__).parent / "recon_records.json")#' /tmp/iter7/recon.py
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+"$VENV" /tmp/iter7/recon.py 2>&1 | grep -vE "Warning|warn|Deprecat" | sed -n '4,80p'
+
+description: Rerun reconstruction and print errors
+
+--- output ---
+SyntaxError: invalid syntax. Is this intended to be part of the string?

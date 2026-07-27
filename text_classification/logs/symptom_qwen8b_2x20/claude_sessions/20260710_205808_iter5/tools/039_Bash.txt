@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== py_compile ==="; python -m py_compile agents/bm25_commit_retrieval.py agents/subword_ngram_retrieval.py && echo "SYNTAX OK"; echo "=== check no leftover GuardedCommit refs ==="; grep -n "GuardedCommitRetrieval\|self._mat\b" agents/subword_ngram_retrieval.py | head; grep -rn "raw_answer\|_resolve\|_snap" agents/bm25_commit_retrieval.py | wc -l
+
+description: Syntax-check both files and check for leftover references
+
+--- output ---
+=== py_compile ===
+SYNTAX OK
+=== check no leftover GuardedCommit refs ===
+74:        self._mat: np.ndarray | None = None
+127:        self._mat = mat
+141:            if self._mat is None or self._index_n != len(self.examples):
+149:        sims = self._mat @ self._vectorize(query)
+271:        self._mat = None
+7

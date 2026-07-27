@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python /tmp/recon_val.py 2>&1 | tail -60
+
+description: Run reconstruction with uv environment
+timeout: 180000
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found

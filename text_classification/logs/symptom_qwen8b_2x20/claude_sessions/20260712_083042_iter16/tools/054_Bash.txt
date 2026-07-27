@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== venvs ==="; ls -d .venv ../.venv ../../.venv 2>/dev/null; find . -maxdepth 2 -name "python.exe" 2>/dev/null | head; echo "=== uv common locations ==="; ls "$USERPROFILE/.local/bin/" 2>/dev/null | grep -i uv; ls "$LOCALAPPDATA/uv/" 2>/dev/null; python -c "import litellm" 2>&1 | head -1; echo "=== pip list litellm/numpy ==="; python -m pip show litellm 2>/dev/null | head -2 || echo "no litellm in base python"
+
+description: Search for venv and litellm availability
+
+--- output ---
+=== venvs ===
+=== uv common locations ===
+cache
+Traceback (most recent call last):
+=== pip list litellm/numpy ===

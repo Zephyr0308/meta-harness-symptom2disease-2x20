@@ -1,0 +1,34 @@
+Bash
+
+command:
+mkdir -p /tmp/val/stubs && cd /tmp/val/stubs
+cat > litellm.py << 'EOF'
+def completion(*a, **k): raise RuntimeError("offline stub: no network")
+def completion_cost(*a, **k): return 0.0
+def token_counter(*a, **k): return 0
+EOF
+cat > openai_harmony.py << 'EOF'
+class HarmonyEncodingName:
+    HARMONY_GPT_OSS = "x"
+class Role:
+    ASSISTANT = "assistant"
+def load_harmony_encoding(*a, **k): return None
+EOF
+cat > tenacity.py << 'EOF'
+def retry(*a, **k):
+    def deco(f): return f
+    return deco
+def retry_if_exception(*a, **k): return 0
+def stop_after_attempt(*a, **k): return 0
+def wait_exponential(*a, **k): return 0
+def wait_random(*a, **k): return 0
+EOF
+echo "stubs written:"; ls
+
+description: Create stub modules for heavy imports
+
+--- output ---
+stubs written:
+litellm.py
+openai_harmony.py
+tenacity.py

@@ -1,0 +1,45 @@
+Edit: agents\calibrated_content_override.py
+
+replace_all: False
+old_string:
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) NEW holistic NB content-posterior gate - fires only when the
+                    # pairwise gate declined, so the frontier's repairs are preserved.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+
+new_string:
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) frontier's holistic generative NB content-posterior gate.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+                    else:
+                        # 3) NEW calibrated discriminative override - fires LAST, only when
+                        # the proven gates declined, so every proven fix is preserved and the
+                        # override only adds calibrated (~1.0-LOO) content corrections.
+                        flipped, gate_info = self._content_override_gate(
+                            final, neighbors, input
+                        )
+                        if gate_info is not None:
+                            final = flipped
+                            mode = "disc-override"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\calibrated_content_override.py has been updated successfully. (file state is current in your context — no need to Read it back)

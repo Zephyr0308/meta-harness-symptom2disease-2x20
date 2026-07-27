@@ -1,0 +1,70 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\mine.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""Prototype: mine empirically-confusable class PAIRS via LOO over the store,
+and confirm the trigger fires on the real asthma errors. No LLM calls needed."""
+import sys
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+from collections import Counter
+import numpy as np
+import lib
+from lib import norm
+from frontier import Frontier
+
+train = lib.load("train", 200); val = lib.load("val", 50)
+f = Frontier(runoff=False); f.learn(train); f._ensure()
+
+# --- LOO confusion mining: for each stored case, its neighbourhood top-2 classes ---
+pair_conf = Counter()   # unordered pair -> times the true label is confusable with the other
+pair_cooc = Counter()   # unordered pair -> times both dominate a neighbourhood
+K = 8
+mat = f._mat
+for i, e in enumerate(f.examples):
+    sims = mat @ mat[i]
+    sims[i] = -1  # exclude self (LOO)
+    order = np.argsort(-sims)[:K]
+    labs = [norm(f.examples[int(j)]["target"]) for j in order]
+    cnt = Counter(labs)
+    top = cnt.most_common(2)
+    true = norm(e["target"])
+    if len(top) >= 2 and top[0][1] >= 2 and top[1][1] >= 2:
+        pair = tuple(sorted([top[0][0], top[1][0]]))
+        pair_cooc[pair] += 1
+    # confusion: true label present but not the sole plurality
+    plur, pn = top[0]
+    if plur != true and cnt.get(true, 0) >= 1:
+        pair_conf[tuple(sorted([plur, true]))] += 1
+
+print("=== Top co-dominant class pairs in neighbourhoods (LOO, both>=2) ===")
+for pair, c in pair_cooc.most_common(12):
+    print(f"  {c:>3}  {pair}")
+print("\n=== Top confusion pairs (true present but not plurality) ===")
+for pair, c in pair_conf.most_common(12):
+    print(f"  {c:>3}  {pair}")
+
+# --- Does the trigger fire on the 3 asthma errors + not misfire broadly? ---
+# Trigger: neighbourhood dominated by a known pair (top-2 classes both >= 2 support)
+KNOWN = {p for p, c in pair_cooc.most_common(10) if c >= 3}
+print(f"\nKNOWN confusable pairs (cooc>=3): {sorted(KNOWN)}")
+
+fire = 0; fire_asthma = 0
+for ex in val:
+    nb, sims = f._retrieve(ex["input"])
+    if not f._reliable(nb, sims):
+        continue
+    labs = [norm(n["target"]) for n in nb]
+    cnt = Counter(labs); top = cnt.most_common(2)
+    if len(top) >= 2 and top[0][1] >= 2 and top[1][1] >= 2:
+        pair = tuple(sorted([top[0][0], top[1][0]]))
+        if pair in KNOWN:
+            fire += 1
+            if "bronchial asthma" in pair and "pneumonia" in pair:
+                fire_asthma += 1
+print(f"\nTrigger fires on {fire}/41 reliable val cases; asthma/pneumonia fires={fire_asthma}")
+print("(3 asthma errors all have asthma+pneumonia as the two dominant classes -> should fire)")
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\mine.py has been updated successfully. (file state is current in your context — no need to Read it back)

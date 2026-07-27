@@ -1,0 +1,44 @@
+Read: agents\symptom_profile_commit.py
+
+offset: 425
+limit: 55
+
+--- output ---
+425	            "top_sim": round(sims[0], 4) if sims else None,
+426	            "num_retrieved": len(neighbors),
+427	        }
+428	
+429	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+430	        for r in batch_results:
+431	            ex = {"input": r["input"], "target": r["ground_truth"]}
+432	            if "raw_question" in r:
+433	                ex["raw_question"] = r["raw_question"]
+434	            self.examples.append(ex)
+435	            lab = r["ground_truth"]
+436	            nlab = self._norm(lab)
+437	            if nlab not in self._label_norm:
+438	                self._labels.append(lab)
+439	                self._label_norm[nlab] = lab
+440	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+441	
+442	    def get_context_length(self) -> int:
+443	        return len(self._format(self.examples[: self.k]))
+444	
+445	    def get_state(self) -> str:
+446	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+447	
+448	    def set_state(self, state: str) -> None:
+449	        data = json.loads(state)
+450	        self.examples = data.get("examples", [])
+451	        self.k = data.get("k", self.k)
+452	        self._labels = []
+453	        self._label_norm = {}
+454	        for e in self.examples:
+455	            lab = e["target"]
+456	            nlab = self._norm(lab)
+457	            if nlab not in self._label_norm:
+458	                self._labels.append(lab)
+459	                self._label_norm[nlab] = lab
+460	        self._mat = None
+461	        self._index_n = -1
+462	

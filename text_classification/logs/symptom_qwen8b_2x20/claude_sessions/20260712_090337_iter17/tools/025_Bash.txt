@@ -1,0 +1,130 @@
+Bash
+
+command:
+cat > /tmp/proto17/loo3.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+MEM="<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+ex=json.load(open(MEM,encoding='utf-8'))['examples']
+N=len(ex); inputs=[e['input'] for e in ex]; labels=[e['target'] for e in ex]
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WS=re.compile(r"\s+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def common_affix(strs):
+    lo,hi=min(strs),max(strs); i=0
+    while i<len(lo) and lo[i]==hi[i]: i+=1
+    pre=lo[:i]; rlo,rhi=lo[::-1],hi[::-1]; j=0
+    while j<len(rlo) and rlo[j]==rhi[j]: j+=1
+    return pre,(lo[len(lo)-j:] if j else "")
+PRE,SUF=common_affix(inputs)
+def payload(t):
+    p=t
+    if PRE and p.startswith(PRE): p=p[len(PRE):]
+    if SUF and p.endswith(SUF): p=p[:len(p)-len(SUF)]
+    return p.strip() or t
+def ctok(t):
+    s=WS.sub(" ",t.lower()); g=[]
+    for n in range(3,6): g+= [s[i:i+n] for i in range(len(s)-n+1)]
+    return g
+def build(texts,tokf):
+    toks=[tokf(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    M=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): M[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(M[r])
+        if nr>0: M[r]/=nr
+    return M
+W=build(inputs,tok); P=build([payload(t) for t in inputs],tok); C=build([payload(t) for t in inputs],ctok)
+labN=np.array(labels); classes=sorted(set(labels)); K=8
+simW=W@W.T; np.fill_diagonal(simW,-1)
+simC=C@C.T; np.fill_diagonal(simC,-1)
+nbr=[np.argsort(-simW[i])[:K] for i in range(N)]
+cls_sum={c:np.zeros(P.shape[1],dtype=np.float32) for c in classes}; cls_cnt={c:0 for c in classes}
+for i in range(N): cls_sum[labels[i]]+=P[i]; cls_cnt[labels[i]]+=1
+def cen(i):
+    out={}
+    for c in classes:
+        s=cls_sum[c].copy(); n=cls_cnt[c]
+        if labels[i]==c: s=s-P[i]; n-=1
+        if n<=0: out[c]=None; continue
+        v=s/n; nr=np.linalg.norm(v); out[c]=v/nr if nr>0 else v
+    return out
+SIM_FLOOR=0.62; FLAT=0.25
+
+# ---- Router regime breakdown ----
+from collections import defaultdict
+reg=defaultdict(lambda:[0,0,0,0,0])  # count, nearest-correct, plurality-correct, centroidsupp-correct, true-in-nbhd
+for i in range(N):
+    order=nbr[i]; nl=labN[order]; sims=simW[i][order]; cnt=Counter(nl)
+    top_frac=max(cnt.values())/K; flat=top_frac<=FLAT; weak=sims[0]<SIM_FLOOR
+    key=("flat" if flat else "peak")+("+weak" if weak else "+strong")
+    cn=cen(i); scores={c:float(P[i]@cn[c]) for c in classes if cn[c] is not None}
+    supported=[c for c in cnt]
+    csupp=max(supported,key=lambda c:scores.get(c,-9))
+    mx=max(cnt.values()); plab=next(l for l in nl if cnt[l]==mx)
+    r=reg[key]; r[0]+=1
+    r[1]+= (nl[0]==labels[i]); r[2]+= (plab==labels[i]); r[3]+= (csupp==labels[i]); r[4]+= (labels[i] in cnt)
+print("[ROUTER REGIMES]  regime: n | nearest-acc plurality-acc centroid-among-supported-acc  true-in-nbhd")
+for k,v in sorted(reg.items()):
+    n=v[0]; print(f"  {k:12s}: {n:3d} | near={v[1]/n:.2f} plur={v[2]/n:.2f} cen-supp={v[3]/n:.2f}  recall={v[4]/n:.2f}")
+
+# ---- OFF-MANIFOLD rescue oracle comparison (true NOT in word top-8) ----
+missed=[i for i in range(N) if labels[i] not in set(labN[nbr[i]])]
+def char_top(i,kk=8):
+    o=np.argsort(-simC[i])[:kk]; return [labels[j] for j in o]
+char_hit=cen_hit=union_hit=0
+for i in missed:
+    ch=char_top(i,8)
+    cn=cen(i); scores={c:float(P[i]@cn[c]) for c in classes if cn[c] is not None}
+    cen2=sorted(scores,key=lambda c:-scores[c])[:2]
+    if labels[i] in set(ch): char_hit+=1
+    if labels[i] in set(cen2): cen_hit+=1
+    if labels[i] in (set(ch)|set(cen2)): union_hit+=1
+print(f"\n[OFF-MANIFOLD RESCUE oracle] {len(missed)} missed cases | char-top8 holds true={char_hit}  centroid-top2={cen_hit}  union={union_hit}")
+
+# ---- MUTUAL-kNN purity/recall vs plain ----
+def knn_lists(sim,kk): return [set(np.argsort(-sim[i])[:kk].tolist()) for i in range(N)]
+Kbig=8
+kl=knn_lists(simW,Kbig)
+mut_rec=mut_pur=plain_rec=plain_pur=0
+mut_sizes=[]
+for i in range(N):
+    order=np.argsort(-simW[i])[:Kbig]
+    # mutual: keep j in i's top-K iff i in j's top-K
+    mut=[j for j in order if i in kl[j]]
+    mut_sizes.append(len(mut))
+    ml=[labels[j] for j in mut] if mut else [labels[j] for j in order]
+    pl=[labels[j] for j in order]
+    if labels[i] in set(ml): mut_rec+=1
+    if labels[i] in set(pl): plain_rec+=1
+    mut_pur+= (sum(1 for l in ml if l==labels[i])/len(ml))
+    plain_pur+= (sum(1 for l in pl if l==labels[i])/len(pl))
+print(f"\n[MUTUAL-kNN] avg mutual-nbhd size={np.mean(mut_sizes):.1f} | mutual recall={mut_rec/N:.3f} purity={mut_pur/N:.3f} | plain recall={plain_rec/N:.3f} purity={plain_pur/N:.3f}")
+
+# ---- Confusable structure: which class pairs does the store confuse (plurality) ----
+conf=Counter()
+for i in range(N):
+    nl=labN[nbr[i]]; cnt=Counter(nl); mx=max(cnt.values()); plab=next(l for l in nl if cnt[l]==mx)
+    if plab!=labels[i]: conf[(labels[i],plab)]+=1
+print("\n[TOP CONFUSIONS true->plurality]:", conf.most_common(8))
+PYEOF
+cd /tmp/proto17 && python loo3.py 2>&1 | tail -45
+
+description: Analyze router regimes, rescue oracles, mutual-kNN, confusions
+
+--- output ---
+[ROUTER REGIMES]  regime: n | nearest-acc plurality-acc centroid-among-supported-acc  true-in-nbhd
+  flat+strong :  19 | near=0.53 plur=0.32 cen-supp=0.58  recall=0.79
+  flat+weak   :  37 | near=0.32 plur=0.35 cen-supp=0.49  recall=0.73
+  peak+strong :  95 | near=0.91 plur=0.81 cen-supp=0.91  recall=0.98
+  peak+weak   :  49 | near=0.65 plur=0.69 cen-supp=0.76  recall=0.88
+
+[OFF-MANIFOLD RESCUE oracle] 22 missed cases | char-top8 holds true=8  centroid-top2=6  union=10
+
+[MUTUAL-kNN] avg mutual-nbhd size=3.6 | mutual recall=0.850 purity=0.597 | plain recall=0.890 purity=0.391
+
+[TOP CONFUSIONS true->plurality]: [(('migraine', np.str_('hypertension')), 5), (('dengue', np.str_('chicken pox')), 4), (('dengue', np.str_('malaria')), 3), (('drug reaction', np.str_('hypertension')), 3), (('typhoid', np.str_('peptic ulcer disease')), 2), (('peptic ulcer disease', np.str_('chicken pox')), 2), (('typhoid', np.str_('malaria')), 2), (('gastroesophageal reflux disease', np.str_('peptic ulcer disease')), 2)]

@@ -1,0 +1,86 @@
+Read: agents\crossview_consensus_commit.py
+
+offset: 160
+limit: 80
+
+--- output ---
+160	
+161	    # --- TF-IDF vector space -------------------------------------------------
+162	    def _tok(self, text: str) -> list[str]:
+163	        return TOKEN_RE.findall(text.lower())
+164	
+165	    def _build_index(self) -> None:
+166	        texts = [e["input"] for e in self.examples]
+167	        toks = [self._tok(t) for t in texts]
+168	        df: Counter = Counter()
+169	        for t in toks:
+170	            for w in set(t):
+171	                df[w] += 1
+172	        n = len(toks)
+173	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+174	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+175	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+176	        for r, t in enumerate(toks):
+177	            for w, c in Counter(t).items():
+178	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+179	            norm = np.linalg.norm(mat[r])
+180	            if norm > 0:
+181	                mat[r] /= norm
+182	        self._mat = mat
+183	        self._index_n = n
+184	
+185	    def _vectorize(self, text: str) -> np.ndarray:
+186	        v = np.zeros(len(self._vocab), dtype=np.float32)
+187	        for w, c in Counter(self._tok(text)).items():
+188	            j = self._vocab.get(w)
+189	            if j is not None:
+190	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+191	        norm = np.linalg.norm(v)
+192	        return v / norm if norm > 0 else v
+193	
+194	    def _ensure_index(self) -> None:
+195	        with self._lock:
+196	            if self._mat is None or self._index_n != len(self.examples):
+197	                if self.examples:
+198	                    self._build_index()
+199	
+200	    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+201	        if not self.examples:
+202	            return [], []
+203	        self._ensure_index()
+204	        sims = self._mat @ self._vectorize(query)
+205	        order = np.argsort(-sims)[: self.k]
+206	        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+207	
+208	    def _is_reliable(
+209	        self, neighbors: list[dict[str, str]], sims: list[float]
+210	    ) -> bool:
+211	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+212	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+213	        if not neighbors:
+214	            return False
+215	        labels = [n["target"] for n in neighbors]
+216	        top_frac = max(Counter(labels).values()) / len(labels)
+217	        flat = top_frac <= self.flat_frac
+218	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+219	        return not (flat and weak)
+220	
+221	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+222	        parts, total = [], 0
+223	        for ex in neighbors:
+224	            question = ex.get("raw_question", ex["input"])
+225	            part = f"Q: {question}\nA: {ex['target']}"
+226	            if total + len(part) > MAX_CHARS:
+227	                break
+228	            parts.append(part)
+229	            total += len(part) + 2
+230	        return "\n\n".join(parts)
+231	
+232	    # --- discriminative-vocabulary commit gate (the new mechanism) -----------
+233	    @staticmethod
+234	    def _content_tokens(text: str) -> set[str]:
+235	        """Content words (alpha, len>2, non-stopword). Corpus-constant boilerplate is
+236	        kept but cancels out later because it is equally frequent across all classes."""
+237	        return {w for w in WORD_RE.findall(text.lower()) if len(w) > 2 and w not in STOP}
+238	
+239	    def _ensure_profiles(self) -> None:

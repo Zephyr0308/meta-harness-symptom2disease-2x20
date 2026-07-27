@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; mkdir -p /tmp/proto17; uv run python -c "import numpy,sys; print('numpy',numpy.__version__); print('py',sys.version.split()[0])" 2>&1 | grep -E "numpy|py " 
+
+description: Confirm numpy and python version
+
+--- output ---
+(Bash completed with no output)

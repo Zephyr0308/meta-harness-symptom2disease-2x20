@@ -1,0 +1,99 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; cat > _fntest.py << 'PYEOF'
+import sys, types, json
+
+# ---- stub heavy external deps so text_classification.llm imports cleanly ----
+def _mk(name, attrs):
+    m = types.ModuleType(name)
+    for k, v in attrs.items(): setattr(m, k, v)
+    sys.modules[name] = m
+def _retry(*a, **k):
+    def deco(fn): return fn
+    return deco
+_mk("litellm", dict(completion=lambda *a, **k: None,
+                    completion_cost=lambda *a, **k: 0.0,
+                    token_counter=lambda *a, **k: 0))
+_mk("openai_harmony", dict(HarmonyEncodingName=types.SimpleNamespace(HARMONY_GPT_OSS="x"),
+                           Role=types.SimpleNamespace(ASSISTANT="assistant"),
+                           load_harmony_encoding=lambda *a, **k: None))
+_mk("tenacity", dict(retry=_retry, retry_if_exception=lambda *a, **k: None,
+                     stop_after_attempt=lambda *a, **k: None,
+                     wait_exponential=lambda *a, **k: 0, wait_random=lambda *a, **k: 0))
+
+from text_classification.agents.pairwise_runoff_commit import PairwiseRunoffCommit
+from text_classification.agents.self_verification_commit import SelfVerificationCommit
+
+state = open("text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json").read()
+
+class StubLLM:
+    """Returns scripted JSON answers; records prompts seen."""
+    def __init__(self, answers): self.answers=list(answers); self.prompts=[]
+    def __call__(self, prompt):
+        self.prompts.append(prompt)
+        ans = self.answers[min(len(self.prompts)-1, len(self.answers)-1)]
+        return json.dumps({"reasoning":"r","fits":"no","final_answer":ans})
+
+# Build a contested query: take a real 'pneumonia' payload, but force model answer to a
+# minority rival so retrieval contests it. We just need a reliable, contested nbhd.
+import numpy as np
+sysm = PairwiseRunoffCommit(llm=StubLLM(["x"]))
+sysm.set_state(state)
+sysm._ensure_index()
+# find a stored input whose k-NN (incl self excluded) is contested & reliable
+from collections import Counter
+def analyze(sys_obj, qi):
+    nbrs, sims = sys_obj._retrieve(sys_obj.examples[qi]["input"])
+    labs=[n["target"] for n in nbrs]; c=Counter(labs)
+    return nbrs, sims, c
+
+# pick a query (not identical-dominated): use a val-style paraphrase = take example input
+q = sysm.examples[10]["input"]
+nbrs, sims = sysm._retrieve(q)
+labs=[n["target"] for n in nbrs]; c=Counter(labs).most_common()
+print("nbhd labels:", c, "top_sim=%.3f"%sims[0], "reliable=", sysm._is_reliable(nbrs,sims))
+A = c[-1][0] if len(c)>1 else c[0][0]     # force model answer = a MINORITY class present
+R_expected = c[0][0]
+rival, rsup, asup = sysm._find_rival(A, nbrs)
+print(f"forced A={A!r} (sup {asup}); found rival R={rival!r} (sup {rsup})")
+
+# --- C1: runoff picks the rival R -> flip; picks a 3rd class -> keep A ---
+for scripted, tag in [([A, R_expected], "runoff->R"), ([A, "definitely not a label"], "runoff->junk"), ([A, A], "runoff->A")]:
+    s = PairwiseRunoffCommit(llm=StubLLM(scripted)); s.set_state(state)
+    # monkeypatch first-call answer to A by making resolve see A; StubLLM returns scripted[0]=A first
+    final, meta = s.predict(q)
+    print(f"[C1 {tag}] calls={len(s._llm.prompts)} final={final!r} resolution={meta['resolution']} runoff={'fired' if meta['runoff'] else 'no'}")
+    if meta['runoff']:
+        assert s._norm(final) in {s._norm(A), s._norm(rival)}, "GUARD FAIL: C1 left {A,R}"
+
+# --- C2: verify proposes on-manifold R -> flip; proposes off-manifold class -> keep ---
+offman = None
+allset={s._norm(l) for l in {n["target"] for n in nbrs}}
+for lab in sysm._label_norm.values():
+    if sysm._norm(lab) not in allset: offman=lab; break
+for scripted, tag in [([A, R_expected], "verify->R(onman)"), ([A, offman], "verify->offman"), ([A, A], "verify->A")]:
+    s = SelfVerificationCommit(llm=StubLLM(scripted)); s.set_state(state)
+    final, meta = s.predict(q)
+    fired = meta['verify'] is not None
+    print(f"[C2 {tag}] calls={len(s._llm.prompts)} final={final!r} resolution={meta['resolution']} verify={'fired' if fired else 'no'}")
+    if fired and tag=="verify->offman":
+        assert s._norm(final)==s._norm(A), "GUARD FAIL: C2 accepted off-manifold flip"
+print("\nALL FUNCTIONAL CHECKS PASSED")
+PYEOF
+python _fntest.py
+
+description: Functional test of runoff/verify firing and safety guards
+
+--- output ---
+nbhd labels: [('hypertension', 2), ('migraine', 1), ('typhoid', 1), ('peptic ulcer disease', 1), ('chicken pox', 1), ('varicose veins', 1), ('psoriasis', 1)] top_sim=1.000 reliable= True
+forced A='psoriasis' (sup 1); found rival R='hypertension' (sup 2)
+[C1 runoff->R] calls=2 final='hypertension' resolution=runoff-flip runoff=fired
+[C1 runoff->junk] calls=2 final='psoriasis' resolution=runoff-keep runoff=fired
+[C1 runoff->A] calls=2 final='psoriasis' resolution=runoff-keep runoff=fired
+[C2 verify->R(onman)] calls=2 final='hypertension' resolution=verify-flip verify=fired
+[C2 verify->offman] calls=2 final='psoriasis' resolution=verify-keep verify=fired
+[C2 verify->A] calls=2 final='psoriasis' resolution=verify-keep verify=fired
+
+ALL FUNCTIONAL CHECKS PASSED
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

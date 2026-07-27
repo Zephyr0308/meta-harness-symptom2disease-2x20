@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/analyze.py 2>&1 | tail -45
+
+
+--- output ---
+reliable cases: 41  disagreements(model!=plur): 13
+on disagreements: model_correct=8  plur_correct=4  (neither=1)
+
+ALL disagreements (model!=plurality):
+GT            MODEL         PLUR           p_n m_sup  topS  m_sim  p_sim  winner
+bronchial asthmapneumonia     bronchial asthma   4     4  0.66  2.294  2.439  PLUR
+bronchial asthmapneumonia     bronchial asthma   4     2 0.786  1.464  2.843  PLUR
+bronchial asthmapneumonia     bronchial asthma   4     3 0.679  1.921   2.43  PLUR
+diabetes                    diabetes         3     0 0.439    0.0  1.265  PLUR
+migraine      migraine      hypertension     5     2 0.787  1.496  3.094  MODEL
+pneumonia     pneumonia     bronchial asthma   5     3 0.789  2.125  3.146  MODEL
+dengue        dengue        malaria          4     1 0.524  0.523   2.07  MODEL
+chicken pox   dengue        hypertension     4     1 0.588  0.539  2.141  neither
+typhoid       typhoid       dengue           3     2 0.662  1.133  1.777  MODEL
+peptic ulcer diseasepeptic ulcer diseasetyphoid          3     2  0.52  0.907  1.453  MODEL
+common cold   common cold   bronchial asthma   3     2 0.642  1.163  1.558  MODEL
+psoriasis     psoriasis     dengue           2     2 0.626  1.013  1.045  MODEL
+impetigo      impetigo      chicken pox      2     1 0.722   0.61   1.23  MODEL
+
+=== Separability probes: rule 'trust plurality when <cond>' ===
+  plur wins if plur_n>=5                           fixed=0 broken=2 net=-2
+  plur wins if plur_n>=4                           fixed=3 broken=3 net=0
+  plur wins if plur_sim > m_sim (sim-mass)         fixed=4 broken=8 net=-4
+  plur wins if plur_sim > m_sim AND plur_n>=4      fixed=3 broken=3 net=0
+  plur wins if m_sup<=2 AND plur_n>=4              fixed=1 broken=2 net=-1
+  plur wins if plur_n>=2*m_sup                     fixed=2 broken=3 net=-1
+  plur wins if nearest==plur AND plur_n>=4         fixed=1 broken=1 net=0
+  plur wins if plur_sim>=1.4*m_sim                 fixed=2 broken=6 net=-4
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

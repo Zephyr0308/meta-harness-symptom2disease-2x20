@@ -1,0 +1,55 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/unit_c2.py <<'PY'
+import sys, types
+lit=types.ModuleType("litellm"); lit.completion=lit.completion_cost=lit.token_counter=lambda*a,**k:0
+sys.modules["litellm"]=lit
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=type("H",(),{"HARMONY_GPT_OSS":"x"}); oh.Role=type("R",(),{"ASSISTANT":"a"}); oh.load_harmony_encoding=lambda*a,**k:None
+sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity"); ten.retry=lambda*a,**k:(lambda fn:fn); ten.retry_if_exception=lambda*a,**k:None
+ten.stop_after_attempt=ten.wait_exponential=ten.wait_random=lambda*a,**k:0
+sys.modules["tenacity"]=ten
+sys.path.insert(0,"..")
+from text_classification.agents.calibrated_content_override import CalibratedContentOverride
+calls={"n":0}
+def llm(p):
+    calls["n"]+=1
+    return '{"reasoning":"seems like alpha","final_answer":"alpha"}'
+m=CalibratedContentOverride(llm)
+# smoke: cold start + learn + state roundtrip
+data=[("alpha","almond apricot acorn aim ache angle"),("alpha","almond apricot acid aim angle"),("alpha","apricot acorn aim almond ache"),("alpha","almond aim angle apricot acorn"),
+      ("bravo","banana beetle bell bison bond bump"),("bravo","beetle bell bison bond bump"),("bravo","banana bell bond bison bump"),("bravo","beetle bison bell banana bond")]
+m.learn_from_batch([{"input":f"options alpha bravo. Symptoms: {t}","prediction":l,"ground_truth":l,"was_correct":True} for l,t in data])
+ans,meta=m.predict("options alpha bravo. Symptoms: almond apricot acorn")
+st=m.get_state(); m.set_state(st)
+ans2,meta2=m.predict("options alpha bravo. Symptoms: almond apricot acorn")
+print(f"smoke OK ans={ans!r} res={meta['resolution']} calls/predict~={calls['n']//3} roundtrip={'ok' if ans2==ans else 'MISMATCH'}")
+# unit: override gate. neighbors mixed alpha/bravo. query is strongly bravo content -> should override alpha->bravo
+nbrs=[{"input":"x almond apricot","target":"alpha"},{"input":"x banana bell","target":"bravo"},{"input":"x apricot","target":"alpha"},{"input":"x beetle bond","target":"bravo"}]
+q_bravo="beetle bell bison bond bump banana"
+print("disc scores(top):", sorted(m._disc_scores(m._content_tokens(q_bravo)).items(), key=lambda kv:-kv[1])[:2])
+print("override (alpha, strong bravo query):", m._content_override_gate("alpha", nbrs, q_bravo))
+# no override when margin small (mixed query)
+q_mixed="almond banana"
+print("no-override (mixed short query):", m._content_override_gate("alpha", nbrs, q_mixed))
+# no override when top1 not supported: neighbors only alpha
+nbrs_a=[{"input":"x","target":"alpha"},{"input":"x","target":"alpha"}]
+print("no-override (winner unsupported):", m._content_override_gate("alpha", nbrs_a, q_bravo))
+# no override on off-manifold answer (answer not in neighbors)
+print("no-override (answer off-manifold):", m._content_override_gate("coral", nbrs, q_bravo))
+print("PASS-C2")
+PY
+python /tmp/unit_c2.py
+
+description: Validate Candidate 2 import, smoke, and override-gate unit tests
+
+--- output ---
+smoke OK ans='alpha' res=model calls/predict~=0 roundtrip=ok
+disc scores(top): [('bravo', 8.987196820661973), ('alpha', -8.987196820661973)]
+override (alpha, strong bravo query): ('bravo', {'from': 'alpha', 'to': 'bravo', 'disc_margin': 2.996, 'rival_support': 2, 'answer_support': 2})
+no-override (mixed short query): ('alpha', None)
+no-override (winner unsupported): ('alpha', None)
+no-override (answer off-manifold): ('coral', None)
+PASS-C2

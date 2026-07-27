@@ -1,0 +1,21 @@
+Bash
+
+command:
+ls "<LOCAL_USER>\hf-cuda\Scripts" 2>/dev/null | head; echo "=== check litellm in hf-cuda ==="; "<LOCAL_USER>\hf-cuda\Scripts\python.exe" -c "import litellm, numpy, openai_harmony, tenacity; print('all deps OK', litellm.__version__)" 2>&1 | tail -3
+
+
+--- output ---
+Activate.ps1
+accelerate-config.exe
+accelerate-estimate-memory.exe
+accelerate-launch.exe
+accelerate-merge-weights.exe
+accelerate.exe
+activate
+activate.bat
+activate.fish
+datasets-cli.exe
+=== check litellm in hf-cuda ===
+    import litellm, numpy, openai_harmony, tenacity; print('all deps OK', litellm.__version__)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'litellm'

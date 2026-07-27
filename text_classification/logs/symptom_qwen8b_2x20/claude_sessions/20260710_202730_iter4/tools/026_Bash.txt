@@ -1,0 +1,94 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json, re
+from pathlib import Path
+from collections import Counter
+cache = Path.home()/'.cache/text-classification/litellm'
+CANON = ['drug reaction','allergy','chicken pox','diabetes','psoriasis','hypertension','cervical spondylosis','bronchial asthma','varicose veins','malaria','dengue','arthritis','impetigo','fungal infection','common cold','gastroesophageal reflux disease','urinary tract infection','typhoid','pneumonia','peptic ulcer disease','jaundice','migraine']
+canon_norm = set(re.sub(r'\s+',' ',c.lower().strip()) for c in CANON)
+
+def extract_fa(text):
+    # mimic extract_json_field for final_answer
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+    except: pass
+    for m in re.finditer(r'\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`', text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict) and 'final_answer' in d: return str(d['final_answer'])
+        except: pass
+    m=re.findall(r'\"final_answer\"\s*:\s*\"([^\"]*)\"', text)
+    return m[-1] if m else None
+
+def norm(v):
+    v=v.lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+
+total=0; has_fa=0; canonical=0; noncanon=Counter(); all_fa=Counter()
+for f in cache.glob('*.json'):
+    try: d=json.loads(f.read_text())
+    except: continue
+    c=d.get('content','')
+    if 'final_answer' not in c: continue
+    total+=1
+    fa=extract_fa(c)
+    if fa is None: continue
+    has_fa+=1
+    n=norm(fa)
+    all_fa[n]+=1
+    # strip DIAGNOSIS tags if present
+    m=re.search(r'\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]', fa, re.I|re.S)
+    if m: n=norm(m.group(1))
+    if n in canon_norm: canonical+=1
+    else: noncanon[n]+=1
+print('cache files with final_answer:', total, ' parsed:', has_fa)
+print('canonical (exact-match):', canonical, ' non-canonical:', sum(noncanon.values()))
+print()
+print('=== TOP 40 NON-CANONICAL final_answer values ===')
+for v,c in noncanon.most_common(40):
+    print(f'{c:4d}  {repr(v)}')
+"
+
+description: Scan cache for non-canonical model outputs
+
+--- output ---
+cache files with final_answer: 4828  parsed: 4826
+canonical (exact-match): 4784  non-canonical: 42
+
+=== TOP 40 NON-CANONICAL final_answer values ===
+   3  'pneumonia, bronchial asthma'
+   2  'malaria, dengue, typhoid'
+   2  'neither'
+   2  'pneumonia, bronchial asthma, fungal infection, common cold'
+   2  'arthritis,cervical spondylosis'
+   2  'none of the provided candidates match the symptoms accurately'
+   2  'none of the listed candidates'
+   1  'migraine, drug reaction, peptic ulcer disease, gastroesophageal reflux disease'
+   1  'jaundice, malaria, dengue, typhoid'
+   1  'dengue, typhoid, malaria, common cold'
+   1  'common cold, bronchial asthma, pneumonia, allergy'
+   1  'drug reaction, psoriasis, allergy, fungal infection'
+   1  'muscle pain and fatigue'
+   1  'fungal infection, psoriasis, impetigo, drug reaction'
+   1  'hypertension, peptic ulcer disease, malaria'
+   1  'lymphedema'
+   1  'allergy, common cold, drug reaction'
+   1  'none of the candidates'
+   1  'cervical spondylosis, pneumonia, hypertension, bronchial asthma'
+   1  'peptic ulcer disease, gastroesophageal reflux disease, gastritis, drug reaction'
+   1  'fungal infection, psoriasis, chicken pox, impetigo'
+   1  'impetigo, dengue, psoriasis, chicken pox'
+   1  'cervical spondylosis, arthritis, hypertension, migraine'
+   1  'psoriasis, arthritis, fungal infection'
+   1  'pneumonia, bronchial asthma, common cold, typhoid'
+   1  'psoriasis, fungal infection, dengue, impetigo'
+   1  'malaria,dengue'
+   1  'hypertension, migraine, cervical spondylosis'
+   1  'typhoid, peptic ulcer disease'
+   1  'drug reaction, diabetes, hypertension, psoriasis'
+   1  'pneumonia, bronchial asthma, fungal infection, allergy'
+   1  'impetigo, chicken pox, fungal infection, drug reaction'
+   1  'malaria, dengue, typhoid, common cold'
+   1  'varicose veins, hypertension, arthritis, diabetes'

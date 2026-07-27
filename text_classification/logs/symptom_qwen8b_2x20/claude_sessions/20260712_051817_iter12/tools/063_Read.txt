@@ -1,0 +1,54 @@
+Read: agents\content_offmanifold_commit.py
+
+offset: 1
+limit: 48
+
+--- output ---
+1	"""Symptom-Profile Commit - a discriminative-feature commit gate on the router frontier.
+2	
+3	Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte:
+4	the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+5	low-signal tail, the standard demo prompt, and the snap/corroboration/hedge/fallback
+6	commit layer. The whole no-demo tail is untouched.
+7	
+8	Novel mechanism vs the frontier: a CONTENT-BASED (not label-count-based) commit gate.
+9	Prior arbitration in this line was purely geometric - it counted neighbour LABELS
+10	(plurality, corroboration, runoff). That lever is exhausted: on model-vs-plurality
+11	disagreements the model beats the neighbourhood plurality more often than not, and no
+12	label-count rule separates the model's genuine wins from its losses. The residual
+13	errors are a different animal - the model commits to a class A whose HALLMARK
+14	VOCABULARY the query does not actually contain, while a rival class B (with real
+15	neighbourhood support) has confirmed cases whose distinctive vocabulary the query
+16	clearly matches. The model applied a generic prior instead of the local convention
+17	encoded by the confirmed cases.
+18	
+19	So after the frontier commits an answer A on the reliable path, this system consults a
+20	per-class DISCRIMINATIVE VOCABULARY learned from the store: for the strongest rival B
+21	(support >= min_support), it computes the terms that distinctively separate B from A
+22	and vice-versa (class doc-frequency log-odds over stored inputs; corpus-constant
+23	boilerplate cancels out automatically and never becomes "distinctive"). It flips A->B
+24	ONLY when the query contains clearly more of B's distinctive terms than A's
+25	(hits_B - hits_A >= margin) while barely matching A's (hits_A <= cap). Otherwise the
+26	model's answer stands. The flip target is always a class already supported by the
+27	neighbourhood, so it can never go off-manifold, and the gate is conservative
+28	(offline reconstruction: fires on a handful of contested cases, all net-positive).
+29	
+30	Why it is principled and general: the profiles are mined purely from stored
+31	inputs/labels via symmetric log-odds, so nothing about any dataset is hardcoded; the
+32	gate encodes the general notion "the query's own words point to the rival, not the
+33	model's pick, so defer to the confirmed cases". No extra LLM calls - it is a
+34	deterministic post-generation commit step.
+35	"""
+36	
+37	import json
+38	import math
+39	import re
+40	import threading
+41	from collections import Counter
+42	from typing import Any
+43	
+44	import numpy as np
+45	
+46	from ..llm import LLMCallable
+47	from ..memory_system import MemorySystem, extract_json_field
+48	

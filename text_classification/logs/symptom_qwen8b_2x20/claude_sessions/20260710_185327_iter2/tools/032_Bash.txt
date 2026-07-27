@@ -1,0 +1,100 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\proto_fg.py" << 'PYEOF'
+import json, re, math, threading
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+class FG:
+    def __init__(self, llm):
+        self.llm=llm; self.examples=[]; self._lock=threading.Lock()
+        self._built=False; self._guide=""; self.build_calls=0
+    def _tfidf(self):
+        texts=[e["input"] for e in self.examples]; toks=[tok(t) for t in texts]; n=len(toks)
+        df=Counter()
+        for t in toks:
+            for w in set(t): df[w]+=1
+        idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items() if c<0.5*n}
+        vocab={w:i for i,w in enumerate(idf)}
+        mat=np.zeros((n,len(vocab)),dtype=np.float32)
+        for r,t in enumerate(toks):
+            for w,c in Counter(t).items():
+                j=vocab.get(w)
+                if j is not None: mat[r,j]=(1.0+math.log(c))*idf[w]
+            nn=np.linalg.norm(mat[r])
+            if nn>0: mat[r]/=nn
+        return mat
+    def _ensure(self):
+        with self._lock:
+            if self._built: return
+            mat=self._tfidf()
+            by=defaultdict(list)
+            for i,e in enumerate(self.examples): by[e["target"]].append(i)
+            cls=sorted(by)
+            cent=np.array([mat[by[l]].mean(0) for l in cls])
+            cent=cent/(np.linalg.norm(cent,axis=1,keepdims=True)+1e-9)
+            CS=cent@cent.T; np.fill_diagonal(CS,-1)
+            lines=[]
+            for i,l in enumerate(cls):
+                nb=cls[int(np.argmax(CS[i]))]
+                # distill call (stubbed): contrast l vs nb using their examples
+                sig=self.llm(f"distill {l} vs {nb}")
+                self.build_calls+=1
+                lines.append(f"- {l}: {sig}")
+            self._guide="\n".join(lines)
+            self.mat=mat; self.by=by; self.cls=cls
+            self._built=True
+    def predict(self,inp):
+        self._ensure()
+        # retrieve top-3 raw cases for grounding
+        q=np.zeros(self.mat.shape[1])  # (stub vectorize omitted; just take first 3)
+        cases="\n".join(self.examples[k]["input"][-160:] for k in range(3))
+        prompt=f"FIELD GUIDE:\n{self._guide}\n\nCASES:\n{cases}\n\nPROBLEM:\n{inp}\n\nJSON"
+        return prompt
+    def learn(self,batch):
+        for r in batch: self.examples.append({"input":r["input"],"target":r["ground_truth"]})
+
+stub=lambda p:"key features: fever, rash; differs from neighbor by X"
+fg=FG(stub)
+fg.learn([{"input":e["input"],"ground_truth":e["target"]} for e in EX])
+# concurrent predicts (like val eval max_workers=4)
+outs=[]
+with ThreadPoolExecutor(4) as ex:
+    futs=[ex.submit(fg.predict, EX[i]["input"]) for i in range(8)]
+    outs=[f.result() for f in futs]
+print("build_calls (should == #classes == 22, built ONCE despite 4 threads):", fg.build_calls)
+print("guide length chars:", len(fg._guide))
+print("sample predict prompt length:", len(outs[0]))
+print("--- field guide (first 6 lines) ---")
+print("\n".join(fg._guide.splitlines()[:6]))
+print("--- assembled prompt head ---")
+print(outs[0][:400])
+PYEOF
+python "<LOCAL_USER>\AppData\Local\Temp\proto_fg.py"
+
+description: Prototype field-guide structure with stub LLM and concurrency
+
+--- output ---
+build_calls (should == #classes == 22, built ONCE despite 4 threads): 22
+guide length chars: 1548
+sample predict prompt length: 2902
+--- field guide (first 6 lines) ---
+- allergy: key features: fever, rash; differs from neighbor by X
+- arthritis: key features: fever, rash; differs from neighbor by X
+- bronchial asthma: key features: fever, rash; differs from neighbor by X
+- cervical spondylosis: key features: fever, rash; differs from neighbor by X
+- chicken pox: key features: fever, rash; differs from neighbor by X
+- common cold: key features: fever, rash; differs from neighbor by X
+--- assembled prompt head ---
+FIELD GUIDE:
+- allergy: key features: fever, rash; differs from neighbor by X
+- arthritis: key features: fever, rash; differs from neighbor by X
+- bronchial asthma: key features: fever, rash; differs from neighbor by X
+- cervical spondylosis: key features: fever, rash; differs from neighbor by X
+- chicken pox: key features: fever, rash; differs from neighbor by X
+- common cold: key features: fever

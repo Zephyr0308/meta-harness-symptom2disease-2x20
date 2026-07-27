@@ -1,0 +1,51 @@
+Bash
+
+command:
+echo "=== Symptom2Disease systems ===" && ls logs/symptom_qwen8b_2x20/Symptom2Disease/ && echo "=== frontier system dir ===" && find logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit -type f 2>/dev/null
+
+description: List Symptom2Disease logs
+
+--- output ---
+=== Symptom2Disease systems ===
+agreement_gated_arbitration
+bm25_commit_retrieval
+calibrated_content_override
+centroid_prototype_commit
+consensus_primed_commit
+content_offmanifold_commit
+content_posterior_commit
+contrastive_field_guide
+contrastive_pair_lessons
+corroboration_gated_commit
+coverage_anchored_tail
+coverage_arbitrated_commit
+cross_view_corroboration
+dense_symptom_retrieval
+differential_retrieval
+discriminative_overlap_retrieval
+discriminative_term_retrieval
+distilled_keyword_commit
+dual_hypothesis_reconciliation
+fewshot_all
+global_content_fallback
+guarded_commit_retrieval
+hierarchical_shortlist
+multiview_rescue_commit
+no_memory
+pairwise_runoff_commit
+payload_focus_demos
+prototype_shortlist
+rank_fusion_retrieval
+reasoning_corroborated_commit
+reasoning_recovery_commit
+retrieval_ensemble_vote
+retrieval_reliability_router
+self_verification_commit
+similarity_retrieval
+soft_consensus_commit
+subword_ngram_retrieval
+symptom_profile_commit
+=== frontier system dir ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/val.json

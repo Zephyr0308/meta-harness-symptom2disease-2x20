@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -m py_compile agents/reasoning_corroborated_commit.py agents/reasoning_recovery_commit.py && echo "PY_COMPILE OK (both files valid syntax)"
+
+description: Byte-compile both candidate files
+
+--- output ---
+PY_COMPILE OK (both files valid syntax)

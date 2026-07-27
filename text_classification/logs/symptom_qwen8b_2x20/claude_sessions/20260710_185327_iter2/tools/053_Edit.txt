@@ -1,0 +1,171 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors), input=input
+        )
+        response = self.call_llm(prompt)
+        answer = extract_json_field(response, "final_answer")
+        return answer, {
+            "full_response": response,
+            "num_examples": len(self.examples),
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.num_cases]
+        return [self.examples[int(i)] for i in order]
+
+    def _format(self, cases: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in cases:
+            gist = self._gist(ex.get("raw_question", ex["input"]))
+            part = f"- [{ex['target']}] {gist}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 1
+        return "\n".join(parts)
+
+    # --- boilerplate-stripping "gist" (general, not dataset-specific) --------
+    def _compute_common_affixes(self) -> None:
+        ins = [e["input"] for e in self.examples]
+        if len(ins) < 2:
+            self._pre = self._suf = ""
+            return
+        pre = ins[0]
+        for s in ins[1:]:
+            m = 0
+            for a, b in zip(pre, s):
+                if a != b:
+                    break
+                m += 1
+            pre = pre[:m]
+            if not pre:
+                break
+        suf = ins[0]
+        for s in ins[1:]:
+            m = 0
+            for a, b in zip(reversed(suf), reversed(s)):
+                if a != b:
+                    break
+                m += 1
+            suf = suf[len(suf) - m :] if m else ""
+            if not suf:
+                break
+        self._pre, self._suf = pre, suf
+
+    def _gist(self, text: str) -> str:
+        g = text
+        if self._pre and g.startswith(self._pre):
+            g = g[len(self._pre) :]
+        if self._suf and g.endswith(self._suf):
+            g = g[: len(g) - len(self._suf)]
+        g = g.strip()
+        return g or text.strip()
+
+    # --- LLM-distilled contrastive field guide -------------------------------
+    def _examples_block(self, idxs: list[int]) -> str:
+        lines = []
+        for i in idxs[: self.max_distill]:
+            lines.append(f"- {self._gist(self.examples[i]['input'])[:DISTILL_EX_CHARS]}")
+        return "\n".join(lines) if lines else "(none)"
+
+    def _distill_class(
+        self, label: str, neighbor: str, by_class: dict[str, list[int]]
+    ) -> str:
+        prompt = DISTILL_PROMPT.format(
+            label=label,
+            neighbor=neighbor or "other categories",
+            pos=self._examples_block(by_class[label]),
+            neg=self._examples_block(by_class.get(neighbor, [])),
+        )
+        try:
+            sig = extract_json_field(self.call_llm(prompt), "signature").strip()
+        except Exception:
+            sig = ""
+        if not sig:  # graceful fallback to a representative raw gist
+            sig = self._gist(self.examples[by_class[label][0]]["input"])[:DISTILL_EX_CHARS]
+        return re.sub(r"\s+", " ", sig)
+
+    def _ensure_guide(self) -> None:
+        if self._built:
+            return
+        with self._build_lock:
+            if self._built:
+                return
+            if not self.examples:
+                self._built = True
+                return
+            self._ensure_index()
+            self._compute_common_affixes()
+            by_class: dict[str, list[int]] = defaultdict(list)
+            for i, ex in enumerate(self.examples):
+                by_class[ex["target"]].append(i)
+            classes = sorted(by_class)
+            # Nearest confusable class per class, via TF-IDF centroid similarity.
+            cents = []
+            for lab in classes:
+                c = self._mat[by_class[lab]].mean(axis=0)
+                nrm = np.linalg.norm(c)
+                cents.append(c / nrm if nrm > 0 else c)
+            cmat = np.array(cents, dtype=np.float32)
+            csim = cmat @ cmat.T
+            np.fill_diagonal(csim, -1.0)
+            sigs = {}
+            for ci, lab in enumerate(classes):
+                nb = classes[int(np.argmax(csim[ci]))] if len(classes) > 1 else ""
+                sigs[lab] = self._distill_class(lab, nb, by_class)
+            self._sigs = sigs
+            self._guide = "\n".join(f"- {lab}: {sigs[lab]}" for lab in classes)
+            self._built = True
+
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        self._ensure_guide()
+        cases = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            guide=self._guide or "(no reference categories learned yet)",
+            cases=self._format(cases) or "(no comparable cases yet)",
+            input=input,
+        )
+        response = self.call_llm(prompt)
+        answer = extract_json_field(response, "final_answer")
+        return answer, {
+            "full_response": response,
+            "num_examples": len(self.examples),
+            "num_cases": len(cases),
+            "num_signatures": len(self._sigs),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

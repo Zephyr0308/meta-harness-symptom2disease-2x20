@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== val_epoch keys ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+for line in sys.stdin:
+    line=line.strip()
+    if not line: continue
+    d=json.loads(line)
+    if d.get('type')=='val_epoch':
+        print('KEYS:',list(d.keys()))
+        for k,v in d.items():
+            if isinstance(v,list):
+                print(k,'-> list len',len(v))
+                if v: print('  item0 keys:', list(v[0].keys()) if isinstance(v[0],dict) else type(v[0]))
+            else:
+                print(k,'->',str(v)[:100])
+"
+
+description: Examine val_epoch entry keys
+
+--- output ---
+=== val_epoch keys ===
+KEYS: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+type -> val_epoch
+t -> 76.31
+epoch -> 0
+val_acc -> 0.9
+val_correct -> 45
+val_total -> 50

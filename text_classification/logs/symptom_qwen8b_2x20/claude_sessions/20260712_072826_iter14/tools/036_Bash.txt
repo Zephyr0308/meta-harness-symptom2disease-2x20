@@ -1,0 +1,63 @@
+Bash
+
+command:
+cat > /tmp/proto/analyze.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+
+train,val=recon.make_splits()
+F=fr.Frontier(train)
+
+rows=[]; misses=0
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]
+    nb,sims=F.retrieve(inp)
+    if F.reliable(nb,sims):
+        prompt=fr.build_prompt(nb,inp); route="demos"
+    else:
+        prompt=fr.build_nodemo(inp); route="nodemo"
+    content=recon.get_cached(prompt)
+    if content is None:
+        misses+=1
+        rows.append((i,tgt,route,None,None,None,None,None,sims[0])); continue
+    raw=fr.extract_field(content,"final_answer")
+    reasoning=fr.extract_field(content,"reasoning")
+    if route=="demos":
+        final,mode=F.resolve(raw,nb)
+        gate=None
+        if mode=="model":
+            fl,g=F.profile_gate(final,nb,inp)
+            if g: final=fl; mode="prof"; gate=g
+            else:
+                fl,g=F.posterior_gate(final,nb,inp)
+                if g: final=fl; mode="post"; gate=g
+    else:
+        final=F.resolve_no_demo(raw,nb); mode="nodemo"; gate=None
+    ok = fr.norm(final)==fr.norm(tgt)
+    rows.append((i,tgt,route,raw,final,mode,ok,gate,round(sims[0],3)))
+
+print("cache misses:",misses,"/",len(val))
+ok_rows=[r for r in rows if r[6] is not None]
+print("reconstructed acc:", sum(1 for r in ok_rows if r[6]),"/",len(ok_rows))
+print("route dist:", Counter(r[2] for r in rows))
+print("mode dist:", Counter(r[5] for r in rows))
+print()
+print("=== ERRORS ===")
+for r in rows:
+    i,tgt,route,raw,final,mode,ok,gate,s=r
+    if ok is False:
+        print(f"[{i}] tgt={tgt!r} route={route} raw={raw!r} final={final!r} mode={mode} sim={s} gate={gate}")
+PYEOF
+cd /tmp/proto && python analyze.py
+
+description: Reconstruct frontier val predictions and find errors
+
+--- output ---
+cache misses: 0 / 50
+reconstructed acc: 48 / 50
+route dist: Counter({'demos': 41, 'nodemo': 9})
+mode dist: Counter({'model': 36, 'nodemo': 9, 'prof': 4, 'fallback': 1})
+
+=== ERRORS ===
+[11] tgt='chicken pox' route=demos raw='[DIAGNOSIS]dengue[/DIAGNOSIS]' final='common cold' mode=prof sim=0.588 gate={'to': 'common cold', 'h': (0, 1), 'rs': 2, 'sa': 1}
+[35] tgt='allergy' route=nodemo raw='[DIAGNOSIS]bronchial asthma[/DIAGNOSIS]' final='bronchial asthma' mode=nodemo sim=0.605 gate=None

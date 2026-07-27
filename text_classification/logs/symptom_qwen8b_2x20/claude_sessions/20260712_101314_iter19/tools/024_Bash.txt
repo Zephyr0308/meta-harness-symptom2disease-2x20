@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import os
+from pathlib import Path
+d=Path(os.path.expanduser(os.environ.get('TEXT_CLASSIFICATION_LLM_CACHE_DIR','~/.cache/text-classification/litellm')))
+print('cache dir:', d, 'exists:', d.exists())
+if d.exists():
+    files=list(d.glob('*.json'))
+    print('num cached responses:', len(files))
+"
+
+description: Check LLM cache presence
+
+--- output ---
+cache dir: <LOCAL_USER>\.cache\text-classification\litellm exists: True
+num cached responses: 10069

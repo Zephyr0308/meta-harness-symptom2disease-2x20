@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd /tmp/val && python - << 'PYEOF'
+import re
+s=open("check.py",encoding="utf-8").read()
+s=s.replace('sys.path.insert(0, "/tmp/val/stubs")                       # stub heavy imports',
+            'HERE=os.path.dirname(os.path.abspath(__file__))\nsys.path.insert(0, os.path.join(HERE,"stubs"))  # stub heavy imports')
+open("check.py","w",encoding="utf-8").write(s)
+print("patched stub path")
+PYEOF
+cd /tmp/val && python check.py
+
+description: Fix stub path and re-run validation
+
+--- output ---
+patched stub path
+ReasoningCorroboratedCommit: 48/50  cache_miss=0  modes={'corroborated-flip': 3, 'model': 37, 'no-demo': 9, 'fallback': 1}
+   errors: [(11, 'chicken pox', 'dengue', 'model'), (35, 'allergy', 'bronchial asthma', 'no-demo')]
+ReasoningRecoveryCommit: 47/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'reason-recover': 1}
+   errors: [(11, 'chicken pox', 'common cold', 'profile-flip'), (35, 'allergy', 'bronchial asthma', 'no-demo'), (43, 'diabetes', 'allergy', 'reason-recover')]
+ContentPosteriorCommit: 48/50  cache_miss=0  modes={'profile-flip': 4, 'model': 36, 'no-demo': 9, 'fallback': 1}
+   errors: [(11, 'chicken pox', 'common cold', 'profile-flip'), (35, 'allergy', 'bronchial asthma', 'no-demo')]

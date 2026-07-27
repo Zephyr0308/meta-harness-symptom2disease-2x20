@@ -1,0 +1,110 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > _proto.py << 'PYEOF'
+import json, math, re
+import numpy as np
+from collections import Counter
+
+m=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json'))
+ex=m['examples']
+N=len(ex)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e['input'] for e in ex]
+labs=[e['target'] for e in ex]
+toks=[tok(t) for t in texts]
+
+# build TF-IDF exactly like the systems
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((N,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items():
+        mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r])
+    if nr>0: mat[r]/=nr
+
+S=mat@mat.T
+np.fill_diagonal(S,-1)  # exclude self
+
+k=8
+def neigh(i):
+    order=np.argsort(-S[i])[:k]
+    return order, S[i][order]
+
+# 1. plain kNN LOO metrics
+top1=maj=rec=0
+absent=0
+for i in range(N):
+    order,sims=neigh(i)
+    nl=[labs[j] for j in order]
+    if nl[0]==labs[i]: top1+=1
+    c=Counter(nl); mx=max(c.values())
+    # nearest-first plurality
+    plur=next(l for l in nl if c[l]==mx)
+    if plur==labs[i]: maj+=1
+    if labs[i] in nl: rec+=1
+    else: absent+=1
+print(f"[plain k=8] top1={top1/N:.3f} nearest-first-plurality={maj/N:.3f} recall@8={rec/N:.3f} true-absent={absent}/{N}")
+
+# 2. per-class cap: keep <= cap per class in visible window, backfill from full ranking
+def capped_recall(cap):
+    rec=absent=0
+    for i in range(N):
+        order=np.argsort(-S[i])
+        seen=Counter(); vis=[]
+        for j in order:
+            if S[i][j]<=-0.5: break
+            l=labs[j]
+            if seen[l]<cap:
+                vis.append(j); seen[l]+=1
+            if len(vis)>=k: break
+        nl=[labs[j] for j in vis]
+        if labs[i] in nl: rec+=1
+        else: absent+=1
+    return rec/N, absent
+for cap in (2,3,4):
+    r,a=capped_recall(cap)
+    print(f"[capped cap={cap}] recall@8={r:.3f} true-absent={a}/{N}")
+
+# 3. nearest-centroid (prototype) classifier LOO
+labset=sorted(set(labs))
+def centroid_acc():
+    ok=0
+    for i in range(N):
+        # build centroids excluding i
+        cent={}
+        for l in labset:
+            idxs=[j for j in range(N) if labs[j]==l and j!=i]
+            cent[l]=mat[idxs].mean(0)
+        best=max(labset, key=lambda l: float(mat[i]@cent[l]))
+        if best==labs[i]: ok+=1
+    return ok/N
+print(f"[nearest-centroid] LOO acc={centroid_acc():.3f}")
+
+# 4. contested neighbourhood characterization
+contested=0; dom=0
+for i in range(N):
+    order,sims=neigh(i)
+    nl=[labs[j] for j in order]
+    c=Counter(nl).most_common()
+    top1c=c[0][1]; top2c=c[1][1] if len(c)>1 else 0
+    if top1c>=5: dom+=1
+    if top1c-top2c<=1 and top1c<=3: contested+=1
+print(f"[neigh] dominant(top>=5)={dom}/{N}  contested(top1-top2<=1 & top1<=3)={contested}/{N}")
+PYEOF
+python _proto.py
+
+description: Prototype LOO retrieval metrics on training memory
+
+--- output ---
+[plain k=8] top1=0.700 nearest-first-plurality=0.650 recall@8=0.890 true-absent=22/200
+[capped cap=2] recall@8=0.895 true-absent=21/200
+[capped cap=3] recall@8=0.890 true-absent=22/200
+[capped cap=4] recall@8=0.890 true-absent=22/200
+[nearest-centroid] LOO acc=0.675
+[neigh] dominant(top>=5)=61/200  contested(top1-top2<=1 & top1<=3)=100/200

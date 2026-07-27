@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && find "$USERPROFILE" -maxdepth 4 -iname "uv.exe" 2>/dev/null | head -5; echo "--- pyvenvs ---"; find "<LOCAL_REPO>" -maxdepth 4 -iname "python.exe" -path "*venv*" 2>/dev/null | head -5; echo "--- where python ---"; where python 2>/dev/null | head; echo "--- pipx/uv cache pythons ---"; ls "$USERPROFILE/AppData/Roaming/uv" 2>/dev/null; ls "$USERPROFILE/AppData/Local/uv" 2>/dev/null | head
+
+description: Search for uv.exe and project venvs
+
+--- output ---
+--- pyvenvs ---
+<LOCAL_REPO>/s2d20venv/Scripts/python.exe
+--- where python ---
+C:\Python314\python.exe
+<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps\python.exe
+--- pipx/uv cache pythons ---
+cache

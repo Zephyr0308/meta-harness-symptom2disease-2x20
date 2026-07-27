@@ -1,0 +1,67 @@
+Bash
+
+command:
+cat > /tmp/proto/breadth.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+train,val=recon.make_splits(); F=fr.Frontier(train)
+def mentioned(reasoning):
+    rl=reasoning.lower(); found=[]
+    for lab in sorted(F._label_norm,key=len,reverse=True):
+        if lab in rl: found.append(F._label_norm[lab])
+    return list(dict.fromkeys(found))
+# For every reliable 'model'-mode case, report breadth + whether a gate fires + correctness
+print("cases where a content gate FIRES (prof/post) on val:")
+fire=0
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]; nb,sims=F.retrieve(inp)
+    if not F.reliable(nb,sims): continue
+    content=recon.get_cached(fr.build_prompt(nb,inp))
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    A,mode=F.resolve(raw,nb)
+    if mode!="model": continue
+    fl,g=F.profile_gate(A,nb,inp); kind="prof"
+    if g is None: fl,g=F.posterior_gate(A,nb,inp); kind="post"
+    if g is None: continue
+    fire+=1
+    ment=mentioned(reasoning); mn={fr.norm(m) for m in ment}
+    tgtn=fr.norm(tgt)
+    print(f"[{i}] A={A!r}->{fl!r} true={tgt!r} breadth={len(ment)} mentioned={ment}")
+    print(f"     flip_target_mentioned={fr.norm(fl) in mn} | A_correct={fr.norm(A)==tgtn} flip_correct={fr.norm(fl)==tgtn}")
+print("total gate fires:",fire)
+
+# breadth distribution split by model-correctness (reliable model-mode cases)
+narrow_ok=narrow_n=wide_ok=wide_n=0
+for i,ex in enumerate(val):
+    inp=ex["input"]; tgt=ex["target"]; nb,sims=F.retrieve(inp)
+    if not F.reliable(nb,sims): continue
+    content=recon.get_cached(fr.build_prompt(nb,inp))
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    A,mode=F.resolve(raw,nb)
+    if mode!="model": continue
+    b=len(mentioned(reasoning)); ok=fr.norm(A)==fr.norm(tgt)
+    if b<=1: narrow_n+=1; narrow_ok+=ok
+    else: wide_n+=1; wide_ok+=ok
+print(f"\nRELIABLE model-mode cases by differential breadth:")
+print(f"  narrow(<=1): {narrow_ok}/{narrow_n} correct")
+print(f"  wide(>=2):   {wide_ok}/{wide_n} correct")
+PYEOF
+cd /tmp/proto && python breadth.py
+
+description: Profile gate-firing cases and breadth-vs-correctness
+
+--- output ---
+cases where a content gate FIRES (prof/post) on val:
+[0] A='pneumonia'->'bronchial asthma' true='bronchial asthma' breadth=2 mentioned=['bronchial asthma', 'pneumonia']
+     flip_target_mentioned=True | A_correct=False flip_correct=True
+[4] A='pneumonia'->'bronchial asthma' true='bronchial asthma' breadth=1 mentioned=['pneumonia']
+     flip_target_mentioned=False | A_correct=False flip_correct=True
+[11] A='dengue'->'common cold' true='chicken pox' breadth=1 mentioned=['dengue']
+     flip_target_mentioned=False | A_correct=False flip_correct=False
+[30] A='pneumonia'->'bronchial asthma' true='bronchial asthma' breadth=2 mentioned=['bronchial asthma', 'pneumonia']
+     flip_target_mentioned=True | A_correct=False flip_correct=True
+total gate fires: 4
+
+RELIABLE model-mode cases by differential breadth:
+  narrow(<=1): 19/21 correct
+  wide(>=2):   17/19 correct

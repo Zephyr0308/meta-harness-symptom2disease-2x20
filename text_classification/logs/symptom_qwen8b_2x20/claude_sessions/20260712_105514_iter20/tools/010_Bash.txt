@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+from collections import Counter
+recs=[json.loads(l) for l in open('logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/log.jsonl',encoding='utf-8')]
+types=Counter(r.get('type') for r in recs)
+print('TYPES:',dict(types))
+# show keys of a prediction-like record
+for r in recs:
+    if r.get('type') not in ('run_start','run_end','epoch_start','epoch_end','batch','learn'):
+        print('SAMPLE REC keys:',list(r.keys()))
+        break
+"
+
+description: Inspect log record types and keys
+
+--- output ---
+TYPES: {'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+SAMPLE REC keys: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

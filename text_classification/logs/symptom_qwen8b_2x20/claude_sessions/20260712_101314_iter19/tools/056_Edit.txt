@@ -1,0 +1,24 @@
+Edit: agents\reciprocal_nn_commit.py
+
+replace_all: False
+old_string:
+        if not self.examples or self._nn_thresh is None:
+            return set()
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        mutual = np.where(sims >= self._nn_thresh)[0]
+        return {self._norm(self.examples[int(i)]["target"]) for i in mutual}
+
+new_string:
+        if not self.examples:
+            return set()
+        self._ensure_index()
+        if self._nn_thresh is None or self._mat is None:
+            return set()
+        sims = self._mat @ self._vectorize(query)
+        mutual = np.where(sims >= self._nn_thresh)[0]
+        return {self._norm(self.examples[int(i)]["target"]) for i in mutual}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reciprocal_nn_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

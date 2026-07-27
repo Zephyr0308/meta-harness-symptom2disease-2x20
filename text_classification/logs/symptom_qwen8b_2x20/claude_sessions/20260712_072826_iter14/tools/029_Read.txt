@@ -1,0 +1,36 @@
+Read: llm.py
+
+offset: 382
+limit: 30
+
+--- output ---
+382	        if self.is_gpt_oss:
+383	            content = parse_harmony_response(content)
+384	        return content
+385	
+386	    def get_usage(self) -> dict[str, Any]:
+387	        """Return token usage stats and estimated cost."""
+388	        with self._usage_lock:
+389	            calls = self.total_calls
+390	        return {
+391	            "model": self.model,
+392	            "calls": calls,
+393	            "input_tokens": self.total_input_tokens,
+394	            "output_tokens": self.total_output_tokens,
+395	            "total_tokens": self.total_input_tokens + self.total_output_tokens,
+396	            "estimated_cost_usd": round(self.total_cost, 4),
+397	        }
+398	
+399	    def reset_usage(self):
+400	        """Reset token counters."""
+401	        with self._usage_lock:
+402	            self.total_calls = 0
+403	        self._provider.total_input_tokens = 0
+404	        self._provider.total_output_tokens = 0
+405	        self._provider.total_cost = 0.0
+406	
+407	    def batch(self, prompts: list[str]) -> list[str]:
+408	        """Parallel batch call. Returns results in same order as prompts."""
+409	        if not prompts:
+410	            return []
+411	

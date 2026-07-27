@@ -1,0 +1,22 @@
+Edit: agents\subword_ngram_retrieval.py
+
+replace_all: False
+old_string:
+                self._labels.append(lab)
+                self._label_norm[nlab] = lab
+        self._mat = None
+        self._index_n = -1
+
+new_string:
+                self._labels.append(lab)
+                self._label_norm[nlab] = lab
+        self._mat = None
+        self._index_n = -1
+        self._prefix = ""
+        self._suffix = ""
+        self._vocab = {}
+        self._idf = {}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\subword_ngram_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

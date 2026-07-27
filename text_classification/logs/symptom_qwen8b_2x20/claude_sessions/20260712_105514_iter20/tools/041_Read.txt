@@ -1,0 +1,55 @@
+Read: agents\discriminative_rescue_commit.py
+
+limit: 50
+
+--- output ---
+1	"""Reciprocal-NN Commit - rescue off-manifold answers with mutual nearest-neighbour graph corroboration.
+2	
+3	Builds on the reasoning-recovery / content-posterior / off-manifold / profile-commit /
+4	router frontier and keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF
+5	k-NN selection, the reliability gate that drops demonstrations on the low-signal tail, the
+6	standard demo prompt, the pairwise log-odds margin-flip, the content off-manifold veto, the
+7	Naive-Bayes posterior gate, and the reasoning-trace recovery on degraded branches. When the
+8	model returns a clean, retrieval-corroborated, on-manifold answer, this system behaves
+9	EXACTLY like the frontier. The generation is unchanged (same single LLM call).
+10	
+11	Novel mechanism vs the frontier: RECIPROCAL (MUTUAL) NEAREST-NEIGHBOUR CORROBORATION on the
+12	RETRIEVAL OFF-MANIFOLD branch. The frontier corroborates the model's committed answer with a
+13	ONE-DIRECTIONAL check - "does the answer's label appear among the query's own top-k
+14	neighbours?" - and vetoes any confident answer that fails it to the nearest precedent. But
+15	top-k membership is asymmetric and distorted by HUBNESS: a rare-class query can sit just
+16	outside the k nearest word neighbours yet still be a genuine mutual match of a stored case
+17	that considers the query one of ITS closest neighbours. Forward word k-NN misses these; a
+18	reciprocal (mutual-NN) test recovers them.
+19	
+20	This system precomputes, for every stored case x, the similarity of x's m-th nearest store
+21	neighbour (its local neighbourhood radius). A label L is RECIPROCALLY corroborated for a
+22	query q when some stored case x of label L would rank q within its own top-m (sim(q,x) >= x's
+23	radius) - i.e. q and x are mutual neighbours. On the off-manifold branch, before vetoing a
+24	confident answer A that the query's forward top-k fails to support, we KEEP A when it is
+25	reciprocally corroborated (a hubness-robust rare-class rescue). This runs after the
+26	reasoning-name keep and is disjoint from it; a rescued answer never enters the content-flip
+27	path.
+28	
+29	Leave-one-out over the store: reciprocal corroboration recovers the true label for 7 of the
+30	22 cases the forward word top-k misses, and is selective (median 2 labels backed / query).
+31	The mechanism is KEEP-ONLY on the confident path: it can only turn a would-be veto into a
+32	retention of the model's own answer, never override a corroborated answer, so it cannot
+33	regress on clean generations (the off-manifold veto branch is empty on the val set). No
+34	extra LLM calls. General: labels are matched by their learned surface forms, the graph is
+35	built from stored similarities, nothing dataset-specific.
+36	"""
+37	
+38	import json
+39	import math
+40	import re
+41	import threading
+42	from collections import Counter
+43	from typing import Any
+44	
+45	import numpy as np
+46	
+47	from ..llm import LLMCallable
+48	from ..memory_system import MemorySystem, extract_json_field
+49	
+50	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \

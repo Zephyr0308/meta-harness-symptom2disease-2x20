@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+path='logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json'
+d=json.load(open(path,encoding='utf-8'))
+print('type:', type(d))
+if isinstance(d,dict): print('keys:', list(d.keys()))
+s=d if isinstance(d,str) else json.dumps(d)
+print('len chars:', len(s))
+print(s[:300])
+"
+
+description: Inspect memory.json structure
+
+--- output ---
+type: <class 'dict'>
+keys: ['examples', 'k']
+len chars: 179200
+{"examples": [{"input": "You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arth

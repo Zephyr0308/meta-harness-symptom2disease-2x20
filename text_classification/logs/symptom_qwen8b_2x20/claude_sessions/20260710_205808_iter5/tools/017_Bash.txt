@@ -1,0 +1,54 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+d=json.loads(open('logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json',encoding='utf-8').read())
+ex=d['examples']
+print('=== FULL INPUT[0] ===')
+print(ex[0]['input'])
+print('=== len input[0]:', len(ex[0]['input']))
+# Find common prefix/suffix across all inputs
+inputs=[e['input'] for e in ex]
+import os
+def lcp(strs):
+    s1,s2=min(strs),max(strs)
+    for i,c in enumerate(s1):
+        if c!=s2[i]: return s1[:i]
+    return s1
+pre=lcp(inputs)
+suf=lcp([s[::-1] for s in inputs])[::-1]
+print('=== COMMON PREFIX len', len(pre),'===')
+print(repr(pre[-200:]))
+print('=== COMMON SUFFIX len', len(suf),'===')
+print(repr(suf[:400]))
+# payload lengths
+payloads=[len(s)-len(pre)-len(suf) for s in inputs]
+print('payload char lengths: min',min(payloads),'max',max(payloads),'mean',sum(payloads)/len(payloads))
+"
+
+description: Analyze boilerplate prefix/suffix and payload sizes
+
+--- output ---
+=== FULL INPUT[0] ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+=== len input[0]: 833
+=== COMMON PREFIX len 639 ===
+'.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n'
+=== COMMON SUFFIX len 52 ===
+'\n\nPlease provide your reasoning and final diagnosis.'
+payload char lengths: min 74 max 273 mean 149.52

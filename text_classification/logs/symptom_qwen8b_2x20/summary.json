@@ -1,0 +1,214 @@
+{
+  "Symptom2Disease": {
+    "symptom_profile_commit": {
+      "accuracy": 0.94,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "subword_ngram_retrieval": {
+      "accuracy": 0.8,
+      "memory_context_chars": 7404,
+      "model": "qwen3-8b"
+    },
+    "soft_consensus_commit": {
+      "accuracy": 0.94,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "similarity_retrieval": {
+      "accuracy": 0.82,
+      "memory_context_chars": 7286,
+      "model": "qwen3-8b"
+    },
+    "self_verification_commit": {
+      "accuracy": 0.88,
+      "memory_context_chars": 4024,
+      "model": "qwen3-8b"
+    },
+    "retrieval_reliability_router": {
+      "accuracy": 0.9,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "retrieval_ensemble_vote": {
+      "accuracy": 0.82,
+      "memory_context_chars": 10150,
+      "model": "qwen3-8b"
+    },
+    "reciprocal_nn_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "reasoning_recovery_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "reasoning_corroborated_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "rank_fusion_retrieval": {
+      "accuracy": 0.92,
+      "memory_context_chars": 6092,
+      "model": "qwen3-8b"
+    },
+    "prototype_shortlist": {
+      "accuracy": 0.74,
+      "memory_context_chars": 2264,
+      "model": "qwen3-8b"
+    },
+    "payload_focus_demos": {
+      "accuracy": 0.92,
+      "memory_context_chars": 1492,
+      "model": "qwen3-8b"
+    },
+    "pairwise_runoff_commit": {
+      "accuracy": 0.9,
+      "memory_context_chars": 5518,
+      "model": "qwen3-8b"
+    },
+    "no_memory": {
+      "accuracy": 0.6,
+      "memory_context_chars": 191,
+      "model": "qwen3-8b"
+    },
+    "multiview_rescue_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "hierarchical_shortlist": {
+      "accuracy": 0.8,
+      "memory_context_chars": 7478,
+      "model": "qwen3-8b"
+    },
+    "guarded_commit_retrieval": {
+      "accuracy": 0.84,
+      "memory_context_chars": 7286,
+      "model": "qwen3-8b"
+    },
+    "global_content_fallback": {
+      "accuracy": 0.94,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "fewshot_all": {
+      "accuracy": 0.76,
+      "memory_context_chars": 29682,
+      "model": "qwen3-8b"
+    },
+    "dual_hypothesis_reconciliation": {
+      "accuracy": 0.82,
+      "memory_context_chars": 7709,
+      "model": "qwen3-8b"
+    },
+    "distilled_keyword_commit": {
+      "accuracy": 0.94,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "discriminative_term_retrieval": {
+      "accuracy": 0.88,
+      "memory_context_chars": 6099,
+      "model": "qwen3-8b"
+    },
+    "discriminative_rescue_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "discriminative_overlap_retrieval": {
+      "accuracy": 0.84,
+      "memory_context_chars": 6184,
+      "model": "qwen3-8b"
+    },
+    "differential_retrieval": {
+      "accuracy": 0.78,
+      "memory_context_chars": 7819,
+      "model": "qwen3-8b"
+    },
+    "dense_symptom_retrieval": {
+      "accuracy": 0.8,
+      "memory_context_chars": 1882,
+      "model": "qwen3-8b"
+    },
+    "cross_view_corroboration": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "crossview_consensus_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "coverage_arbitrated_commit": {
+      "accuracy": 0.86,
+      "memory_context_chars": 9540,
+      "model": "qwen3-8b"
+    },
+    "coverage_anchored_tail": {
+      "accuracy": 0.86,
+      "memory_context_chars": 9414,
+      "model": "qwen3-8b"
+    },
+    "corroboration_gated_commit": {
+      "accuracy": 0.86,
+      "memory_context_chars": 7286,
+      "model": "qwen3-8b"
+    },
+    "contrastive_pair_lessons": {
+      "accuracy": 0.9,
+      "memory_context_chars": 6063,
+      "model": "qwen3-8b"
+    },
+    "contrastive_field_guide": {
+      "accuracy": 0.74,
+      "memory_context_chars": 5193,
+      "model": "qwen3-8b"
+    },
+    "content_recovered_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "content_posterior_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "content_offmanifold_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "consensus_primed_commit": {
+      "accuracy": 0.8,
+      "memory_context_chars": 7767,
+      "model": "qwen3-8b"
+    },
+    "centroid_prototype_commit": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "calibrated_content_override": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6030,
+      "model": "qwen3-8b"
+    },
+    "bm25_commit_retrieval": {
+      "accuracy": 0.76,
+      "memory_context_chars": 7460,
+      "model": "qwen3-8b"
+    },
+    "agreement_gated_arbitration": {
+      "accuracy": 0.96,
+      "memory_context_chars": 6187,
+      "model": "qwen3-8b"
+    }
+  }
+}

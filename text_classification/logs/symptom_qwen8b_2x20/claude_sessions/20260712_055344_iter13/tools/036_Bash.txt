@@ -1,0 +1,86 @@
+Bash
+
+command:
+cat > /tmp/proto/c3_arbiter.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+d=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json"))
+EX=d["examples"]; K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems because able".split())
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+labels=[e["target"] for e in EX]; n=len(EX)
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in EX]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r]); mat[r]/= nr if nr>0 else 1
+S=mat@mat.T; np.fill_diagonal(S,-1)
+CT=[ctoks(e["input"]) for e in EX]
+# per-class content DF (global; small LOO effect)
+cdf=defaultdict(Counter); cn=Counter()
+for i in range(n):
+    cn[labels[i]]+=1
+    for w in CT[i]: cdf[labels[i]][w]+=1
+def distinctive(x,y,topn=10):
+    dfx,dfy=cdf[x],cdf[y]; nx,ny=cn[x],cn[y]; sc=[]
+    for w,cx in dfx.items():
+        if cx<2: continue
+        px=(cx+0.5)/(nx+1); py=(dfy.get(w,0)+0.5)/(ny+1); lo=math.log(px/py)
+        if lo>0.5: sc.append((lo,w))
+    sc.sort(reverse=True); return [w for _,w in sc[:topn]]
+def knn(i,k=K): return [labels[j] for j in np.argsort(-S[i])[:k]]
+
+# Arbiter: choose between demo-label A and knowledge-label B on disagreement.
+def arbiter(i,A,B):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]
+    supA,supB=cnt.get(A,0),cnt.get(B,0)
+    # retrieval corroboration first: if exactly one is supported, take it
+    if (supA>0) != (supB>0):
+        return A if supA>0 else B
+    # both supported (or both unsupported): content log-odds hits decide
+    hA=sum(1 for w in distinctive(A,B) if w in qt)
+    hB=sum(1 for w in distinctive(B,A) if w in qt)
+    if hB>hA: return B
+    if hA>hB: return A
+    if supB>supA: return B
+    if supA>supB: return A
+    return A  # default to demo answer
+
+# Simulate disagreements (T=true, W=top confusable neighbor label). Test both orderings.
+pick_true_demoT=pick_true_knowT=0; tot=0; default_demo_acc=0
+for i in range(n):
+    nl=knn(i); cnt=Counter(nl)
+    wrong=[l for l in nl if l!=labels[i]]
+    if not wrong: continue
+    W=Counter(wrong).most_common(1)[0][0]
+    T=labels[i]
+    tot+=1
+    # case demo=T, know=W  -> arbiter should keep/pick T
+    pick_true_demoT += (arbiter(i,T,W)==T)
+    # case demo=W, know=T  -> arbiter should FLIP to T
+    pick_true_knowT += (arbiter(i,W,T)==T)
+    default_demo_acc += 1  # "always demo" picks T only when demo=T (half the pairs)
+print(f"disagreement pairs tested: {tot}")
+print(f"arbiter picks TRUE when demo=true,know=rival: {pick_true_demoT}/{tot} = {pick_true_demoT/tot:.3f}")
+print(f"arbiter picks TRUE when demo=rival,know=true: {pick_true_knowT}/{tot} = {pick_true_knowT/tot:.3f}")
+print(f"avg arbiter accuracy over both orderings: {(pick_true_demoT+pick_true_knowT)/(2*tot):.3f}")
+print(f"baseline 'always pick demo answer': 0.500 (true is demo in half the sims)")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c3_arbiter.py
+
+description: Prototype disagreement arbiter accuracy on confusable pairs
+
+--- output ---
+disagreement pairs tested: 199
+arbiter picks TRUE when demo=true,know=rival: 173/199 = 0.869
+arbiter picks TRUE when demo=rival,know=true: 171/199 = 0.859
+avg arbiter accuracy over both orderings: 0.864
+baseline 'always pick demo answer': 0.500 (true is demo in half the sims)

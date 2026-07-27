@@ -1,0 +1,107 @@
+Edit: agents\content_offmanifold_commit.py
+
+replace_all: False
+old_string:
+    def _profile_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Flip the committed answer A to the strongest rival B iff the query's own
+        vocabulary points to B (>= margin more distinctive B-terms than A-terms) and
+        barely matches A (<= cap A-terms). B must have real neighbourhood support."""
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        # strongest rival by support, nearest-first tie-break
+        rival = None
+        rival_sup = 0
+        for n in neighbors:
+            ln = self._norm(n["target"])
+            if ln != a and cnt[ln] > rival_sup:
+                rival, rival_sup = ln, cnt[ln]
+        if rival is None or rival_sup < self.gate_min_support:
+            return answer, None
+        qt = self._content_tokens(query)
+        prof_a = self._distinctive(a, rival)
+        prof_b = self._distinctive(rival, a)
+        hits_a = sum(1 for w in prof_a if w in qt)
+        hits_b = sum(1 for w in prof_b if w in qt)
+        if hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin:
+            flipped = self._label_norm.get(rival, rival)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "rival_support": rival_sup,
+                "hits_a": hits_a,
+                "hits_b": hits_b,
+            }
+        return answer, None
+
+new_string:
+    def _profile_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Adjudicate the committed on-manifold answer A against every supported rival.
+
+        Two independent, conservative reasons can override A, and both defer to a class
+        the neighbourhood already supports (so the answer never leaves the label set):
+
+          * MARGIN-FLIP (unchanged from the frontier): the query contains clearly more
+            of a rival R's distinctive terms than A's (hits_R - hits_A >= gate_margin)
+            while barely matching A's (hits_A <= gate_cap_a).
+          * CONTENT OFF-MANIFOLD VETO (new): A has ZERO of its A-vs-R distinctive terms
+            in the query while R has >= 1 - A has no lexical grounding here. A guard
+            (support(R) >= support(A)) means retrieval must also not favour A over R, so
+            the two evidence structures agree before A is dropped.
+
+        Among all rivals that trigger either condition, defer to the one with the
+        greatest content dominance (hits_R - hits_A), then greatest support, nearest
+        first. Otherwise the model's answer stands.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        sup_a = cnt.get(a, 0)
+        qt = self._content_tokens(query)
+        best_rival = None
+        best_key: tuple[int, int] | None = None
+        best_hits: tuple[int, int] = (0, 0)
+        seen: set[str] = set()
+        for n in neighbors:  # nearest-first
+            r = self._norm(n["target"])
+            if r == a or r in seen:
+                continue
+            seen.add(r)
+            rival_sup = cnt[r]
+            if rival_sup < self.gate_min_support:
+                continue
+            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+            # content off-manifold veto: A lexically absent, R present, retrieval agrees
+            veto = hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a
+            if not (margin_flip or veto):
+                continue
+            key = (hits_b - hits_a, rival_sup)
+            if best_rival is None or key > best_key:
+                best_rival = r
+                best_key = key
+                best_hits = (hits_a, hits_b)
+        if best_rival is None:
+            return answer, None
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+            "hits_a": best_hits[0],
+            "hits_b": best_hits[1],
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_offmanifold_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,30 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+new_string:
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                j = self._vocab.get(w)
+                if j is not None:
+                    mat[r, j] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

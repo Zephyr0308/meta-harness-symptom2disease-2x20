@@ -1,0 +1,122 @@
+Bash
+
+command:
+cat > /tmp/recon_llm.py << 'PYEOF'
+import json, sys, os, hashlib, re
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import (
+    SymptomProfileCommit, PROMPT_TEMPLATE, NO_DEMO_TEMPLATE)
+from text_classification.memory_system import extract_json_field
+from text_classification.llm import LLM
+
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+VAL=BASE+"/data/symptom_diagnosis/val.jsonl"
+CACHE="/tmp/qwen_cache.json"
+OUT="/tmp/val_recon.json"
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
+def key(p): return hashlib.md5(p.encode()).hexdigest()
+
+sysm = SymptomProfileCommit(lambda p: '{"final_answer":"stub"}')
+sysm.set_state(open(MEM).read())
+val=[json.loads(l) for l in open(VAL,encoding="utf-8")]
+
+# build all prompts
+items=[]
+prompts_needed=[]
+for ex in val:
+    q=ex["question"]; gt=ex["answer"]; inp=TEMPLATE.format(q=q)
+    neigh,sims=sysm._retrieve(inp)
+    reliable=sysm._is_reliable(neigh,sims)
+    demo_p=PROMPT_TEMPLATE.format(examples_section=sysm._format(neigh), input=inp)
+    nodemo_p=NO_DEMO_TEMPLATE.format(input=inp)
+    for p in (demo_p,nodemo_p):
+        if key(p) not in cache: prompts_needed.append(p)
+    items.append(dict(q=q,gt=gt,input=inp,
+                      neigh=[{"input":n["input"],"target":n["target"]} for n in neigh],
+                      sims=[float(s) for s in sims], reliable=bool(reliable),
+                      demo_p=demo_p, nodemo_p=nodemo_p))
+
+prompts_needed=list(dict.fromkeys(prompts_needed))
+print(f"cached={len(cache)} need={len(prompts_needed)} calls")
+if prompts_needed:
+    llm=LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0, max_workers=4)
+    B=8
+    for i in range(0,len(prompts_needed),B):
+        chunk=prompts_needed[i:i+B]
+        outs=llm.batch(chunk)
+        for p,o in zip(chunk,outs): cache[key(p)]=o
+        json.dump(cache,open(CACHE,"w"))
+        print(f"  {min(i+B,len(prompts_needed))}/{len(prompts_needed)}")
+
+# resolve frontier answers + save
+def raw_of(p): return extract_json_field(cache[key(p)],"final_answer")
+correct=0; recon=[]
+for it in items:
+    neigh=it["neigh"]
+    if it["reliable"]:
+        raw=raw_of(it["demo_p"]); final,mode=sysm._resolve(raw,neigh)
+        if mode=="model":
+            flipped,gi=sysm._profile_gate(final,neigh,it["input"])
+            if gi is not None: final=flipped; mode="profile-flip"
+    else:
+        raw=raw_of(it["nodemo_p"]); final=sysm._resolve_no_demo(raw,neigh); mode="no-demo"
+    ok=sysm._norm(final)==sysm._norm(it["gt"]); correct+=ok
+    recon.append(dict(q=it["q"],gt=it["gt"],reliable=it["reliable"],
+                      raw_demo=raw_of(it["demo_p"]), raw_nodemo=raw_of(it["nodemo_p"]),
+                      final=final,mode=mode,ok=ok,
+                      labels=[n["target"] for n in neigh],
+                      sims=[round(s,3) for s in it["sims"]]))
+# persist compact recon (drop big prompts)
+for it in items: it.pop("demo_p"); it.pop("nodemo_p")
+json.dump(dict(items=items,recon=recon),open(OUT,"w"),indent=1)
+print(f"\nFRONTIER reconstructed accuracy: {correct}/50 = {correct*2}%  (expected 47/50=94%)")
+print("\n=== FRONTIER ERRORS ===")
+for r in recon:
+    if not r["ok"]:
+        print(f"  gt={r['gt']:<22} pred={r['final']:<22} mode={r['mode']:<12} reliable={r['reliable']} "
+              f"rawdemo={r['raw_demo'][:30]!r} labels={dict(Counter(r['labels']))}")
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/recon_llm.py 2>&1 | grep -v "Warning\|LiteLLM\|warn" | tail -30
+
+
+--- output ---
+cached=0 need=100 calls
+  8/100
+  16/100
+  24/100
+  32/100
+  40/100
+  48/100
+  56/100
+  64/100
+  72/100
+  80/100
+  88/100
+  96/100
+  100/100
+
+FRONTIER reconstructed accuracy: 47/50 = 94%  (expected 47/50=94%)
+
+=== FRONTIER ERRORS ===
+  gt=chicken pox            pred=dengue                 mode=model        reliable=True rawdemo='[DIAGNOSIS]dengue[/DIAGNOSIS]' labels={'common cold': 2, 'hypertension': 4, 'dengue': 1, 'pneumonia': 1}
+  gt=bronchial asthma       pred=pneumonia              mode=model        reliable=True rawdemo='[DIAGNOSIS]pneumonia[/DIAGNOSI' labels={'pneumonia': 2, 'bronchial asthma': 4, 'typhoid': 1, 'common cold': 1}
+  gt=allergy                pred=bronchial asthma       mode=no-demo      reliable=False rawdemo='[DIAGNOSIS]bronchial asthma[/D' labels={'allergy': 1, 'diabetes': 1, 'hypertension': 2, 'chicken pox': 2, 'psoriasis': 1, 'pneumonia': 1}

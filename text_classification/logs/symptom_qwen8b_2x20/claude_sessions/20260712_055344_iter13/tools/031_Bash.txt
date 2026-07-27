@@ -1,0 +1,23 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/.." && timeout 90 python -c "
+import time
+from text_classification.llm import LLM
+llm=LLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1', temperature=0.0, max_workers=4)
+t=time.time()
+r=llm('Answer with one word. What is the capital of France?')
+print('latency_s:', round(time.time()-t,1))
+print('resp[:200]:', repr(r[:200]))
+" 2>&1 | grep -v "Warning\|warn" | tail -8
+
+description: Test single LLM call latency
+
+--- output ---
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    from text_classification.llm import LLM
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

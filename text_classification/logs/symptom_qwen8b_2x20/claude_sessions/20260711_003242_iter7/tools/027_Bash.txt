@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "_load_symptom2disease" data/loaders.py
+
+description: Locate symptom loader function
+
+--- output ---
+51:        "Symptom2Disease": _load_symptom2disease,
+132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:

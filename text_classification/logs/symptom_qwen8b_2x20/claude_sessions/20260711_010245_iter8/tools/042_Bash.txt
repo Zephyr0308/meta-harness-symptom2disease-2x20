@@ -1,0 +1,15 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; which python python3 py uv uvx 2>/dev/null; echo "---"; ls ~/.local/bin 2>/dev/null | head; echo "--- try python ---"; python --version 2>&1; python3 --version 2>&1
+
+description: Locate python/uv interpreters
+
+--- output ---
+Exit code 49
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+---
+--- try python ---
+Python 3.14.4

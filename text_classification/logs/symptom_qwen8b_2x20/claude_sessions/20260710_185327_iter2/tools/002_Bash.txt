@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== reports dir ===" && ls -la "logs/symptom_qwen8b_2x20/reports/" 2>/dev/null; echo ""; echo "=== logs dir structure ===" && find "logs/symptom_qwen8b_2x20" -maxdepth 4 -type d 2>/dev/null; echo ""; echo "=== agents dir ===" && ls -la agents/ 2>/dev/null
+
+description: Explore reports and logs directory structure
+
+--- output ---
+=== reports dir ===
+
+=== logs dir structure ===
+logs/symptom_qwen8b_2x20
+logs/symptom_qwen8b_2x20/.launcher
+logs/symptom_qwen8b_2x20/claude_sessions
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174114_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools
+logs/symptom_qwen8b_2x20/Symptom2Disease
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b
+
+=== agents dir ===
+total 46
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:58 .
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:41 ..
+-rw-r--r-- 1 fader 197609  235 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609    0 Jul 11 01:59 __pycache__
+-rw-r--r-- 1 fader 197609  345 Jul  9 14:25 fewshot_all.py
+-rw-r--r-- 1 fader 197609 4291 Jul  9 14:25 fewshot_memory.py
+-rw-r--r-- 1 fader 197609 1163 Jul  9 14:25 no_memory.py
+-rw-r--r-- 1 fader 197609 6986 Jul 11 01:58 prototype_shortlist.py
+-rw-r--r-- 1 fader 197609 5695 Jul 11 01:58 similarity_retrieval.py

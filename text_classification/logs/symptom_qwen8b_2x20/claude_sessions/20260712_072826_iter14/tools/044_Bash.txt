@@ -1,0 +1,98 @@
+Bash
+
+command:
+cat > /tmp/proto/candB.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+train,val=recon.make_splits(); F=fr.Frontier(train)
+def mentioned(reasoning):
+    rl=reasoning.lower(); found=[]
+    for lab in sorted(F._label_norm,key=len,reverse=True):
+        if lab in rl: found.append(F._label_norm[lab])
+    return list(dict.fromkeys(found))
+
+# Candidate B: reasoning-recovery on degraded-generation branches (disjoint from A's model-mode flips)
+def cand_B(ex, verbose=False):
+    inp=ex["input"]; nb,sims=F.retrieve(inp); rel=F.reliable(nb,sims)
+    content=recon.get_cached(fr.build_prompt(nb,inp) if rel else fr.build_nodemo(inp))
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    ment=mentioned(reasoning); mn=[fr.norm(m) for m in ment]
+    labs=[n["target"] for n in nb]
+    if rel:
+        lab,subs=F.snap(raw)
+        if lab is not None:
+            a=fr.norm(lab)
+            if any(fr.norm(l)==a for l in labs):
+                # normal model path -> frontier gates (unchanged)
+                final,mode=F.resolve(raw,nb)
+                if mode=="model":
+                    fl,g=F.profile_gate(final,nb,inp)
+                    if g: final=fl
+                    else:
+                        fl,g=F.posterior_gate(final,nb,inp)
+                        if g: final=fl
+                return final,("model-path")
+            else:
+                # RETRIEVAL OFF-MANIFOLD: frontier vetoes to nearest precedent.
+                # B: if the model's reasoning EXCLUSIVELY supports A (A is the sole mention),
+                # keep A (confident knowledge answer); else frontier veto.
+                if mn==[a] or (len(mn)==1 and mn[0]==a):
+                    return lab,"kept-offmanifold"
+                return labs[0] if labs else lab,"veto"
+        # UNUSABLE generation (snap failed): frontier -> nearest plurality precedent.
+        # B: recover from reasoning differential -> the mentioned label with most nb support,
+        # else the sole/first mentioned label, else frontier fallback.
+        if ment:
+            supp=Counter(fr.norm(l) for l in labs)
+            best=max(mn,key=lambda m:(supp.get(m,0)))
+            return F._label_norm.get(best,best),"reason-recover"
+        if subs:  # hedge
+            sn={fr.norm(s) for s in subs}
+            for l in labs:
+                if fr.norm(l) in sn: return l,"hedge"
+            return subs[0],"hedge"
+        if labs:
+            cnt=Counter(labs); mx=max(cnt.values())
+            for l in labs:
+                if cnt[l]==mx: return l,"fallback"
+        return raw.strip(),"model"
+    else:
+        # tail: frontier snap; B recovers unusable via reasoning
+        lab,subs=F.snap(raw)
+        if lab is not None: return lab,"nodemo"
+        if subs: return subs[0],"nodemo-hedge"
+        if ment: return F._label_norm.get(mn[0],mn[0]),"nodemo-reason"
+        if nb: return nb[0]["target"],"nodemo-fallback"
+        return raw.strip(),"nodemo"
+
+ok=0; modes=Counter(); changes=[]
+for i,ex in enumerate(val):
+    pred,mode=cand_B(ex); tgt=ex["target"]; c=fr.norm(pred)==fr.norm(tgt); ok+=c; modes[mode]+=1
+    # base
+    base=fr.norm(recon and 0) if False else None
+for i,ex in enumerate(val):
+    pred,mode=cand_B(ex); tgt=ex["target"]
+    # compare to frontier
+    import analyze  # not used
+print("Candidate B val:",ok,"/",len(val))
+print("mode dist:",dict(modes))
+# confirm which cases differ from frontier 48/50 set (errors were 11 and 35)
+errs=[i for i,ex in enumerate(val) if fr.norm(cand_B(ex)[0])!=fr.norm(ex["target"])]
+print("Candidate B error indices:",errs)
+PYEOF
+cd /tmp/proto && python candB.py 2>&1 | grep -v "^import\|Traceback\|analyze"
+
+description: Validate candidate B zero-regression on val
+
+--- output ---
+cache misses: 0 / 50
+reconstructed acc: 48 / 50
+route dist: Counter({'demos': 41, 'nodemo': 9})
+mode dist: Counter({'model': 36, 'nodemo': 9, 'prof': 4, 'fallback': 1})
+
+=== ERRORS ===
+[11] tgt='chicken pox' route=demos raw='[DIAGNOSIS]dengue[/DIAGNOSIS]' final='common cold' mode=prof sim=0.588 gate={'to': 'common cold', 'h': (0, 1), 'rs': 2, 'sa': 1}
+[35] tgt='allergy' route=nodemo raw='[DIAGNOSIS]bronchial asthma[/DIAGNOSIS]' final='bronchial asthma' mode=nodemo sim=0.605 gate=None
+Candidate B val: 48 / 50
+mode dist: {'model-path': 40, 'nodemo': 9, 'fallback': 1}
+Candidate B error indices: [11, 35]

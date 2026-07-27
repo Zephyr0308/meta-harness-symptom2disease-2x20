@@ -1,0 +1,70 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+data=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json'))
+exs=data['examples']
+print('num examples:', len(exs))
+print()
+print('=== FULL INPUT of example 0 ===')
+print(exs[0]['input'][:1500])
+print()
+print('=== raw_question present? ===', 'raw_question' in exs[0])
+if 'raw_question' in exs[0]:
+    print('RAW Q0:', repr(exs[0]['raw_question'][:400]))
+print()
+from collections import Counter
+labels=Counter(e['target'] for e in exs)
+print('=== LABEL DISTRIBUTION ({} classes) ==='.format(len(labels)))
+for k,v in sorted(labels.items()):
+    print(f'  {v:3d}  {k}')
+"
+
+description: Analyze label space and text format from memory state
+
+--- output ---
+num examples: 200
+
+=== FULL INPUT of example 0 ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+
+=== raw_question present? === False
+
+=== LABEL DISTRIBUTION (22 classes) ===
+   10  allergy
+   10  arthritis
+    9  bronchial asthma
+    9  cervical spondylosis
+   10  chicken pox
+    9  common cold
+   10  dengue
+   10  diabetes
+    9  drug reaction
+    9  fungal infection
+    9  gastroesophageal reflux disease
+    9  hypertension
+   10  impetigo
+    7  jaundice
+    9  malaria
+    7  migraine
+    9  peptic ulcer disease
+    9  pneumonia
+    9  psoriasis
+    9  typhoid
+    9  urinary tract infection
+    9  varicose veins

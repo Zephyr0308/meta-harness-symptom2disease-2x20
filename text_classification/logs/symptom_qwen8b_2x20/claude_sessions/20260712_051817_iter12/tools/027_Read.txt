@@ -1,0 +1,165 @@
+Read: llm.py
+
+offset: 292
+limit: 160
+
+--- output ---
+292	class LLM:
+293	    """LLM caller backed by litellm. Handles caching, batching, retries."""
+294	
+295	    def __init__(
+296	        self,
+297	        model: str = "openrouter/openai/gpt-oss-120b",
+298	        api_key: str | None = None,
+299	        api_base: str | None = None,
+300	        temperature: float | None = None,
+301	        max_tokens: int = 16384,
+302	        max_workers: int = 32,
+303	    ):
+304	        self.model = model
+305	        self.is_gpt_oss = "gpt-oss" in model.lower()
+306	
+307	        if temperature is not None:
+308	            self.temperature = temperature
+309	        elif "gpt-5" in model or self.is_gpt_oss:
+310	            self.temperature = 1.0
+311	        else:
+312	            self.temperature = 0.0
+313	
+314	        if api_base is not None and not self.is_gpt_oss and max_tokens > 4096:
+315	            max_tokens = 4096
+316	        self.max_tokens = max_tokens
+317	
+318	        self._model_kwargs: dict[str, Any] = {
+319	            "temperature": self.temperature,
+320	            "max_tokens": self.max_tokens,
+321	        }
+322	
+323	        self._system_prompt = "Reasoning: medium" if self.is_gpt_oss else None
+324	
+325	        if api_base is None and max_workers > 4:
+326	            max_workers = 4
+327	        self._provider = ProviderLLM(
+328	            model=model,
+329	            max_concurrent=max_workers,
+330	            api_key=api_key,
+331	            api_base=api_base,
+332	        )
+333	
+334	        self._usage_lock = threading.Lock()
+335	        self.total_calls = 0
+336	
+337	    def __enter__(self):
+338	        return self
+339	
+340	    def __exit__(self, *exc):
+341	        if hasattr(self._provider, "__exit__"):
+342	            self._provider.__exit__(*exc)
+343	        return False
+344	
+345	    @property
+346	    def total_input_tokens(self):
+347	        return self._provider.total_input_tokens
+348	
+349	    @property
+350	    def total_output_tokens(self):
+351	        return self._provider.total_output_tokens
+352	
+353	    @property
+354	    def total_cost(self):
+355	        return self._provider.total_cost
+356	
+357	    def _truncate(self, prompt: str) -> str:
+358	        if len(prompt) > MAX_PROMPT_CHARS:
+359	            original_len = len(prompt)
+360	            half = MAX_PROMPT_CHARS // 2
+361	            prompt = prompt[:half] + "\n\n... [TRUNCATED] ...\n\n" + prompt[-half:]
+362	            logger.warning(
+363	                "Prompt truncated: %d -> %d chars (limit %d)",
+364	                original_len,
+365	                len(prompt),
+366	                MAX_PROMPT_CHARS,
+367	            )
+368	        return prompt
+369	
+370	    def __call__(self, prompt: str) -> str:
+371	        """Single prompt call."""
+372	        prompt = self._truncate(prompt)
+373	
+374	        results = self._provider.generate(
+375	            prompt, system_prompt=self._system_prompt, **self._model_kwargs
+376	        )
+377	        content = results[0][0]
+378	
+379	        with self._usage_lock:
+380	            self.total_calls += 1
+381	
+382	        if self.is_gpt_oss:
+383	            content = parse_harmony_response(content)
+384	        return content
+385	
+386	    def get_usage(self) -> dict[str, Any]:
+387	        """Return token usage stats and estimated cost."""
+388	        with self._usage_lock:
+389	            calls = self.total_calls
+390	        return {
+391	            "model": self.model,
+392	            "calls": calls,
+393	            "input_tokens": self.total_input_tokens,
+394	            "output_tokens": self.total_output_tokens,
+395	            "total_tokens": self.total_input_tokens + self.total_output_tokens,
+396	            "estimated_cost_usd": round(self.total_cost, 4),
+397	        }
+398	
+399	    def reset_usage(self):
+400	        """Reset token counters."""
+401	        with self._usage_lock:
+402	            self.total_calls = 0
+403	        self._provider.total_input_tokens = 0
+404	        self._provider.total_output_tokens = 0
+405	        self._provider.total_cost = 0.0
+406	
+407	    def batch(self, prompts: list[str]) -> list[str]:
+408	        """Parallel batch call. Returns results in same order as prompts."""
+409	        if not prompts:
+410	            return []
+411	
+412	        prompts = [self._truncate(p) for p in prompts]
+413	        results = self._provider.generate(
+414	            prompts, system_prompt=self._system_prompt, **self._model_kwargs
+415	        )
+416	        contents = [r[0] for r in results]
+417	
+418	        with self._usage_lock:
+419	            self.total_calls += len(prompts)
+420	
+421	        if self.is_gpt_oss:
+422	            contents = [parse_harmony_response(c) for c in contents]
+423	        return contents
+424	
+425	
+426	def make_local_llm(
+427	    model: str = "gpt-oss-120b",
+428	    host: str = os.environ.get("LOCAL_LLM_HOST", "localhost"),
+429	    port: int = int(os.environ.get("LOCAL_LLM_PORT", "30000")),
+430	    max_tokens: int = 4096,
+431	    max_workers: int = 16,
+432	) -> LLM:
+433	    """Create a local LLM caller against an OpenAI-compatible server.
+434	
+435	    Usage:
+436	        llm = make_local_llm()
+437	        response = llm("Hello!")
+438	    """
+439	    return LLM(
+440	        model=model,
+441	        api_base=f"http://{host}:{port}/v1",
+442	        max_tokens=max_tokens,
+443	        max_workers=max_workers,
+444	    )
+445	
+446	
+447	def make_stub_llm(response: str = '{"reasoning": "stub", "final_answer": "stub"}'):
+448	    """Create a stub LLM caller for testing."""
+449	    return lambda prompt: response
+450	

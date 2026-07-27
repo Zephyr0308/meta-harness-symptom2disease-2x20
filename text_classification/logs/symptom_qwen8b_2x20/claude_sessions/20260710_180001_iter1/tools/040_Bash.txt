@@ -1,0 +1,61 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && cat > /tmp/func_test.py << 'PYEOF'
+import json, re
+from text_classification.agents.similarity_retrieval import SimilarityRetrieval
+from text_classification.agents.prototype_shortlist import PrototypeShortlist
+from text_classification.data.loaders import load_mce_dataset
+
+tr = load_mce_dataset("Symptom2Disease", "train", limit=200)
+va = load_mce_dataset("Symptom2Disease", "val", limit=50)
+
+# Stub LLM: echoes back a fixed JSON; also captures the last prompt for inspection.
+captured = {}
+def stub_llm(prompt):
+    captured["prompt"] = prompt
+    return '{"reasoning": "stub", "final_answer": "typhoid"}'
+
+def to_batch(ex):
+    return {"input": ex["input"], "prediction": ex["target"],
+            "ground_truth": ex["target"], "was_correct": True,
+            "raw_question": ex["raw_question"]}
+
+for name, Cls in [("SimilarityRetrieval", SimilarityRetrieval), ("PrototypeShortlist", PrototypeShortlist)]:
+    print(f"\n===== {name} =====")
+    m = Cls(stub_llm)
+    # cold start (no learning yet)
+    ans, meta = m.predict(va[0]["input"])
+    print("cold-start predict ok, answer:", ans, "| meta keys:", sorted(meta))
+    # learn one example at a time (batch_size=1, like offline loop)
+    for ex in tr:
+        m.learn_from_batch([to_batch(ex)])
+    ans, meta = m.predict(va[0]["input"])
+    print("after-learn predict ok, answer:", ans)
+    print("meta (minus full_response):", {k:v for k,v in meta.items() if k!='full_response'})
+    print("context_length:", m.get_context_length())
+    # show a snippet of the constructed prompt (the retrieved/shortlist section)
+    p = captured["prompt"]
+    if name == "SimilarityRetrieval":
+        seg = p.split("**Problem:**")[0][-500:]
+    else:
+        seg = p.split("**Leading candidates")[1][:500]
+    print("PROMPT SNIPPET:\n", seg.strip()[:480])
+    # state round-trip
+    st = m.get_state()
+    m2 = Cls(stub_llm); m2.set_state(st)
+    ans2, _ = m2.predict(va[0]["input"])
+    print("state round-trip ok, examples restored:", len(json.loads(st)["examples"]), "| answer:", ans2)
+    assert len(json.loads(st)["examples"]) == 200
+print("\nALL FUNCTIONAL TESTS PASSED")
+PYEOF
+"<LOCAL_REPO>/s2d20venv/Scripts/python.exe" /tmp/func_test.py 2>&1 | tail -40
+
+description: Run end-to-end functional test with stub LLM
+
+--- output ---
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\func_test.py", line 2, in <module>
+    from text_classification.agents.similarity_retrieval import SimilarityRetrieval
+ModuleNotFoundError: No module named 'text_classification'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

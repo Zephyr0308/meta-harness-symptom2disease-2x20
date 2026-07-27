@@ -1,0 +1,10 @@
+Bash
+
+command:
+kill %1 2>/dev/null; pkill -f b1j3m7nr7 2>/dev/null; cd "<LOCAL_REPO>\reference_examples\text_classification"; ../../s2d20venv/Scripts/python.exe -u /tmp/proto/p3_llm.py > /tmp/proto/p3.out 2>/tmp/proto/p3.err; echo "exit=$?"; echo "=== STDOUT ==="; cat /tmp/proto/p3.out; echo "=== STDERR (tail) ==="; tail -8 /tmp/proto/p3.err
+
+description: Re-run prototype directly capturing stdout and stderr separately
+run_in_background: True
+
+--- output ---
+Command running in background with ID: b4hq5gqi8. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b4hq5gqi8.output. You will be notified when it completes. To check interim output, use Read on that file path.

@@ -1,0 +1,15 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 481
+limit: 9
+
+--- output ---
+481	        denom = nc + 2.0 * a
+482	        return sum(math.log((dfc.get(w, 0) + a) / denom) for w in qt)
+483	
+484	    def _posterior_gate(
+485	        self, answer: str, neighbors: list[dict[str, str]], query: str
+486	    ) -> tuple[str, dict[str, Any] | None]:
+487	        """Score every neighbourhood-supported class by the full-content NB posterior
+488	        and flip the committed on-manifold answer A to the posterior-best class R only
+489	        when retrieval also backs R and R's log-likelihood advantage over A clears an

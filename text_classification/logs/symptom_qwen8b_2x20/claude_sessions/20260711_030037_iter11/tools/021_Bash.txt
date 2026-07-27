@@ -1,0 +1,67 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== how LLM is built in benchmark/inner_loop ===" && grep -n "LLM\|api_base\|temperature\|max_tokens\|max_workers\|model=" benchmark.py | head -30; echo "==== inner_loop ===="; grep -n "LLM\|temperature\|max_tokens\|predict\|learn_from_batch\|val" inner_loop.py | head -40
+
+
+--- output ---
+=== how LLM is built in benchmark/inner_loop ===
+31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+39:MAX_WORKERS = _CONFIG["inner_loop"].get("max_workers")
+455:    temperature: float | None = None,
+462:        api_base = model_cfg.get("api_base")
+512:                    if api_base:
+513:                        cmd.extend(["--api-base", api_base])
+516:                    if temperature is not None:
+517:                        cmd.extend(["--temperature", str(temperature)])
+533:    temperature: float | None = None,
+540:        api_base = model_cfg.get("api_base")
+599:                    if api_base:
+600:                        cmd.extend(["--api-base", api_base])
+601:                    if temperature is not None:
+602:                        cmd.extend(["--temperature", str(temperature)])
+802:        "--temperature",
+804:        default=_CONFIG["inner_loop"].get("temperature"),
+883:            args.temperature,
+893:            args.temperature,
+==== inner_loop ====
+43:def _get_eval_kwargs(ex: dict[str, Any]) -> dict[str, Any]:
+44:    """Extract evaluation kwargs from example, handling raw_input -> input_nums mapping."""
+51:def _unpack_eval_result(raw) -> tuple[bool, dict]:
+52:    """Normalize evaluator output to (ok, metrics).
+54:    Evaluators return either:
+63:def compute_micro_f1(predictions: list[dict]) -> float:
+64:    """Compute Micro-F1 from predictions with tp/fp/fn metrics.
+66:    Sums tp/fp/fn across all predictions that have them, computes global F1.
+71:    for p in predictions:
+88:    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+95:    # Compute rich metrics if any prediction has them
+96:    f1_values = [
+99:    if f1_values:
+100:        result["avg_f1"] = sum(f1_values) / len(f1_values)
+118:    val_examples: list[dict[str, Any]] | None = None,
+119:    skip_train_eval: bool = False,
+121:    """Run offline training: train with ground truth visible, then evaluate.
+124:    1. Train phase: batch examples → learn_from_batch, multiple epochs
+125:    2. If val_examples provided: eval on val after each epoch, keep best checkpoint
+126:    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+127:       (skipped when skip_train_eval=True, e.g. val-only evolve runs)
+135:    best_val_acc = -1.0
+145:            # Create batch_results with ground truth as "prediction"
+150:                    "prediction": ex["target"],  # Ground truth visible
+161:            memory.learn_from_batch(batch_results)
+177:        # Val eval after each epoch for early stopping
+178:        if val_examples:
+179:            val_result = evaluate_memory(
+180:                memory, val_examples, check_answer, max_workers
+182:            val_acc = val_result["accuracy"]
+185:                    "val_epoch",
+187:                    val_acc=round(val_acc, 4),
+188:                    val_correct=val_result["correct"],
+189:                    val_total=val_result["total"],
+192:                f"  epoch {epoch}: val={val_acc:.1%} ({val_result['correct']}/{val_result['total']})",
+195:            if val_acc > best_val_acc:
+196:                best_val_acc = val_acc
+203:            f"  early stopping: restoring epoch {best_epoch} (val={best_val_acc:.1%})",
+209:                "early_stop", best_epoch=best_epoch, best_val_acc=round(best_val_acc, 4)
+212:    # Evaluation phase: predict on all examples (no updates)

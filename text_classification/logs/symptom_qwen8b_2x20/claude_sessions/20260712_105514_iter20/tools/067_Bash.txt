@@ -1,0 +1,32 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 20,
+  "candidates": [
+    {
+      "name": "discriminative_rescue_commit",
+      "file": "agents/discriminative_rescue_commit.py",
+      "hypothesis": "The frontier's off-manifold KEEP rescue is arbitrated by NOISY retrieval geometry (forward/reciprocal mutual-NN): a LOO audit over the 200-store shows reciprocal-NN recovers the true label for only 7/22 off-manifold cases while backing ~3.1 wrong classes/case. Replacing that arbiter with a calibrated one-vs-rest log-odds DISCRIMINATIVE classifier - keep a confident answer A that the forward top-k fails to support iff A is in the classifier's top-2 for the query - is far sharper: LOO 18/22 recovery at ~1.2 wrong classes/case (top-1: 15/22 at ~0.3). Generation byte-identical, keep-only on the off-manifold branch which is empty on clean val generations (verified: fires 0x, holds 48/50), so it lifts held-out off-manifold accuracy at zero val risk. Refuted if val < 96.0 (reciprocal_nn_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "reciprocal_nn_commit (frontier best_system)",
+      "components": ["discriminative-classifier", "one-vs-rest-logodds", "supervised-corroboration", "off-manifold-rescue", "keep-only", "commit-layer", "generation-unchanged", "no-extra-llm"]
+    },
+    {
+      "name": "content_recovered_commit",
+      "file": "agents/content_recovered_commit.py",
+      "hypothesis": "The frontier resolves DEGRADED generations by retrieval geometry - a multi-label HEDGE by nearest-neighbour order and an UNUSABLE/off-vocab generation by nearest-neighbour plurality - ignoring what the query actually says. Disambiguating those branches with a one-vs-rest log-odds DISCRIMINATIVE classifier (hedge -> the discriminatively-best retrieval-supported candidate; unusable -> a discriminative tie-break applied ONLY when the plurality is TIED, leaving a unique winner untouched) commits a content-grounded answer where the model failed. LOO: the classifier picks the true class 0.93 vs nearest-plurality 0.60. The change is confined to branches that are empty (hedge) or non-firing (unique-plurality - incl. the sole unusable val case, which has a unique winner) on clean generations, so val holds 48/50 (verified: new branches fire 0x); it targets the malformed/hedged generations more frequent on the noisier held-out set. Refuted if val < 96.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "reciprocal_nn_commit (frontier; reciprocal off-manifold rescue kept intact)",
+      "components": ["discriminative-classifier", "degraded-generation-recovery", "hedge-disambiguation", "discriminative-tie-break", "unusable-answer-repair", "commit-layer", "generation-unchanged", "no-extra-llm"]
+    }
+  ]
+}
+EOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json',encoding='utf-8')); print('pending_eval.json valid, iteration',d['iteration'],'candidates:',[c['name'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+pending_eval.json valid, iteration 20 candidates: ['discriminative_rescue_commit', 'content_recovered_commit']

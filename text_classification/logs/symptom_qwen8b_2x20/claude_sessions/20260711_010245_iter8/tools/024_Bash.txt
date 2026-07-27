@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n -i "symptom" data/loaders.py data/constants.py | head
+
+description: Find symptom loader config
+
+--- output ---
+data/loaders.py:51:        "Symptom2Disease": _load_symptom2disease,
+data/loaders.py:132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+data/loaders.py:133:    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+data/loaders.py:136:        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+data/loaders.py:140:Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+data/loaders.py:147:## Patient Symptoms
+data/constants.py:5:MCE_TASKS = ["FiNER", "USPTO", "Symptom2Disease", "LawBench", "AEGIS"]
+data/constants.py:10:    "Symptom2Disease": {"train": 200, "val": 50, "test": 212},
+data/constants.py:63:SYMPTOM2DISEASE_LABELS = [

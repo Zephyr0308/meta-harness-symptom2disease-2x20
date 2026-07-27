@@ -1,0 +1,55 @@
+Edit: agents\cross_view_corroboration.py [ERROR]
+
+replace_all: False
+old_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+            route = "demos"
+
+new_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        # Independent second retrieval view (char n-grams over the payload), consulted
+        # only to corroborate an otherwise off-manifold answer. No effect on generation.
+        char_labels = self._char_labels(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned, char_labels)
+            route = "demos"
+
+
+--- output ---
+<tool_use_error>String to replace not found in file.
+String:     def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            reasoning = extract_json_field(response, "reasoning")
+            mentioned = self._mentioned(reasoning)
+            final, mode = self._resolve(raw, neighbors, mentioned)
+            route = "demos"</tool_use_error>

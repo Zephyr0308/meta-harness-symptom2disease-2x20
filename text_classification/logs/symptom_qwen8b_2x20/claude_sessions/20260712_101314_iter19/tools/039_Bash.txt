@@ -1,0 +1,104 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto6.py << 'PYEOF'
+import sys, os, json, hashlib, types, re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm")); KW={"temperature":0.0,"max_tokens":4096}
+def cget(p):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":KW}
+    k=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()
+    f=CACHE/f"{k}.json"; return json.loads(f.read_text())["content"] if f.exists() else None
+from text_classification.memory_system import extract_json_field
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class R:
+    def __call__(self,p):
+        c=cget(p); return c if c is not None else '{"reasoning":"MISS","final_answer":"MISS"}'
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(R()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+def load_val():
+    rows=[json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl",encoding="utf-8")]; out=[]
+    for ex in rows:
+        p=f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input":p,"target":ex["answer"]})
+    return out
+val=load_val()
+
+HEDGE=re.compile(r"\b(could be|may be|might|maybe|possibly|possible|perhaps|uncertain|unclear|not sure|less likely|either|differential|rule out|versus|vs\.?|or |suggests|likely|probable|consider)\b")
+DECISIVE=re.compile(r"\b(classic|clearly|definitely|consistent with|hallmark|characteristic|most likely|strongly|typical of|diagnostic of|points to|indicates)\b")
+
+print("=== all val gate firings + reasoning decisiveness ===")
+flips=[]
+for vi,ex in enumerate(val):
+    ans,meta=s.predict(ex["input"])
+    t=norm(ex["target"]); ok=norm(ans)==t
+    res=meta.get("resolution"); route=meta.get("route")
+    reasoning=extract_json_field(meta.get("full_response",""),"reasoning")
+    mentioned=s._mentioned(reasoning)
+    nh=len(HEDGE.findall(reasoning.lower())); nd=len(DECISIVE.findall(reasoning.lower()))
+    if res in ("profile-flip","posterior-flip") or (route=="demos" and res!="model"):
+        flips.append((vi,ok,res,route,t,ans,meta.get("profile_gate"),len(mentioned),nh,nd))
+print(f"val flips/non-model-resolutions on demos route: {len(flips)}")
+for vi,ok,res,route,t,ans,pg,nm,nh,nd in flips:
+    print(f" vi{vi:2d} {'OK' if ok else 'X '} res={res:14s} true={t:20s} pred={ans:20s} #ment={nm} hedge={nh} dec={nd}")
+    if pg: print(f"        gate: {pg}")
+
+# decisiveness vs correctness across all reliable(demos) cases
+print("\n=== decisiveness vs correctness (demos route) ===")
+dec_ok=dec_tot=hedge_ok=hedge_tot=0
+for vi,ex in enumerate(val):
+    ans,meta=s.predict(ex["input"]); 
+    if meta.get("route")!="demos": continue
+    t=norm(ex["target"]); ok=norm(ans)==t
+    reasoning=extract_json_field(meta.get("full_response",""),"reasoning").lower()
+    nh=len(HEDGE.findall(reasoning)); nd=len(DECISIVE.findall(reasoning))
+    decisive = nd>=1 and nh<=nd
+    if decisive: dec_tot+=1; dec_ok+=ok
+    else: hedge_tot+=1; hedge_ok+=ok
+print(f"decisive reasoning: {dec_ok}/{dec_tot} correct" + (f" ({dec_ok/dec_tot:.2f})" if dec_tot else ""))
+print(f"hedged   reasoning: {hedge_ok}/{hedge_tot} correct" + (f" ({hedge_ok/hedge_tot:.2f})" if hedge_tot else ""))
+PYEOF
+python _proto6.py 2>&1 | tail -30
+
+description: Inspect all val gate firings and reasoning decisiveness signal
+
+--- output ---
+=== all val gate firings + reasoning decisiveness ===
+val flips/non-model-resolutions on demos route: 5
+ vi 4 OK res=profile-flip   true=bronchial asthma     pred=bronchial asthma     #ment=1 hedge=0 dec=0
+        gate: {'from': 'pneumonia', 'to': 'bronchial asthma', 'rival_support': 4, 'answer_support': 4, 'hits_a': 1, 'hits_b': 3}
+ vi 8 OK res=fallback       true=diabetes             pred=diabetes             #ment=0 hedge=0 dec=0
+ vi21 X  res=profile-flip   true=chicken pox          pred=common cold          #ment=1 hedge=0 dec=0
+        gate: {'from': 'dengue', 'to': 'common cold', 'rival_support': 2, 'answer_support': 1, 'hits_a': 0, 'hits_b': 1}
+ vi25 OK res=profile-flip   true=bronchial asthma     pred=bronchial asthma     #ment=2 hedge=0 dec=1
+        gate: {'from': 'pneumonia', 'to': 'bronchial asthma', 'rival_support': 4, 'answer_support': 2, 'hits_a': 0, 'hits_b': 1}
+ vi46 OK res=profile-flip   true=bronchial asthma     pred=bronchial asthma     #ment=2 hedge=0 dec=0
+        gate: {'from': 'pneumonia', 'to': 'bronchial asthma', 'rival_support': 4, 'answer_support': 3, 'hits_a': 0, 'hits_b': 2}
+
+=== decisiveness vs correctness (demos route) ===
+decisive reasoning: 15/15 correct (1.00)
+hedged   reasoning: 25/26 correct (0.96)

@@ -1,0 +1,96 @@
+Bash
+
+command:
+cat > /tmp/proto/proto4.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+STORE = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\content_offmanifold_commit\qwen3-8b\memory.json"
+d=json.load(open(STORE,encoding="utf-8")); EX=d["examples"]; N=len(EX)
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def lcp(s):
+    a,b=min(s),max(s); i=0
+    while i<len(a) and a[i]==b[i]: i+=1
+    return a[:i]
+PRE=lcp(inputs); SUF=lcp([x[::-1] for x in inputs])[::-1]
+def payload(s): return (s[len(PRE):len(s)-len(SUF)] if SUF else s[len(PRE):]).strip()
+payloads=[payload(s) for s in inputs]
+def wtok(t): return TOKEN_RE.findall(t.lower())
+def cngrams(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower()); out=[]
+    for n in range(lo,hi+1): out+=[t[i:i+n] for i in range(len(t)-n+1)]
+    return out
+def build_tfidf(docs_tokens):
+    df=Counter()
+    for t in docs_tokens:
+        for w in set(t): df[w]+=1
+    n=len(docs_tokens); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(docs_tokens):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nn=np.linalg.norm(mat[r]); 
+        if nn>0: mat[r]/=nn
+    return mat,vocab,idf
+def conc_weights(docs_tokens,labs):
+    tl=defaultdict(Counter)
+    for t,l in zip(docs_tokens,labs):
+        for w in set(t): tl[w][l]+=1
+    C=len(set(labs)); logC=math.log(C); conc={}
+    for w,cc in tl.items():
+        tot=sum(cc.values())
+        if tot<=1: conc[w]=1.0; continue
+        ent=-sum((v/tot)*math.log(v/tot) for v in cc.values()); conc[w]=1.0-ent/logC
+    return conc
+def cosm(mat): S=mat@mat.T; np.fill_diagonal(S,-1e9); return S
+wt=[wtok(s) for s in inputs]; ct=[cngrams(p) for p in payloads]
+Mw,_,_=build_tfidf(wt); Mc,_,_=build_tfidf(ct)
+Mdw,vocab,idf=build_tfidf(wt); conc=conc_weights(wt,labels)
+cw=np.array([conc.get(w,0.) for w in vocab],dtype=np.float32); Md=Mdw*cw[None,:]
+nn=np.linalg.norm(Md,axis=1,keepdims=True); nn[nn==0]=1; Md=Md/nn
+Sw,Sc,Sd=cosm(Mw),cosm(Mc),cosm(Md)
+K=8
+def topk(S,i,k): return list(np.argsort(-S[i])[:k])
+def rrf(rls,kc=60):
+    sc=defaultdict(float)
+    for rl in rls:
+        for r,idx in enumerate(rl): sc[idx]+=1.0/(kc+r+1)
+    return [i for i,_ in sorted(sc.items(),key=lambda x:-x[1])]
+# top-1 stability + recall for final RRF config
+same1=0; rec8_base=0; rec8_rrf=0; top1_base=0; top1_rrf=0
+for i in range(N):
+    b=topk(Sw,i,50)
+    f=rrf([topk(Sw,i,50),topk(Sc,i,50),topk(Sd,i,50)])
+    same1+= (b[0]==f[0])
+    top1_base+= labels[b[0]]==labels[i]; top1_rrf+= labels[f[0]]==labels[i]
+    rec8_base+= labels[i] in [labels[j] for j in b[:K]]
+    rec8_rrf += labels[i] in [labels[j] for j in f[:K]]
+print(f"RRF(word,char,disc): top1 {top1_base/N:.3f}->{top1_rrf/N:.3f}  recall@8 {rec8_base/N:.3f}->{rec8_rrf/N:.3f}")
+print(f"  #1 nearest IDENTICAL to base: {same1}/{N} ({same1/N:.0%})  -> {N-same1} queries change their closest demo")
+
+# cross-view (candidate 2): rescue headroom + consensus
+resc=0; lost=0; consensus_true=0
+for i in range(N):
+    w=[labels[j] for j in topk(Sw,i,K)]; c=[labels[j] for j in topk(Sc,i,K)]
+    t=labels[i]
+    if t not in w and t in c: resc+=1
+    if t in w and t not in c: lost+=1
+    if t in w and t in c: consensus_true+=1
+print(f"\ncross-view (word vs char, k=8): true-class in char-not-word (RESCUE headroom)={resc}, in word-not-char={lost}")
+print(f"  true class in BOTH views (cross-view consensus): {consensus_true}/{N}")
+# union recall
+ru=sum(labels[i] in ({labels[j] for j in topk(Sw,i,K)}|{labels[j] for j in topk(Sc,i,K)}) for i in range(N))
+print(f"  recall@(word8 UNION char8) = {ru/N:.3f}")
+PYEOF
+PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" /tmp/proto/proto4.py
+
+description: Lock RRF config, measure top-1 stability and cross-view rescue headroom
+
+--- output ---
+RRF(word,char,disc): top1 0.700->0.750  recall@8 0.890->0.925
+  #1 nearest IDENTICAL to base: 159/200 (80%)  -> 41 queries change their closest demo
+
+cross-view (word vs char, k=8): true-class in char-not-word (RESCUE headroom)=8, in word-not-char=3
+  true class in BOTH views (cross-view consensus): 175/200
+  recall@(word8 UNION char8) = 0.930

@@ -1,0 +1,102 @@
+Bash
+
+command:
+cd /tmp/proto && cat > hyde.py << 'PYEOF'
+import json, re, math
+from collections import Counter
+import numpy as np
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=f"{BASE}/logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json"
+recs=json.load(open("recs.json"))
+examples=json.load(open(MEM,encoding='utf-8'))["examples"]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+def extract_field(t,f):
+    try:
+        d=json.loads(t)
+        if isinstance(d,dict) and f in d: return str(d[f])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",t)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and f in d: return str(d[f])
+        except: pass
+    return ""
+def model_label(t):
+    fa=extract_field(t,"final_answer")
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",fa,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    return norm(fa)
+
+# build index over examples
+texts=[e["input"] for e in examples]; toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(mat[r])
+    if nm>0: mat[r]/=nm
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(v);return v/nm if nm>0 else v
+def retrieve_labels(q,k=8):
+    sims=mat@vec(q); order=np.argsort(-sims)[:k]
+    return [norm(examples[int(i)]["target"]) for i in order]
+
+# The template boilerplate lists ALL labels; strip it so reasoning terms dominate.
+# Build expanded query = raw symptom + model reasoning (strip [DIAGNOSIS] tags & label list)
+TEMPLATE_HEAD="you are an expert medical diagnostician"
+def clean_reason(resp):
+    rz=extract_field(resp,"reasoning")
+    if not rz: rz=resp
+    rz=re.sub(r"\[/?DIAGNOSIS\]","",rz,flags=re.I)
+    return rz
+
+base_cov=0; hyde_cov=0
+base_miss=[]; hyde_fix=[]
+for r in recs:
+    gt=norm(r["gt"]); q=r["q"]
+    base_neigh=r["neigh"]; base_neigh=[norm(x) for x in base_neigh]
+    # baseline coverage (from stored neigh)
+    bcov = gt in base_neigh
+    if bcov: base_cov+=1
+    else: base_miss.append(gt)
+    # hyde: expand query with reasoning
+    exp = q + " " + clean_reason(r["resp"])
+    hneigh=retrieve_labels(exp,8)
+    hcov = gt in hneigh
+    if hcov: hyde_cov+=1
+    if (not bcov) and hcov: hyde_fix.append(gt)
+print(f"baseline coverage@8 (GT in neigh): {base_cov}/50")
+print(f"reasoning-augmented coverage@8: {hyde_cov}/50")
+print(f"retrieval-MISS cases (baseline): {base_miss}")
+print(f"HyDE newly-covered (were miss, now hit): {hyde_fix}")
+
+# Does HyDE break coverage anywhere? cases covered at base but lost by hyde
+lost=0
+for r in recs:
+    gt=norm(r["gt"]);q=r["q"]
+    bcov=gt in [norm(x) for x in r["neigh"]]
+    exp=q+" "+clean_reason(r["resp"]); hcov=gt in retrieve_labels(exp,8)
+    if bcov and not hcov: lost+=1
+print(f"coverage LOST by HyDE (base hit -> hyde miss): {lost}")
+PYEOF
+python hyde.py
+
+description: Test reasoning-augmented retrieval coverage vs baseline
+
+--- output ---
+baseline coverage@8 (GT in neigh): 47/50
+reasoning-augmented coverage@8: 44/50
+retrieval-MISS cases (baseline): ['drug reaction', 'drug reaction', 'chicken pox']
+HyDE newly-covered (were miss, now hit): []
+coverage LOST by HyDE (base hit -> hyde miss): 3

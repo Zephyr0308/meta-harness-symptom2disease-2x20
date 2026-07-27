@@ -1,0 +1,16 @@
+Edit: agents\dual_hypothesis_reconciliation.py
+
+replace_all: False
+old_string:
+Motivation (offline-grounded): reconstructing the frontier's validation run shows
+that a demonstration-grounded answer and a demonstration-free (pure clinical
+knowledge) answer are COMPLEMENTARY - each is right on cases the other misses, and
+
+new_string:
+Motivation (offline-grounded): reconstructing the frontier's validation run shows
+that a demonstration-grounded answer and a demonstration-free (pure model-knowledge)
+answer are COMPLEMENTARY - each is right on cases the other misses, and
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dual_hypothesis_reconciliation.py has been updated successfully. (file state is current in your context — no need to Read it back)

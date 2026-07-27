@@ -1,0 +1,163 @@
+Bash
+
+command:
+cat > /tmp/proto17/loo.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+MEM="<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+ex=json.load(open(MEM,encoding='utf-8'))['examples']
+N=len(ex)
+inputs=[e['input'] for e in ex]
+labels=[e['target'] for e in ex]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+def common_affix(strs):
+    lo,hi=min(strs),max(strs); i=0
+    while i<len(lo) and lo[i]==hi[i]: i+=1
+    pre=lo[:i]; rlo,rhi=lo[::-1],hi[::-1]; j=0
+    while j<len(rlo) and rlo[j]==rhi[j]: j+=1
+    return pre,(lo[len(lo)-j:] if j else "")
+PRE,SUF=common_affix(inputs)
+def payload(t):
+    p=t
+    if PRE and p.startswith(PRE): p=p[len(PRE):]
+    if SUF and p.endswith(SUF): p=p[:len(p)-len(SUF)]
+    return p.strip() or t
+print("boilerplate prefix len",len(PRE),"suffix len",len(SUF),"| payload[0]:",repr(payload(inputs[0])[:120]))
+
+def build_tfidf(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    M=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            M[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(M[r]); 
+        if nrm>0: M[r]/=nrm
+    return M,vocab,idf
+
+# full-input word space (frontier retrieval / demos / all current gates)
+W,_,_=build_tfidf(inputs)
+# payload word space (for centroids + PRF, structurally independent)
+P,_,_=build_tfidf([payload(t) for t in inputs])
+
+labN=np.array(labels)
+classes=sorted(set(labels))
+K=8
+
+# ---- baseline word k-NN neighbourhood (LOO) ----
+simW=W@W.T; np.fill_diagonal(simW,-1)
+top1=0; plur=0; recall8=0
+nbr_idx=[]
+for i in range(N):
+    order=np.argsort(-simW[i])[:K]; nbr_idx.append(order)
+    nl=labN[order]
+    if nl[0]==labels[i]: top1+=1
+    c=Counter(nl); mx=max(c.values())
+    # nearest-first plurality tie-break
+    plab=next(l for l in nl if c[l]==mx)
+    if plab==labels[i]: plur+=1
+    if labels[i] in set(nl): recall8+=1
+print(f"\n[WORD kNN LOO] top1={top1/N:.3f}  plurality@8={plur/N:.3f}  recall@8={recall8/N:.3f}")
+
+# ---- centroid NCC in payload space (LOO, exclude self from its class centroid) ----
+# precompute class sums in P space
+class_sum={c:np.zeros(P.shape[1],dtype=np.float32) for c in classes}
+class_cnt={c:0 for c in classes}
+for i in range(N):
+    class_sum[labels[i]]+=P[i]; class_cnt[labels[i]]+=1
+def centroids_excl(i):
+    out={}
+    for c in classes:
+        s=class_sum[c].copy(); n=class_cnt[c]
+        if labels[i]==c: s=s-P[i]; n-=1
+        if n<=0: 
+            out[c]=None; continue
+        v=s/n; nrm=np.linalg.norm(v)
+        out[c]=v/nrm if nrm>0 else v
+    return out
+
+ncc_top1=0
+sup_pluracc=0; sup_nccacc=0; nsup=0
+# off-manifold rescue analysis
+offman=0; rescue_top1=0; rescue_top2=0
+# atypicality band: member cosine to own centroid
+own_cos=[]
+for i in range(N):
+    cen=centroids_excl(i)
+    scores={c:float(P[i]@cen[c]) for c in classes if cen[c] is not None}
+    ncc_lab=max(scores,key=lambda c:scores[c])
+    if ncc_lab==labels[i]: ncc_top1+=1
+    own_cos.append((labels[i],scores.get(labels[i],0.0)))
+    # supported classes = labels in word top-8 nbhd
+    order=nbr_idx[i]; nl=labN[order]; cnt=Counter(nl)
+    supported=list(cnt.keys())
+    mx=max(cnt.values()); plab=next(l for l in nl if cnt[l]==mx)
+    if len(supported)>1:
+        nsup+=1
+        if plab==labels[i]: sup_pluracc+=1
+        # centroid argmax among supported
+        ss={c:scores[c] for c in supported if c in scores}
+        nlab=max(ss,key=lambda c:ss[c])
+        if nlab==labels[i]: sup_nccacc+=1
+    # off-manifold: true class NOT in word top-8
+    if labels[i] not in set(nl):
+        offman+=1
+        srt=sorted(scores,key=lambda c:-scores[c])
+        if srt[0]==labels[i]: rescue_top1+=1
+        if labels[i] in srt[:2]: rescue_top2+=1
+print(f"[CENTROID NCC payload] top1={ncc_top1/N:.3f}")
+print(f"[among word-supported multi-class nbhds n={nsup}] plurality-acc={sup_pluracc/max(nsup,1):.3f}  centroid-argmax-acc={sup_nccacc/max(nsup,1):.3f}")
+print(f"[OFF-MANIFOLD rescue] true-not-in-top8: {offman} cases | centroid top1==true: {rescue_top1} ({rescue_top1/max(offman,1):.2f})  top2: {rescue_top2} ({rescue_top2/max(offman,1):.2f})")
+
+# typicality band per class
+import statistics
+byc={}
+for lab,cos in own_cos: byc.setdefault(lab,[]).append(cos)
+print("\n[TYPICALITY] per-class own-centroid cosine (mean / p10 / min):")
+p10={}
+for c in classes:
+    v=sorted(byc[c]); p10[c]=v[max(0,int(0.10*len(v))-0)]
+    print(f"  {c:32s} mean={statistics.mean(v):.3f} p10={v[max(0,int(0.10*len(v)))]:.3f} min={v[0]:.3f}")
+PYEOF
+cd /tmp/proto17 && python loo.py 2>&1 | tail -45
+
+description: Run LOO prototype for centroid/NCC and off-manifold rescue
+
+--- output ---
+boilerplate prefix len 639 suffix len 53 | payload[0]: "I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild f"
+
+[WORD kNN LOO] top1=0.700  plurality@8=0.650  recall@8=0.890
+[CENTROID NCC payload] top1=0.770
+[among word-supported multi-class nbhds n=199] plurality-acc=0.648  centroid-argmax-acc=0.759
+[OFF-MANIFOLD rescue] true-not-in-top8: 22 cases | centroid top1==true: 3 (0.14)  top2: 6 (0.27)
+
+[TYPICALITY] per-class own-centroid cosine (mean / p10 / min):
+  allergy                          mean=0.344 p10=0.281 min=0.240
+  arthritis                        mean=0.606 p10=0.444 min=0.418
+  bronchial asthma                 mean=0.521 p10=0.202 min=0.202
+  cervical spondylosis             mean=0.552 p10=0.414 min=0.414
+  chicken pox                      mean=0.406 p10=0.357 min=0.161
+  common cold                      mean=0.501 p10=0.422 min=0.422
+  dengue                           mean=0.329 p10=0.218 min=0.218
+  diabetes                         mean=0.391 p10=0.202 min=0.173
+  drug reaction                    mean=0.188 p10=0.137 min=0.137
+  fungal infection                 mean=0.605 p10=0.433 min=0.433
+  gastroesophageal reflux disease  mean=0.356 p10=0.255 min=0.255
+  hypertension                     mean=0.558 p10=0.360 min=0.360
+  impetigo                         mean=0.414 p10=0.358 min=0.318
+  jaundice                         mean=0.733 p10=0.655 min=0.655
+  malaria                          mean=0.699 p10=0.523 min=0.523
+  migraine                         mean=0.330 p10=0.129 min=0.129
+  peptic ulcer disease             mean=0.357 p10=0.203 min=0.203
+  pneumonia                        mean=0.522 p10=0.420 min=0.420
+  psoriasis                        mean=0.382 p10=0.312 min=0.312
+  typhoid                          mean=0.390 p10=0.280 min=0.280
+  urinary tract infection          mean=0.359 p10=0.240 min=0.240
+  varicose veins                   mean=0.375 p10=0.328 min=0.328

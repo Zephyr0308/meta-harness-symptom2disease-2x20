@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && sed -i 's/_mk("tenacity", {"retry": _retry, "retry_if_exception": lambda \*a,\*\*k: None,/class _W:\n    def __add__(self,o): return self\n    def __radd__(self,o): return self\n_mk("tenacity", {"retry": _retry, "retry_if_exception": lambda *a,**k: None,/' "$TEMP/smoke.py"
+sed -i 's/"stop_after_attempt": lambda \*a,\*\*k: None,/"stop_after_attempt": lambda *a,**k: _W(),/' "$TEMP/smoke.py"
+sed -i 's/"wait_exponential": lambda \*a,\*\*k: None,/"wait_exponential": lambda *a,**k: _W(),/' "$TEMP/smoke.py"
+sed -i 's/"wait_random": lambda \*a,\*\*k: None})/"wait_random": lambda *a,**k: _W()})/' "$TEMP/smoke.py"
+python "$TEMP/smoke.py"
+
+description: Patch tenacity wait stubs and rerun smoke test
+
+--- output ---
+IMPORT OK: both classes
+
+=== payload_focus_demos ===
+  cold-start predict -> 'dengue'  route=no_demos
+  warm predict -> 'dengue'  route=demos resolution=kept-offmanifold
+  ctx_len(get_context_length) = 1268
+  after set_state predict -> 'dengue'
+  ran all held-out queries with no error
+
+=== soft_consensus_commit ===
+  cold-start predict -> 'dengue'  route=no_demos
+  warm predict -> 'dengue'  route=demos resolution=kept-offmanifold
+  ctx_len(get_context_length) = 6804
+  after set_state predict -> 'dengue'
+  ran all held-out queries with no error
+
+=== payload_focus_demos rendered demos (first 320 chars) ===
+Q: I have a stomach ache that keeps me up at night. After I use the bathroom, I feel tired and I don't want to eat. I'm always nervous
+A: peptic ulcer disease
+
+Q: I'm having trouble sleeping because of stomach pain. I'm also tired after using the bathroom and I don't have much of an appetite. I'm feeling pretty anxious
+... demo block chars=1235 (frontier full-input block ~6782)
+ASSERT OK: option-list boilerplate stripped from demos
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

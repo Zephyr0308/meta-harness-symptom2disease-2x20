@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== val.jsonl first row ===" && head -1 data/symptom_diagnosis/val.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.read()); print(json.dumps(d,indent=1)[:1500])"
+
+description: Inspect val.jsonl raw format
+
+--- output ---
+=== val.jsonl first row ===
+{
+ "question": "I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.",
+ "answer": "cervical spondylosis"
+}

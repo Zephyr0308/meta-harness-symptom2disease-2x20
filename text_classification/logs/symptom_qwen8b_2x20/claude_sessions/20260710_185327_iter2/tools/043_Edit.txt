@@ -1,0 +1,21 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+
+new_string:
+        n = len(toks)
+        # Drop near-universal boilerplate tokens (general corpus-stopword rule).
+        cutoff = self.df_ratio * n
+        kept = {w for w, c in df.items() if c < cutoff} if n >= 8 else set(df)
+        if not kept:  # never wipe the vocabulary out
+            kept = set(df)
+        self._idf = {w: math.log((n + 1) / (df[w] + 1)) + 1.0 for w in kept}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,68 @@
+Read: agents\content_offmanifold_commit.py
+
+offset: 271
+limit: 62
+
+--- output ---
+271	    def _profile_gate(
+272	        self, answer: str, neighbors: list[dict[str, str]], query: str
+273	    ) -> tuple[str, dict[str, Any] | None]:
+274	        """Adjudicate the committed on-manifold answer A against every supported rival.
+275	
+276	        Two independent, conservative reasons can override A, and both defer to a class
+277	        the neighbourhood already supports (so the answer never leaves the label set):
+278	
+279	          * MARGIN-FLIP (unchanged from the frontier): the query contains clearly more
+280	            of a rival R's distinctive terms than A's (hits_R - hits_A >= gate_margin)
+281	            while barely matching A's (hits_A <= gate_cap_a).
+282	          * CONTENT OFF-MANIFOLD VETO (new): A has ZERO of its A-vs-R distinctive terms
+283	            in the query while R has >= 1 - A has no lexical grounding here. A guard
+284	            (support(R) >= support(A)) means retrieval must also not favour A over R, so
+285	            the two evidence structures agree before A is dropped.
+286	
+287	        Among all rivals that trigger either condition, defer to the one with the
+288	        greatest content dominance (hits_R - hits_A), then greatest support, nearest
+289	        first. Otherwise the model's answer stands.
+290	        """
+291	        if not neighbors:
+292	            return answer, None
+293	        self._ensure_profiles()
+294	        a = self._norm(answer)
+295	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+296	        sup_a = cnt.get(a, 0)
+297	        qt = self._content_tokens(query)
+298	        best_rival = None
+299	        best_key: tuple[int, int] | None = None
+300	        best_hits: tuple[int, int] = (0, 0)
+301	        seen: set[str] = set()
+302	        for n in neighbors:  # nearest-first
+303	            r = self._norm(n["target"])
+304	            if r == a or r in seen:
+305	                continue
+306	            seen.add(r)
+307	            rival_sup = cnt[r]
+308	            if rival_sup < self.gate_min_support:
+309	                continue
+310	            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+311	            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+312	            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+313	            # content off-manifold veto: A lexically absent, R present, retrieval agrees
+314	            veto = hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a
+315	            if not (margin_flip or veto):
+316	                continue
+317	            key = (hits_b - hits_a, rival_sup)
+318	            if best_rival is None or key > best_key:
+319	                best_rival = r
+320	                best_key = key
+321	                best_hits = (hits_a, hits_b)
+322	        if best_rival is None:
+323	            return answer, None
+324	        flipped = self._label_norm.get(best_rival, best_rival)
+325	        return flipped, {
+326	            "from": answer,
+327	            "to": flipped,
+328	            "rival_support": cnt[best_rival],
+329	            "answer_support": sup_a,
+330	            "hits_a": best_hits[0],
+331	            "hits_b": best_hits[1],
+332	        }

@@ -1,0 +1,77 @@
+Edit: agents\crossview_consensus_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        rescue: set[str] | None = None,
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels backed by the cross-view consensus) are
+        consulted ONLY on the degraded / off-manifold branches the frontier resolves with
+        retrieval-only heuristics.
+        """
+        rescue = rescue or set()
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            # CROSS-VIEW CONSENSUS RESCUE (the new mechanism): the forward top-k failed to
+            # support the confident answer, but >= consensus_min of the three independent
+            # views (char / centroid / reciprocal) agree on it. Keep it rather than veto a
+            # rare-class pick the single word view missed. Keep-only, after the reasoning keep.
+            if self._norm(lab) in rescue:
+                return lab, "consensus-rescue"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\crossview_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

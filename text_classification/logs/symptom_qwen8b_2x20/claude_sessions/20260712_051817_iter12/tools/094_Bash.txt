@@ -1,0 +1,10 @@
+Bash
+
+command:
+rm -f /tmp/recon_struct.py /tmp/recon_llm.py /tmp/analyze.py /tmp/analyze2.py /tmp/sim_c1.py /tmp/sim_c1b.py /tmp/proto_c2.py /tmp/sim_c2.py /tmp/sim_c2b.py /tmp/proto_c2c.py /tmp/verify_c1.py /tmp/verify_c2.py /tmp/val_recon.json /tmp/qwen_cache.json /tmp/c2_keywords.json /tmp/tmpl.txt 2>/dev/null; echo "cleaned /tmp prototypes"; ls /tmp/*.py /tmp/val_recon.json 2>/dev/null || echo "confirmed: no prototype artifacts remain"
+
+
+--- output ---
+cleaned /tmp prototypes
+/tmp/proto_loo.py
+confirmed: no prototype artifacts remain

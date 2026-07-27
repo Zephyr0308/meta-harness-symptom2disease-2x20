@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; echo "=== probe dir ==="; ls "logs/symptom_qwen8b_2x20/claude_probe/" 2>/dev/null | head; echo "=== sessions dir ==="; ls "logs/symptom_qwen8b_2x20/claude_sessions/" 2>/dev/null | head; echo "=== find predictions/val detail files ==="; find "logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/" -type f
+
+description: Look for prediction-level detail files
+
+--- output ---
+=== probe dir ===
+20260712_042532_probe_sonnet
+20260712_042534_probe_opus
+20260712_042551_probe_nokey_sonnet
+20260712_042552_probe_nokey_opus
+20260712_043743_probe_after_proxy_opus
+20260712_043834_probe_explicit_proxy_opus
+=== sessions dir ===
+20260710_174114_iter1
+20260710_174356_iter1
+20260710_174707_iter1
+20260710_180001_iter1
+20260710_185327_iter2
+20260710_192655_iter3
+20260710_202730_iter4
+20260710_205808_iter5
+20260710_213518_iter6
+20260710_224700_iter7
+=== find predictions/val detail files ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/val.json

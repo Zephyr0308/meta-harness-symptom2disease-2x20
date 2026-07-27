@@ -1,0 +1,160 @@
+Bash
+
+command:
+cd /tmp/proto && cat > override.py << 'PYEOF'
+import json, re
+from collections import Counter
+recs=json.load(open("recs.json"))
+
+def extract_final_answer(response_text):
+    if not response_text: return ""
+    text=response_text.strip()
+    if text.startswith("```"):
+        lines=text.splitlines(); payload=[]; in_json=False
+        for line in lines:
+            s=line.strip()
+            if s.startswith("```json"): in_json=True; continue
+            if s.startswith("```") and in_json: break
+            if in_json: payload.append(line)
+        if payload: text="\n".join(payload)
+        elif "```" in text:
+            parts=text.split("```")
+            if len(parts)>=3:
+                text=parts[1]
+                if text.startswith("json"): text=text[4:].strip()
+    try:
+        data=json.loads(text)
+        if isinstance(data,dict) and "final_answer" in data: return str(data["final_answer"])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",text)
+    if m:
+        try:
+            data=json.loads(m.group())
+            if isinstance(data,dict) and "final_answer" in data: return str(data["final_answer"])
+        except: pass
+    return response_text
+
+def norm(v):
+    v=v.lower().strip(); v=re.sub(r"\s+"," ",v); return re.sub(r"[.!?]+$","",v)
+
+def grade(pred_text, target):
+    text=extract_final_answer(pred_text)
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",text,re.I|re.S)
+    if m: text=m.group(1).strip()
+    else:
+        m=re.search(r"(?:diagnosis|final diagnosis|conclusion)[:：]\s*([^\n]+)",text,re.I)
+        if m: text=m.group(1).strip()
+    return norm(text)==norm(target)
+
+def model_label(pred_text):
+    """What label does the grader extract from the model output?"""
+    text=extract_final_answer(pred_text)
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",text,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    m=re.search(r"(?:diagnosis|final diagnosis|conclusion)[:：]\s*([^\n]+)",text,re.I)
+    if m: return norm(m.group(1).strip())
+    return norm(text)
+
+# baseline (raw response graded)
+base=sum(grade(r["resp"],r["gt"]) for r in recs)
+print(f"BASELINE (raw grader) = {base}/50")
+
+# analyze disagreement between model label and neighborhood plurality
+def plurality(neigh):
+    cnt=Counter(neigh); mx=max(cnt.values())
+    for l in neigh:
+        if cnt[l]==mx: return norm(l), mx, cnt
+def top1(neigh): return norm(neigh[0])
+
+print("\n=== model vs neighborhood on all 50 ===")
+correct_disagree=0; wrong_disagree=0
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"])
+    pl,plc,cnt=plurality(r["neigh"])
+    is_corr=grade(r["resp"],r["gt"])
+    disagree = ml!=pl
+    if disagree and is_corr: correct_disagree+=1
+    if disagree and not is_corr: wrong_disagree+=1
+print(f"model disagrees w/ plurality: correct={correct_disagree}, wrong={wrong_disagree}")
+
+# Test override policies
+print("\n=== OVERRIDE POLICIES (gain/loss vs baseline) ===")
+def test_policy(name, decide):
+    gains=0; losses=0; final=0
+    detail=[]
+    for r in recs:
+        ml=model_label(r["resp"]); gt=norm(r["gt"])
+        neigh=[norm(x) for x in r["neigh"]]
+        base_ok = ml==gt
+        new_label=decide(ml, neigh, r)
+        new_ok = new_label==gt
+        if new_ok: final+=1
+        if new_ok and not base_ok: gains+=1; detail.append(("GAIN",gt,ml,new_label))
+        if base_ok and not new_ok: losses+=1; detail.append(("LOSS",gt,ml,new_label))
+    print(f"{name:52} final={final}/50  gain={gains} loss={losses}")
+    for d in detail: print("      ",d)
+
+# P1: strong plurality override (margin>=3 and plurality!=model)
+def p1(ml,neigh,r):
+    cnt=Counter(neigh); pl=None;mx=max(cnt.values())
+    for l in neigh:
+        if cnt[l]==mx: pl=l;break
+    mlc=cnt.get(ml,0)
+    if pl!=ml and (mx-mlc)>=3: return pl
+    return ml
+test_policy("P1 strong-plurality (margin>=3)", p1)
+
+# P2: plurality>=5 override
+def p2(ml,neigh,r):
+    cnt=Counter(neigh);mx=max(cnt.values());pl=None
+    for l in neigh:
+        if cnt[l]==mx: pl=l;break
+    if pl!=ml and mx>=5: return pl
+    return ml
+test_policy("P2 plurality>=5 override", p2)
+
+# P3: model absent from neighborhood -> top1
+def p3(ml,neigh,r):
+    cnt=Counter(neigh)
+    if cnt.get(ml,0)==0: return neigh[0]
+    return ml
+test_policy("P3 model-absent -> top1", p3)
+
+# P4: model absent -> plurality
+def p4(ml,neigh,r):
+    cnt=Counter(neigh);mx=max(cnt.values());pl=None
+    for l in neigh:
+        if cnt[l]==mx: pl=l;break
+    if cnt.get(ml,0)==0: return pl
+    return ml
+test_policy("P4 model-absent -> plurality", p4)
+
+# P5: model count<=1 AND strong plurality>=4 -> plurality
+def p5(ml,neigh,r):
+    cnt=Counter(neigh);mx=max(cnt.values());pl=None
+    for l in neigh:
+        if cnt[l]==mx: pl=l;break
+    if cnt.get(ml,0)<=1 and mx>=4 and pl!=ml: return pl
+    return ml
+test_policy("P5 model<=1 & plurality>=4", p5)
+PYEOF
+python override.py
+
+description: Measure override policies with exact grader
+
+--- output ---
+<persisted-output>
+Output too large (51KB). Full output saved to: <LOCAL_USER>\.claude\projects\C--Users-fader-Desktop-111-reference-examples-text-classification\66f9ddba-e206-4947-bb0e-aa567f7d1379\tool-results\bf8jwpcmf.txt
+
+Preview (first 2KB):
+BASELINE (raw grader) = 41/50
+
+=== model vs neighborhood on all 50 ===
+model disagrees w/ plurality: correct=12, wrong=7
+
+=== OVERRIDE POLICIES (gain/loss vs baseline) ===
+P1 strong-plurality (margin>=3)                      final=40/50  gain=1 loss=2
+       ('LOSS', 'dengue', 'dengue', 'malaria')
+       ('GAIN', 'diabetes', "<think> okay, let's tackle this. the patient has a dry cough that won't go away, palpitations, and infections that aren't improving. sometimes their throat hurts but gets better. first, looking at the possible diagnoses. the examples given earlier help. for instance, when there was a persistent cough with phlegm and chest tightness, it was pneumonia. but here, the cough is dry. another example was a common cold with symptoms like red eyes, sinus pressure, and swollen lymph nodes. but the current case doesn't mention those. the patient also has palpitations. that could be related to stress or anxiety, but in the list, bronchial asthma might cause coughing and palpitations. however, asthma usually has wheezing or shortness of breath. wait, the patient's infections aren't getting better. that might point to something like a bacterial infection, but the options include things like pneumonia or maybe a fungal infection. but the dry cough and palpitations... looking at the examples again, the common cold had a lot of gunk in the throat and swollen lymph nodes. this patient's throat hurts sometimes but gets better. maybe it's a viral infection, but the persistent cough and palpitations are tricky. another example was a urinary tract infection with frequent urination and stomach pain. not matching here. the patient's symptoms could be related to a respiratory issue. pneumonia was diagnosed in a case with cough, chest tightness, and phlegm. but this case is dry cough. maybe bronchial asthma? but the examples don't have that. wait, the examples also had a case where the answer was common cold. but the current case has a dry cough and palpitations
+...
+</persisted-output>

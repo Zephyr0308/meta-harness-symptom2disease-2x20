@@ -1,0 +1,39 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== text_classification/__init__.py ==="; cat __init__.py 2>/dev/null | head -30; echo "=== agents/__init__.py ==="; cat agents/__init__.py; echo "=== llm.py head (LLMCallable) ==="; grep -n "LLMCallable\|^class\|^def\|^from\|^import" llm.py | head -20
+
+description: Inspect package init files and llm module
+
+--- output ---
+=== text_classification/__init__.py ===
+"""Online text classification reference example for Meta-Harness."""
+=== agents/__init__.py ===
+"""Built-in agents and runtime-generated candidate agents."""
+
+from .fewshot_all import FewShotAll
+from .fewshot_memory import FewShotMemory
+from .no_memory import NoMemory
+
+__all__ = ["NoMemory", "FewShotMemory", "FewShotAll"]
+=== llm.py head (LLMCallable) ===
+6:import hashlib
+7:import json
+8:import logging
+9:import os
+10:import threading
+11:from concurrent.futures import ThreadPoolExecutor, as_completed
+12:from pathlib import Path
+13:from typing import Any, Protocol
+15:from litellm import completion as litellm_completion
+16:from litellm import completion_cost, token_counter
+17:from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+18:from tenacity import (
+58:def _get_harmony_enc():
+66:def parse_harmony_response(raw_content: str) -> str:
+90:def _is_retryable(exc: Exception) -> bool:
+112:def _extract_content(response: Any) -> str:
+128:class LLMCallable(Protocol):
+134:class ProviderLLM:
+292:class LLM:
+426:def make_local_llm(

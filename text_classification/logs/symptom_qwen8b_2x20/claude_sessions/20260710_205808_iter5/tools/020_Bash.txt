@@ -1,0 +1,24 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; python -c "
+import text_classification.data as d
+print('loaders:', [x for x in dir(d) if 'load' in x.lower() or 'TASK' in x])
+" 2>&1 | head; echo "=== loaders.py signature ==="; grep -n "def load_dataset_splits_3way\|def load_dataset_splits\b\|Symptom2Disease" text_classification/data/loaders.py 2>/dev/null | head
+
+description: Verify import from parent dir and loader signatures
+
+--- output ---
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+    import text_classification.data as d
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\__init__.py", line 3, in <module>
+    from .api import load_dataset_for_eval, load_dataset_splits, load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\api.py", line 11, in <module>
+    from .loaders import load_mce_dataset, load_transfer_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\loaders.py", line 8, in <module>
+    from datasets import load_dataset
+ModuleNotFoundError: No module named 'datasets'
+=== loaders.py signature ===
+51:        "Symptom2Disease": _load_symptom2disease,
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

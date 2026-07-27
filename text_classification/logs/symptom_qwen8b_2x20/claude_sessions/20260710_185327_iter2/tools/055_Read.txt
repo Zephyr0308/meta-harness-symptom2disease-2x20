@@ -1,0 +1,318 @@
+Read: agents\contrastive_field_guide.py
+
+
+--- output ---
+1	"""Contrastive Field-Guide Memory - LLM-distilled discriminative signatures.
+2	
+3	Raw few-shot demonstrations force the model to re-derive, on every query, what makes
+4	each category distinct. This system instead uses the LLM at LEARNING time to distil a
+5	compact "field guide": for every category it writes a one-line signature naming that
+6	category's hallmark features AND how it differs from the category it is most often
+7	confused with (found generically via TF-IDF centroid similarity - no dataset
+8	knowledge). At inference the model sees the full field guide (every category, so
+9	recall is never capped) plus a few nearest raw cases for grounding, and reasons over
+10	the distilled discriminative rules rather than over redundant raw text.
+11	
+12	Novel mechanism vs base: the LEARNING STRATEGY (LLM-distilled contrastive signatures
+13	instead of raw example storage) and the MEMORY CONTENT (natural-language rules keyed
+14	by category, built once, lazily, on the first prediction).
+15	"""
+16	
+17	import json
+18	import math
+19	import re
+20	import threading
+21	from collections import Counter, defaultdict
+22	from typing import Any
+23	
+24	import numpy as np
+25	
+26	from ..llm import LLMCallable
+27	from ..memory_system import MemorySystem, extract_json_field
+28	
+29	PROMPT_TEMPLATE = """You are classifying the problem below into exactly one category.
+30	
+31	Use the FIELD GUIDE as your primary reference - it lists each category's hallmark \
+32	features and how it differs from the category it is most often confused with. Use the \
+33	RETRIEVED CASES only as concrete grounding.
+34	
+35	**Field guide (all categories):**
+36	{guide}
+37	
+38	**Most similar past cases:**
+39	{cases}
+40	
+41	**Problem:**
+42	{input}
+43	
+44	**Instructions:**
+45	- Match the problem's specific details to the single best field-guide entry.
+46	- When categories look alike, rely on the distinguishing features noted in the guide.
+47	- Think briefly, then commit to one answer.
+48	- "final_answer" must be the exact category name, nothing else.
+49	
+50	{{"reasoning": "[which features decide it]", "final_answer": "[your answer]"}}"""
+51	
+52	DISTILL_PROMPT = """You are compiling a concise reference guide for a classification task.
+53	
+54	Category to summarise: "{label}"
+55	Most easily confused with: "{neighbor}"
+56	
+57	Sample cases of "{label}":
+58	{pos}
+59	
+60	Sample cases of the look-alike "{neighbor}":
+61	{neg}
+62	
+63	Write ONE line (at most 30 words) stating the hallmark features that identify \
+64	"{label}" and the key features that distinguish it from "{neighbor}". Keep it general \
+65	enough to apply to new cases.
+66	
+67	Respond in JSON: {{"signature": "[one line]"}}"""
+68	
+69	MAX_CHARS = 30000
+70	DISTILL_EX_CHARS = 280  # per-example truncation inside a distillation prompt
+71	TOKEN_RE = re.compile(r"[a-z0-9]+")
+72	
+73	
+74	class ContrastiveFieldGuide(MemorySystem):
+75	    """Memory that distils per-category contrastive signatures with the LLM."""
+76	
+77	    def __init__(
+78	        self,
+79	        llm: LLMCallable,
+80	        num_cases: int = 4,
+81	        max_distill: int = 3,
+82	    ):
+83	        super().__init__(llm)
+84	        self.num_cases = num_cases  # nearest raw cases shown for grounding
+85	        self.max_distill = max_distill  # examples per class fed to the distiller
+86	        self.examples: list[dict[str, str]] = []
+87	        # Retrieval index (rebuilt lazily when the example set changes).
+88	        self._lock = threading.Lock()
+89	        self._index_n = -1
+90	        self._vocab: dict[str, int] = {}
+91	        self._idf: dict[str, float] = {}
+92	        self._mat: np.ndarray | None = None
+93	        # Field guide (built once, lazily, on the first prediction).
+94	        self._build_lock = threading.Lock()
+95	        self._built = False
+96	        self._sigs: dict[str, str] = {}
+97	        self._guide = ""
+98	        self._pre = ""  # common prefix shared by all stored inputs (boilerplate)
+99	        self._suf = ""  # common suffix shared by all stored inputs (boilerplate)
+100	
+101	    # --- TF-IDF vector space -------------------------------------------------
+102	    def _tok(self, text: str) -> list[str]:
+103	        return TOKEN_RE.findall(text.lower())
+104	
+105	    def _build_index(self) -> None:
+106	        texts = [e["input"] for e in self.examples]
+107	        toks = [self._tok(t) for t in texts]
+108	        df: Counter = Counter()
+109	        for t in toks:
+110	            for w in set(t):
+111	                df[w] += 1
+112	        n = len(toks)
+113	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+114	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+115	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+116	        for r, t in enumerate(toks):
+117	            for w, c in Counter(t).items():
+118	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+119	            norm = np.linalg.norm(mat[r])
+120	            if norm > 0:
+121	                mat[r] /= norm
+122	        self._mat = mat
+123	        self._index_n = n
+124	
+125	    def _vectorize(self, text: str) -> np.ndarray:
+126	        v = np.zeros(len(self._vocab), dtype=np.float32)
+127	        for w, c in Counter(self._tok(text)).items():
+128	            j = self._vocab.get(w)
+129	            if j is not None:
+130	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+131	        norm = np.linalg.norm(v)
+132	        return v / norm if norm > 0 else v
+133	
+134	    def _ensure_index(self) -> None:
+135	        with self._lock:
+136	            if self._mat is None or self._index_n != len(self.examples):
+137	                if self.examples:
+138	                    self._build_index()
+139	
+140	    def _retrieve(self, query: str) -> list[dict[str, str]]:
+141	        if not self.examples:
+142	            return []
+143	        self._ensure_index()
+144	        sims = self._mat @ self._vectorize(query)
+145	        order = np.argsort(-sims)[: self.num_cases]
+146	        return [self.examples[int(i)] for i in order]
+147	
+148	    def _format(self, cases: list[dict[str, str]]) -> str:
+149	        parts, total = [], 0
+150	        for ex in cases:
+151	            gist = self._gist(ex.get("raw_question", ex["input"]))
+152	            part = f"- [{ex['target']}] {gist}"
+153	            if total + len(part) > MAX_CHARS:
+154	                break
+155	            parts.append(part)
+156	            total += len(part) + 1
+157	        return "\n".join(parts)
+158	
+159	    # --- boilerplate-stripping "gist" (general, not dataset-specific) --------
+160	    def _compute_common_affixes(self) -> None:
+161	        ins = [e["input"] for e in self.examples]
+162	        if len(ins) < 2:
+163	            self._pre = self._suf = ""
+164	            return
+165	        pre = ins[0]
+166	        for s in ins[1:]:
+167	            m = 0
+168	            for a, b in zip(pre, s):
+169	                if a != b:
+170	                    break
+171	                m += 1
+172	            pre = pre[:m]
+173	            if not pre:
+174	                break
+175	        suf = ins[0]
+176	        for s in ins[1:]:
+177	            m = 0
+178	            for a, b in zip(reversed(suf), reversed(s)):
+179	                if a != b:
+180	                    break
+181	                m += 1
+182	            suf = suf[len(suf) - m :] if m else ""
+183	            if not suf:
+184	                break
+185	        self._pre, self._suf = pre, suf
+186	
+187	    def _gist(self, text: str) -> str:
+188	        g = text
+189	        if self._pre and g.startswith(self._pre):
+190	            g = g[len(self._pre) :]
+191	        if self._suf and g.endswith(self._suf):
+192	            g = g[: len(g) - len(self._suf)]
+193	        g = g.strip()
+194	        return g or text.strip()
+195	
+196	    # --- LLM-distilled contrastive field guide -------------------------------
+197	    def _examples_block(self, idxs: list[int]) -> str:
+198	        lines = []
+199	        for i in idxs[: self.max_distill]:
+200	            lines.append(f"- {self._gist(self.examples[i]['input'])[:DISTILL_EX_CHARS]}")
+201	        return "\n".join(lines) if lines else "(none)"
+202	
+203	    def _distill_class(
+204	        self, label: str, neighbor: str, by_class: dict[str, list[int]]
+205	    ) -> str:
+206	        prompt = DISTILL_PROMPT.format(
+207	            label=label,
+208	            neighbor=neighbor or "other categories",
+209	            pos=self._examples_block(by_class[label]),
+210	            neg=self._examples_block(by_class.get(neighbor, [])),
+211	        )
+212	        try:
+213	            sig = extract_json_field(self.call_llm(prompt), "signature").strip()
+214	        except Exception:
+215	            sig = ""
+216	        if not sig:  # graceful fallback to a representative raw gist
+217	            sig = self._gist(self.examples[by_class[label][0]]["input"])[:DISTILL_EX_CHARS]
+218	        return re.sub(r"\s+", " ", sig)
+219	
+220	    def _ensure_guide(self) -> None:
+221	        if self._built:
+222	            return
+223	        with self._build_lock:
+224	            if self._built:
+225	                return
+226	            if not self.examples:
+227	                self._built = True
+228	                return
+229	            self._ensure_index()
+230	            self._compute_common_affixes()
+231	            by_class: dict[str, list[int]] = defaultdict(list)
+232	            for i, ex in enumerate(self.examples):
+233	                by_class[ex["target"]].append(i)
+234	            classes = sorted(by_class)
+235	            # Nearest confusable class per class, via TF-IDF centroid similarity.
+236	            cents = []
+237	            for lab in classes:
+238	                c = self._mat[by_class[lab]].mean(axis=0)
+239	                nrm = np.linalg.norm(c)
+240	                cents.append(c / nrm if nrm > 0 else c)
+241	            cmat = np.array(cents, dtype=np.float32)
+242	            csim = cmat @ cmat.T
+243	            np.fill_diagonal(csim, -1.0)
+244	            sigs = {}
+245	            for ci, lab in enumerate(classes):
+246	                nb = classes[int(np.argmax(csim[ci]))] if len(classes) > 1 else ""
+247	                sigs[lab] = self._distill_class(lab, nb, by_class)
+248	            self._sigs = sigs
+249	            self._guide = "\n".join(f"- {lab}: {sigs[lab]}" for lab in classes)
+250	            self._built = True
+251	
+252	    # --- MemorySystem API ----------------------------------------------------
+253	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+254	        self._ensure_guide()
+255	        cases = self._retrieve(input)
+256	        prompt = PROMPT_TEMPLATE.format(
+257	            guide=self._guide or "(no reference categories learned yet)",
+258	            cases=self._format(cases) or "(no comparable cases yet)",
+259	            input=input,
+260	        )
+261	        response = self.call_llm(prompt)
+262	        answer = extract_json_field(response, "final_answer")
+263	        return answer, {
+264	            "full_response": response,
+265	            "num_examples": len(self.examples),
+266	            "num_cases": len(cases),
+267	            "num_signatures": len(self._sigs),
+268	        }
+269	
+270	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+271	        for r in batch_results:
+272	            ex = {"input": r["input"], "target": r["ground_truth"]}
+273	            if "raw_question" in r:
+274	                ex["raw_question"] = r["raw_question"]
+275	            self.examples.append(ex)
+276	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+277	
+278	    def get_context_length(self) -> int:
+279	        if not self._built or not self.examples:
+280	            return len(self._guide)
+281	        self._ensure_index()
+282	        cases = [self.examples[i] for i in range(min(self.num_cases, len(self.examples)))]
+283	        return len(self._guide) + len(self._format(cases))
+284	
+285	    def get_state(self) -> str:
+286	        return json.dumps(
+287	            {
+288	                "examples": self.examples,
+289	                "num_cases": self.num_cases,
+290	                "max_distill": self.max_distill,
+291	                "signatures": self._sigs,
+292	            },
+293	            indent=2,
+294	        )
+295	
+296	    def set_state(self, state: str) -> None:
+297	        data = json.loads(state)
+298	        self.examples = data.get("examples", [])
+299	        self.num_cases = data.get("num_cases", self.num_cases)
+300	        self.max_distill = data.get("max_distill", self.max_distill)
+301	        self._sigs = data.get("signatures", {}) or {}
+302	        self._mat = None
+303	        self._index_n = -1
+304	        # If signatures were persisted, restore the guide and skip the rebuild.
+305	        if self._sigs:
+306	            self._compute_common_affixes()
+307	            self._guide = "\n".join(
+308	                f"- {lab}: {self._sigs[lab]}" for lab in sorted(self._sigs)
+309	            )
+310	            self._built = True
+311	        else:
+312	            self._built = False
+313	            self._guide = ""
+314	

@@ -1,0 +1,152 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto/router_opt.py << 'PYEOF'
+"""Find a retrieval-reliability routing rule: use demos (frontier) when retrieval is
+reliable, else fall back to no-demo reasoning. Validate offline with BOTH cached preds."""
+import json, re, hashlib, os, math
+from collections import Counter
+from pathlib import Path
+import numpy as np
+CACHE = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+def load_jsonl(p): return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+train=load_jsonl("data/symptom_diagnosis/train.jsonl"); val=load_jsonl("data/symptom_diagnosis/val.jsonl")
+TEMPLATE=("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n{q}\n\nPlease provide your reasoning and final diagnosis.")
+def make_input(q): return TEMPLATE.format(q=q)
+examples=[{"input":make_input(e["question"]),"target":e["answer"]} for e in train]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in examples]; df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(mat[r]);
+    if nn>0: mat[r]/=nn
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w);
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nn=np.linalg.norm(v); return v/nn if nn>0 else v
+def retrieve(q,k=8):
+    s=mat@vec(q); o=np.argsort(-s)[:k]; return [examples[i] for i in o],[float(s[i]) for i in o]
+def cpath(prompt,kw):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":prompt,"kwargs":kw}
+    return CACHE/(hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest()+".json")
+def cached(prompt):
+    for kw in ({"temperature":0.0,"max_tokens":4096},{"temperature":0.0,"max_tokens":16384}):
+        p=cpath(prompt,kw)
+        if p.exists(): return json.loads(p.read_text())["content"]
+    return None
+def ejf(text,field="final_answer",default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except: pass
+    for s in range(len(text)):
+        if text[s]!="{": continue
+        depth,pos,ins=1,s+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[s:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text); return m[-1] if m else default
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+LABELS=[e["target"] for e in examples]; LSET=list(dict.fromkeys(LABELS))
+def snap(ans):
+    key=norm(ans); hits=[l for l in LSET if norm(l) in key or key in norm(l)]
+    hits=list(dict.fromkeys(hits)); return hits[0] if hits else ans
+PT=("Solve the problem below. The examples are the most relevant solved cases retrieved from past experience - the closest matches appear first. Use them as evidence.\n\n{examples_section}\n\n**Problem:**\n{input}\n\n**Instructions:**\n- Compare the problem to the retrieved cases and follow the pattern of the closest matches.\n- Think briefly, then commit to one answer.\n- \"final_answer\" must be a concise answer only (no explanation, no extra words).\n\n{{\"reasoning\": \"[your reasoning]\", \"final_answer\": \"[your answer]\"}}")
+def fmt(nb):
+    parts=[]; 
+    for ex in nb: parts.append(f"Q: {ex['input']}\nA: {ex['target']}")
+    return "\n\n".join(parts)
+NOMEM=("Answer the following question.\n\n{input}\n\n**Answer in this exact JSON format:**\n{{\n  \"reasoning\": \"[Your chain of thought / reasoning process]\",\n  \"final_answer\": \"[Your concise final answer here]\"\n}}\n")
+
+rows=[]
+for e in val:
+    qi=make_input(e["question"]); nb,sims=retrieve(qi,8)
+    fp=PT.format(examples_section=fmt(nb),input=qi); fc=cached(fp)
+    npmt=NOMEM.format(input=qi); nc=cached(npmt)
+    labels=[x["target"] for x in nb]
+    cnt=Counter(labels); plur=cnt.most_common(1)[0][1]
+    fr=snap(ejf(fc)) if fc else None
+    nm=snap(ejf(nc)) if nc else None
+    rows.append({"gt":e["answer"],"fr":fr,"nm":nm,
+                 "fr_ok":norm(fr)==norm(e["answer"]) if fr else False,
+                 "nm_ok":norm(nm)==norm(e["answer"]) if nm else False,
+                 "max_sim":sims[0],"mean_sim":sum(sims)/len(sims),
+                 "n_distinct":len(cnt),"plur_frac":plur/len(labels),"plur":plur,
+                 "gap": sims[0]-sims[7]})
+base=sum(r["fr_ok"] for r in rows)
+nmbase=sum(r["nm_ok"] for r in rows)
+print(f"frontier(all demos)={base}/50  no_memory(no demos)={nmbase}/50")
+# oracle: pick best per case
+oracle=sum(max(r["fr_ok"],r["nm_ok"]) for r in rows)
+print(f"oracle upper bound (perfect routing)={oracle}/50")
+# Try routing rules: drop demos when rule true (use no_memory), else frontier
+def eval_rule(pred):
+    return sum((r["nm_ok"] if pred(r) else r["fr_ok"]) for r in rows)
+print("\n=== single-signal routes (drop demos when condition) ===")
+for name,pred in [
+  ("max_sim<0.55", lambda r:r["max_sim"]<0.55),
+  ("max_sim<0.60", lambda r:r["max_sim"]<0.60),
+  ("max_sim<0.62", lambda r:r["max_sim"]<0.62),
+  ("n_distinct>=7", lambda r:r["n_distinct"]>=7),
+  ("n_distinct>=6", lambda r:r["n_distinct"]>=6),
+  ("plur_frac<=0.25", lambda r:r["plur_frac"]<=0.25),
+  ("plur<=2", lambda r:r["plur"]<=2),
+  ("mean_sim<0.5", lambda r:r["mean_sim"]<0.5),
+]:
+    acc=eval_rule(pred); fired=sum(pred(r) for r in rows)
+    print(f"  {name:18} acc={acc}/50  (drops demos on {fired} cases)")
+print("\n=== combined routes ===")
+for name,pred in [
+  ("n_distinct>=7 & max_sim<0.62", lambda r:r["n_distinct"]>=7 and r["max_sim"]<0.62),
+  ("plur<=2 & max_sim<0.62", lambda r:r["plur"]<=2 and r["max_sim"]<0.62),
+  ("plur<=2 & n_distinct>=6", lambda r:r["plur"]<=2 and r["n_distinct"]>=6),
+  ("n_distinct>=6 & max_sim<0.62", lambda r:r["n_distinct"]>=6 and r["max_sim"]<0.62),
+  ("n_distinct>=6 & max_sim<0.55", lambda r:r["n_distinct"]>=6 and r["max_sim"]<0.55),
+  ("(plur<=2) & (max_sim<0.55)", lambda r:r["plur"]<=2 and r["max_sim"]<0.55),
+]:
+    acc=eval_rule(pred); fired=sum(pred(r) for r in rows)
+    # detail which flip
+    gains=sum(1 for r in rows if pred(r) and r["nm_ok"] and not r["fr_ok"])
+    losses=sum(1 for r in rows if pred(r) and not r["nm_ok"] and r["fr_ok"])
+    print(f"  {name:32} acc={acc}/50 fired={fired} gains={gains} losses={losses}")
+PYEOF
+python _proto/router_opt.py
+
+description: Optimize retrieval-reliability routing rule offline
+
+--- output ---
+frontier(all demos)=41/50  no_memory(no demos)=30/50
+oracle upper bound (perfect routing)=44/50
+
+=== single-signal routes (drop demos when condition) ===
+  max_sim<0.55       acc=41/50  (drops demos on 7 cases)
+  max_sim<0.60       acc=40/50  (drops demos on 14 cases)
+  max_sim<0.62       acc=41/50  (drops demos on 18 cases)
+  n_distinct>=7      acc=43/50  (drops demos on 4 cases)
+  n_distinct>=6      acc=40/50  (drops demos on 18 cases)
+  plur_frac<=0.25    acc=42/50  (drops demos on 14 cases)
+  plur<=2            acc=42/50  (drops demos on 14 cases)
+  mean_sim<0.5       acc=40/50  (drops demos on 11 cases)
+
+=== combined routes ===
+  n_distinct>=7 & max_sim<0.62     acc=43/50 fired=3 gains=2 losses=0
+  plur<=2 & max_sim<0.62           acc=44/50 fired=9 gains=3 losses=0
+  plur<=2 & n_distinct>=6          acc=42/50 fired=14 gains=3 losses=2
+  n_distinct>=6 & max_sim<0.62     acc=43/50 fired=12 gains=3 losses=1
+  n_distinct>=6 & max_sim<0.55     acc=42/50 fired=4 gains=1 losses=0
+  (plur<=2) & (max_sim<0.55)       acc=42/50 fired=3 gains=1 losses=0

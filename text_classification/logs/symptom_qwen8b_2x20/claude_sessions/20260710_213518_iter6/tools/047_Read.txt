@@ -1,0 +1,27 @@
+Read: agents\corroboration_gated_commit.py
+
+limit: 22
+
+--- output ---
+1	"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+2	
+3	The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+4	the model answer. The model is a strong reasoner, but a small slice of its raw
+5	generations are UNUSABLE as a final label and are scored wrong even when the
+6	answer (or the surrounding evidence) is actually recoverable:
+7	  * runaway reasoning that never emits a committed answer (JSON truncated);
+8	  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+9	  * an answer phrased just off the canonical label set.
+10	
+11	Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+12	the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+13	generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+14	applied AFTER generation, which maps the raw answer onto the learned label
+15	vocabulary and, when that fails, commits using the retrieved neighbourhood:
+16	  1. exact / substring / acronym match to a known label -> use the model's label;
+17	  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+18	  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+19	The arbitration NEVER overrides a valid single-label answer, so it can only touch
+20	generations that were otherwise guaranteed wrong. It is fully general: the label
+21	set is learned from ground-truth; nothing about any dataset is hardcoded.
+22	"""

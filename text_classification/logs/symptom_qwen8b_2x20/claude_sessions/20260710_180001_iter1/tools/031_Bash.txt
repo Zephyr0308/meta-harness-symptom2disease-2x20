@@ -1,0 +1,66 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/proto_b2.py << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+def load(split):
+    rows=[]
+    with open(f"data/symptom_diagnosis/{split}.jsonl", encoding="utf-8") as f:
+        for line in f: d=json.loads(line); rows.append((d["question"], d["answer"]))
+    return rows
+train=load("train")[:200]; val=load("val")[:50]
+TOK=re.compile(r"[a-z]+")
+def toks(s): return TOK.findall(s.lower())
+df=Counter(); tt=[toks(q) for q,_ in train]
+for t in tt:
+    for w in set(t): df[w]+=1
+N=len(train); idf={w: math.log((N+1)/(c+1))+1 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+def vec(tokens):
+    tf=Counter(tokens); v=np.zeros(len(vocab))
+    for w,c in tf.items():
+        if w in vocab: v[vocab[w]]=(1+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+tv=[vec(t) for t in tt]; labels=[a for _,a in train]; ques=[q for q,_ in train]
+byc=defaultdict(list)
+for i,l in enumerate(labels): byc[l].append(i)
+classes=sorted(byc)
+cent={}
+for l in classes:
+    m=np.mean([tv[i] for i in byc[l]],axis=0); n=np.linalg.norm(m); cent[l]=m/n if n>0 else m
+# most prototypical exemplar = member with highest sim to own centroid
+proto={}
+for l in classes:
+    best=max(byc[l], key=lambda i: float(tv[i]@cent[l])); proto[l]=ques[best]
+cm=np.array([cent[l] for l in classes])
+def rank(q,M):
+    qv=vec(toks(q)); s=cm@qv; idx=np.argsort(-s)[:M]; return [(classes[i],round(float(s[i]),2)) for i in idx]
+# assemble a sample prompt and measure size
+q,g=val[0]; M=6
+sl=rank(q,M)
+lines=[f"{i}. {l} (match {s})\n   Typical case: {proto[l][:150]}" for i,(l,s) in enumerate(sl,1)]
+block="\n".join(lines)
+print("GOLD:",g); print("shortlist:",[l for l,_ in sl])
+print("proto-block chars:",len(block))
+print("avg proto exemplar chars:", int(np.mean([len(v) for v in proto.values()])))
+print("--- sample block ---\n"+block[:600])
+PYEOF
+python /tmp/proto_b2.py 2>&1 | head -30
+
+description: Prototype B exemplar selection and prompt block size
+
+--- output ---
+GOLD: cervical spondylosis
+shortlist: ['cervical spondylosis', 'bronchial asthma', 'common cold', 'pneumonia', 'dengue', 'typhoid']
+proto-block chars: 1073
+avg proto exemplar chars: 149
+--- sample block ---
+1. cervical spondylosis (match 0.56)
+   Typical case: I have been having back pain, a cough, and weakness in my muscles. My neck is sore and I have been dizzy and unsteady.
+2. bronchial asthma (match 0.41)
+   Typical case: I've had this cough for days, and it's really hard to breathe. I'm also really tired and weak, and I have a fever. I've been coughing up a lot of mucu
+3. common cold (match 0.37)
+   Typical case: I've been feeling really tired and sick. My throat is really sore and I've been coughing a lot. My nose is really stuffy and I have a lot of pressure 
+4. pneumonia (match 0.36)
+   T

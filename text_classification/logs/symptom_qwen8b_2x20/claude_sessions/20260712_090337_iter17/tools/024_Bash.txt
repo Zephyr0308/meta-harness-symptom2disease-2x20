@@ -1,0 +1,149 @@
+Bash
+
+command:
+cat > /tmp/proto17/loo2.py << 'PYEOF'
+import json, math, re
+from collections import Counter
+import numpy as np
+MEM="<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+ex=json.load(open(MEM,encoding='utf-8'))['examples']
+N=len(ex); inputs=[e['input'] for e in ex]; labels=[e['target'] for e in ex]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def common_affix(strs):
+    lo,hi=min(strs),max(strs); i=0
+    while i<len(lo) and lo[i]==hi[i]: i+=1
+    pre=lo[:i]; rlo,rhi=lo[::-1],hi[::-1]; j=0
+    while j<len(rlo) and rlo[j]==rhi[j]: j+=1
+    return pre,(lo[len(lo)-j:] if j else "")
+PRE,SUF=common_affix(inputs)
+def payload(t):
+    p=t
+    if PRE and p.startswith(PRE): p=p[len(PRE):]
+    if SUF and p.endswith(SUF): p=p[:len(p)-len(SUF)]
+    return p.strip() or t
+def build_tfidf(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    M=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): M[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(M[r])
+        if nrm>0: M[r]/=nrm
+    return M,vocab,idf
+W,_,_=build_tfidf(inputs)
+P,_,_=build_tfidf([payload(t) for t in inputs])
+labN=np.array(labels); classes=sorted(set(labels)); K=8
+simW=W@W.T; np.fill_diagonal(simW,-1)
+nbr=[np.argsort(-simW[i])[:K] for i in range(N)]
+class_sum={c:np.zeros(P.shape[1],dtype=np.float32) for c in classes}; class_cnt={c:0 for c in classes}
+for i in range(N): class_sum[labels[i]]+=P[i]; class_cnt[labels[i]]+=1
+def cen_excl(i):
+    out={}
+    for c in classes:
+        s=class_sum[c].copy(); n=class_cnt[c]
+        if labels[i]==c: s=s-P[i]; n-=1
+        if n<=0: out[c]=None; continue
+        v=s/n; nrm=np.linalg.norm(v); out[c]=v/nrm if nrm>0 else v
+    return out
+
+# ---- CENTROID FLIP gate fix/break with proxies ----
+# proxy model-correct-supported = true in supported set -> A=true. Would gate flip away? = BREAK
+# proxy model-wrong = plurality!=true -> A=plurality. Would gate flip to true? = FIX (if flips to true) / MISFLIP (flips to non-true rival)
+def eval_gate(margin, floor_frac):
+    breaks=fixes=misflips=fires_on_wrong=0
+    # per-class atypical floor = floor_frac * mean own-centroid cos
+    # compute class mean cos via LOO
+    for i in range(N):
+        cen=cen_excl(i); order=nbr[i]; nl=labN[order]; cnt=Counter(nl)
+        supported=[c for c in cnt]
+        scores={c:float(P[i]@cen[c]) for c in classes if cen[c] is not None}
+        mx=max(cnt.values()); plab=next(l for l in nl if cnt[l]==mx)
+        # define gate: given committed A, choose R=centroid-argmax among supported
+        def gate(A):
+            if A not in scores: return None
+            ss={c:scores[c] for c in supported if c in scores}
+            R=max(ss,key=lambda c:ss[c])
+            if R==A: return None
+            if cnt[R] < cnt.get(A,0): return None            # retrieval must agree (>=)
+            if (scores[R]-scores[A]) < margin: return None    # dense margin
+            # A atypical: A's cos below floor_frac of R's cos (A far, R near)
+            if scores[A] >= floor_frac*scores[R]: return None
+            return R
+        # break test: model correct+supported
+        if labels[i] in cnt:
+            R=gate(labels[i])
+            if R is not None and R!=labels[i]: breaks+=1
+        # fix test: model=plurality wrong
+        if plab!=labels[i]:
+            R=gate(plab)
+            if R is not None:
+                fires_on_wrong+=1
+                if R==labels[i]: fixes+=1
+                else: misflips+=1
+    return breaks,fixes,misflips,fires_on_wrong
+print("[CENTROID FLIP sweep]  margin, floor_frac -> breaks / fixes / misflips (fires_on_wrong)")
+for margin in (0.10,0.15,0.20,0.25):
+    for ff in (0.6,0.7,0.8):
+        b,f,m,fw=eval_gate(margin,ff)
+        print(f"  margin={margin:.2f} floor={ff:.1f} -> breaks={b} fixes={f} misflips={m} (fired_on_wrong={fw})")
+
+# ---- PRF (Rocchio) recall@8 in payload space vs plain payload / word ----
+simP=P@P.T; np.fill_diagonal(simP,-1)
+def recall_purity(sim):
+    rec=pur=top1=0
+    for i in range(N):
+        order=np.argsort(-sim[i])[:K]; nl=labN[order]
+        if labels[i] in set(nl): rec+=1
+        pur+=sum(1 for l in nl if l==labels[i])/K
+        if nl[0]==labels[i]: top1+=1
+    return rec/N,pur/N,top1/N
+r0,p0,t0=recall_purity(simP)
+print(f"\n[PAYLOAD plain] recall@8={r0:.3f} purity@8={p0:.3f} top1={t0:.3f}")
+# PRF: expand query by alpha*q + beta*mean(top-m neighbours), re-rank
+def prf_recall(alpha,beta,m):
+    rec=pur=top1=0
+    for i in range(N):
+        q=P[i].copy(); order=np.argsort(-simP[i])[:m]
+        exp=alpha*q+beta*P[order].mean(axis=0)
+        nrm=np.linalg.norm(exp); 
+        if nrm>0: exp=exp/nrm
+        s=P@exp; s[i]=-1; o2=np.argsort(-s)[:K]; nl=labN[o2]
+        if labels[i] in set(nl): rec+=1
+        pur+=sum(1 for l in nl if l==labels[i])/K
+        if nl[0]==labels[i]: top1+=1
+    return rec/N,pur/N,top1/N
+print("[PRF payload sweep]")
+for (a,b,m) in [(1.0,0.5,5),(1.0,1.0,5),(0.7,0.3,5),(1.0,0.5,8),(1.0,1.0,10)]:
+    r,p,t=prf_recall(a,b,m)
+    print(f"  alpha={a} beta={b} m={m} -> recall@8={r:.3f} purity@8={p:.3f} top1={t:.3f}")
+PYEOF
+cd /tmp/proto17 && python loo2.py 2>&1 | tail -40
+
+description: Sweep centroid-flip fix/break and PRF recall
+
+--- output ---
+[CENTROID FLIP sweep]  margin, floor_frac -> breaks / fixes / misflips (fires_on_wrong)
+  margin=0.10 floor=0.6 -> breaks=0 fixes=0 misflips=1 (fired_on_wrong=1)
+  margin=0.10 floor=0.7 -> breaks=4 fixes=0 misflips=1 (fired_on_wrong=1)
+  margin=0.10 floor=0.8 -> breaks=5 fixes=0 misflips=1 (fired_on_wrong=1)
+  margin=0.15 floor=0.6 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.15 floor=0.7 -> breaks=1 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.15 floor=0.8 -> breaks=1 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.20 floor=0.6 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.20 floor=0.7 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.20 floor=0.8 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.25 floor=0.6 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.25 floor=0.7 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+  margin=0.25 floor=0.8 -> breaks=0 fixes=0 misflips=0 (fired_on_wrong=0)
+
+[PAYLOAD plain] recall@8=0.895 purity@8=0.425 top1=0.725
+[PRF payload sweep]
+  alpha=1.0 beta=0.5 m=5 -> recall@8=0.885 purity@8=0.436 top1=0.720
+  alpha=1.0 beta=1.0 m=5 -> recall@8=0.885 purity@8=0.435 top1=0.710
+  alpha=0.7 beta=0.3 m=5 -> recall@8=0.885 purity@8=0.433 top1=0.720
+  alpha=1.0 beta=0.5 m=8 -> recall@8=0.890 purity@8=0.421 top1=0.730
+  alpha=1.0 beta=1.0 m=10 -> recall@8=0.885 purity@8=0.417 top1=0.690

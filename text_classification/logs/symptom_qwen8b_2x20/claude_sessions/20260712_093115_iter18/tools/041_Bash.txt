@@ -1,0 +1,41 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+python -c "
+import sys
+sys.path.insert(0, '..')
+from text_classification.agents.global_content_fallback import GlobalContentFallback
+# smoke test with a dummy LLM
+def fake_llm(p): return '{\"reasoning\": \"looks like migraine or hypertension\", \"final_answer\": \"migraine\"}'
+m = GlobalContentFallback(fake_llm)
+# cold start predict (no learning)
+ans, meta = m.predict('You are a doctor. Possible: migraine, hypertension. Symptoms: throbbing headache, nausea, light sensitivity.')
+print('cold-start OK ->', ans, '| route', meta['route'], '| resolution', meta['resolution'])
+# learn a few
+batch = [
+    {'input':'Possible: migraine, hypertension. Symptoms: throbbing headache nausea light', 'prediction':'migraine','ground_truth':'migraine','was_correct':True},
+    {'input':'Possible: migraine, hypertension. Symptoms: high blood pressure dizziness chest', 'prediction':'hypertension','ground_truth':'hypertension','was_correct':True},
+    {'input':'Possible: migraine, hypertension. Symptoms: pounding headache aura vomiting', 'prediction':'migraine','ground_truth':'migraine','was_correct':True},
+]
+m.learn_from_batch(batch)
+ans, meta = m.predict('Symptoms: throbbing headache with aura and nausea')
+print('post-learn OK ->', ans, '| resolution', meta['resolution'])
+print('content_rank sample:', m._content_rank('throbbing headache aura nausea')[:3])
+print('OK')
+"
+
+description: Smoke-test Candidate 1 import and predict/learn
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 4, in <module>
+    from text_classification.agents.global_content_fallback import GlobalContentFallback
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'

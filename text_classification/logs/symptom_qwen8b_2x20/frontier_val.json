@@ -1,0 +1,99 @@
+{
+  "Symptom2Disease": {
+    "best_system": "reciprocal_nn_commit",
+    "accuracy": 96.0,
+    "ctx_len": 6030
+  },
+  "_pareto": [
+    {
+      "system": "reciprocal_nn_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "reasoning_recovery_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "reasoning_corroborated_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "multiview_rescue_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "discriminative_rescue_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "cross_view_corroboration",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "crossview_consensus_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "content_recovered_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "content_posterior_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "content_offmanifold_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "centroid_prototype_commit",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "calibrated_content_override",
+      "val_accuracy": 96.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "symptom_profile_commit",
+      "val_accuracy": 94.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "soft_consensus_commit",
+      "val_accuracy": 94.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "global_content_fallback",
+      "val_accuracy": 94.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "distilled_keyword_commit",
+      "val_accuracy": 94.0,
+      "ctx_len": 6030
+    },
+    {
+      "system": "payload_focus_demos",
+      "val_accuracy": 92.0,
+      "ctx_len": 1492
+    },
+    {
+      "system": "no_memory",
+      "val_accuracy": 60.0,
+      "ctx_len": 191
+    }
+  ]
+}

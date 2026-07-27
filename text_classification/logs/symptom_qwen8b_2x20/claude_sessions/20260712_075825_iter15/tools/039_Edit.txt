@@ -1,0 +1,19 @@
+Edit: agents\rank_fusion_retrieval.py
+
+replace_all: False
+old_string:
+        self._char_vocab: dict[str, int] = {}
+        self._char_idf: dict[str, float] = {}
+        self._char_mat: np.ndarray | None = None
+        self._disc_mat: np.ndarray | None = None  # concentration-weighted word view
+
+new_string:
+        self._char_vocab: dict[str, int] = {}
+        self._char_idf: dict[str, float] = {}
+        self._char_mat: np.ndarray | None = None
+        self._disc_mat: np.ndarray | None = None  # concentration-weighted word view
+        self._conc_vec: np.ndarray | None = None  # per-term class-concentration weights
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\rank_fusion_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

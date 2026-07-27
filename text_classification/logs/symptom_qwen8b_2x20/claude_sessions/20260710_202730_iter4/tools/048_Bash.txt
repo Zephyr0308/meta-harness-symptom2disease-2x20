@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/test_gcr.py << 'PYEOF'
+import json, re, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd().parent))
+from text_classification.data import load_dataset_splits_3way
+from text_classification.llm import ProviderLLM
+from text_classification.agents.guarded_commit_retrieval import GuardedCommitRetrieval, PROMPT_TEMPLATE
+from text_classification.memory_system import extract_json_field
+
+def norm(v):
+    v=str(v).lower().strip(); v=re.sub(r'\s+',' ',v); return re.sub(r'[.!?]+$','',v)
+tr, va, te, ev = load_dataset_splits_3way('Symptom2Disease', num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+mem=GuardedCommitRetrieval(llm=lambda p:"")
+mem.learn_from_batch([{'input':e['input'],'ground_truth':e['target'], **({'raw_question':e['raw_question']} if 'raw_question' in e else {})} for e in tr])
+print('labels learned:', len(mem._label_norm), '| raw_question stored on ex0:', 'raw_question' in mem.examples[0])
+prov=ProviderLLM(model='Qwen/Qwen3-8B', api_base='http://127.0.0.1:8000/v1'); KW={'temperature':0.0,'max_tokens':4096}
+def cached(prompt):
+    d=prov._load_cache(prov._cache_path(prompt,None,KW)); return d['content'] if d else None
+base=new=0; miss=0; modes={}
+for e in va:
+    neigh=mem._retrieve(e['input'])
+    prompt=PROMPT_TEMPLATE.format(examples_section=mem._format(neigh), input=e['input'])
+    resp=cached(prompt)
+    if resp is None: miss+=1; continue
+    raw=extract_json_field(resp,'final_answer')
+    # baseline = raw graded by evaluator
+    base += ev(raw, e['target'])
+    final,mode=mem._resolve(raw,neigh); modes[mode]=modes.get(mode,0)+1
+    new += ev(final, e['target'])
+print(f'cache miss={miss}')
+print(f'BASELINE(raw)={base}/50   GUARDED-COMMIT={new}/50   modes={modes}')
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/test_gcr.py 2>&1 | grep -v "^\s*$" | tail -12
+
+description: Test guarded_commit agent against real cached outputs using the real evaluator
+timeout: 180000
+
+--- output ---
+labels learned: 22 | raw_question stored on ex0: False
+cache miss=0
+BASELINE(raw)=41/50   GUARDED-COMMIT=42/50   modes={'model': 49, 'fallback': 1}

@@ -1,0 +1,69 @@
+Bash
+
+command:
+cat > /tmp/proto/c2b_general.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+d=json.load(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json"))
+EX=d["examples"]; K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+"); WORD_RE=re.compile(r"[a-z]+")
+STOP=set("i a an the and or but to of in on for with have has had been being am is are was were my me you your it its that this these those feel feeling really also lot get getting got day days week weeks few past since ve im dont cant so much very like just now recently lately been having able around trouble bit more some any what when they them there here over out up down off about into through youre theyre didnt couldnt wont thing things stuff pretty kind sort lots away back keep going noticed felt seems because able".split())
+# GENERAL: full-input content tokens (NO dataset-specific marker)
+def ctoks(t): return {w for w in WORD_RE.findall(t.lower()) if len(w)>2 and w not in STOP}
+labels=[e["target"] for e in EX]; n=len(EX)
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(e["input"]) for e in EX]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r]); mat[r]/= nr if nr>0 else 1
+S=mat@mat.T; np.fill_diagonal(S,-1)
+CT=[ctoks(e["input"]) for e in EX]
+cdf=defaultdict(Counter); cn=Counter()
+for i in range(n):
+    cn[labels[i]]+=1
+    for w in CT[i]: cdf[labels[i]][w]+=1
+def nb(qt,lab,alpha=1.0):
+    Nc=cn[lab]; return sum(math.log((cdf[lab].get(w,0)+alpha)/(Nc+2*alpha)) for w in qt)
+def knn(i,k=K): return [labels[j] for j in np.argsort(-S[i])[:k]]
+
+nb_ok=plur_ok=fo=cons=0
+margins_true=[]  # nb margin (true - best_other) when true supported & nb-correct
+for i in range(n):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]
+    supp=[c for c in cnt]
+    mx=max(cnt.values()); plur=[c for c in nl if cnt[c]==mx][0]; plur_ok+=(plur==labels[i])
+    scores={c:nb(qt,c) for c in supp}
+    top=max(scores,key=scores.get); nb_ok+=(top==labels[i])
+    if labels[i] in supp:
+        cons+=1
+        if top!=labels[i]: fo+=1
+        others=[v for c,v in scores.items() if c!=labels[i]]
+        if others: margins_true.append(scores[labels[i]]-max(others))
+print("GENERAL (full-input content tokens, no marker):")
+print(f"  plurality acc:                 {plur_ok/n:.3f}")
+print(f"  NB argmax-among-supported acc: {nb_ok/n:.3f}")
+print(f"  false-override (true present): {fo}/{cons} = {fo/cons:.3f}")
+mt=np.array(margins_true)
+print(f"  NB margin(true vs best-other) when true supported: mean={mt.mean():.2f} frac>0={np.mean(mt>0):.3f} frac>2={np.mean(mt>2):.3f}")
+# How often does NB top differ from plurality? (opportunity for fixes)
+diff=sum(1 for i in range(n) if (lambda nl:(max(Counter(nl),key=lambda c:nb(CT[i],c)))!=(Counter(nl).most_common(1)[0][0]))(knn(i)))
+print(f"  NB-top != plurality on {diff}/{n} cases")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c2b_general.py
+
+description: Verify NB posterior generalizes with full-input tokens (no dataset marker)
+
+--- output ---
+GENERAL (full-input content tokens, no marker):
+  plurality acc:                 0.650
+  NB argmax-among-supported acc: 0.890
+  false-override (true present): 0/178 = 0.000
+  NB margin(true vs best-other) when true supported: mean=8.05 frac>0=1.000 frac>2=0.966
+  NB-top != plurality on 60/200 cases

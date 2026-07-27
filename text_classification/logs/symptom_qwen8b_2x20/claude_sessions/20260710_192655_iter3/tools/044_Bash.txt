@@ -1,0 +1,69 @@
+Bash
+
+command:
+cat > /tmp/smoke.py << "PYEOF"
+import json, sys
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.hierarchical_shortlist import HierarchicalShortlist
+from text_classification.agents.retrieval_ensemble_vote import RetrievalEnsembleVote
+
+d=json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json"))
+ex=d["examples"]
+batch=[{"input":e["input"],"prediction":e["target"],"ground_truth":e["target"],"was_correct":True} for e in ex]
+
+calls={"n":0}
+def make_llm(mode):
+    # Stub LLM: stage1 returns a few labels incl the truth-ish; stage2/near returns a label.
+    def llm(prompt):
+        calls["n"]+=1
+        # crude: echo a label that appears in the prompt examples (first "A: <label>")
+        import re
+        labs=re.findall(r"A: ([a-z ]+)", prompt)
+        pick = labs[0].strip() if labs else "malaria"
+        if "candidate labels only" in prompt:  # stage1 shortlist
+            uniq=[]
+            for l in labs:
+                l=l.strip()
+                if l not in uniq: uniq.append(l)
+            return json.dumps({"reasoning":"x","final_answer":", ".join(uniq[:4])})
+        return json.dumps({"reasoning":"x","final_answer":pick})
+    return llm
+
+for cls,name in [(HierarchicalShortlist,"hierarchical_shortlist"),(RetrievalEnsembleVote,"retrieval_ensemble_vote")]:
+    print(f"\n===== {name} =====")
+    m=cls(make_llm(name))
+    # cold start (no learning yet)
+    calls["n"]=0
+    a,meta=m.predict(ex[0]["input"])
+    print("cold-start answer:",repr(a),"| meta:",{k:meta[k] for k in list(meta)[:3]},"| calls:",calls["n"])
+    # learn all
+    m.learn_from_batch(batch)
+    # warm predict on 3 held-ish inputs
+    for qi in [0, 55, 133]:
+        calls["n"]=0
+        a,meta=m.predict(ex[qi]["input"])
+        gt=ex[qi]["target"]
+        print(f"q{qi}: gt={gt!r} pred={a!r} calls={calls['n']} meta_keys={list(meta.keys())}")
+    # state roundtrip
+    s=m.get_state(); m2=cls(make_llm(name)); m2.set_state(s)
+    a2,_=m2.predict(ex[0]["input"])
+    print("state-roundtrip ok, pred after restore:",repr(a2), "ctx_len:", m.get_context_length())
+PYEOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" /tmp/smoke.py 2>&1 | tail -40
+
+description: Functional smoke test of both candidates with stub LLM
+
+--- output ---
+===== hierarchical_shortlist =====
+cold-start answer: 'malaria' | meta: {'stage': 'cold', 'num_examples': 0} | calls: 1
+q0: gt='typhoid' pred='typhoid' calls=2 meta_keys=['stage', 'shortlist', 'num_examples', 'num_retrieved']
+q55: gt='gastroesophageal reflux disease' pred='gastroesophageal reflux disease' calls=2 meta_keys=['stage', 'shortlist', 'num_examples', 'num_retrieved']
+q133: gt='bronchial asthma' pred='bronchial asthma' calls=2 meta_keys=['stage', 'shortlist', 'num_examples', 'num_retrieved']
+state-roundtrip ok, pred after restore: 'typhoid' ctx_len: 6804
+
+===== retrieval_ensemble_vote =====
+cold-start answer: 'malaria' | meta: {'views': 1, 'num_examples': 0} | calls: 1
+q0: gt='typhoid' pred='typhoid' calls=3 meta_keys=['views', 'view_answers', 'votes', 'num_examples']
+q55: gt='gastroesophageal reflux disease' pred='gastroesophageal reflux disease' calls=3 meta_keys=['views', 'view_answers', 'votes', 'num_examples']
+q133: gt='bronchial asthma' pred='bronchial asthma' calls=3 meta_keys=['views', 'view_answers', 'votes', 'num_examples']
+state-roundtrip ok, pred after restore: 'typhoid' ctx_len: 6804

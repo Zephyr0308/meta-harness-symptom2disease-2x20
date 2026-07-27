@@ -1,0 +1,46 @@
+Read: agents\multiview_rescue_commit.py
+
+offset: 238
+limit: 40
+
+--- output ---
+238	        self._pre, self._suf = self._common_affix(texts) if n > 1 else ("", "")
+239	        ctoks = [self._ctok(self._payload(t)) for t in texts]
+240	        cdf: Counter = Counter()
+241	        for t in ctoks:
+242	            for w in set(t):
+243	                cdf[w] += 1
+244	        self._char_idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in cdf.items()}
+245	        self._char_vocab = {w: i for i, w in enumerate(self._char_idf)}
+246	        cmat = np.zeros((n, len(self._char_vocab)), dtype=np.float32)
+247	        for r, t in enumerate(ctoks):
+248	            for w, c in Counter(t).items():
+249	                cmat[r, self._char_vocab[w]] = (1.0 + math.log(c)) * self._char_idf[w]
+250	            norm = np.linalg.norm(cmat[r])
+251	            if norm > 0:
+252	                cmat[r] /= norm
+253	        self._char_mat = cmat
+254	        self._index_n = n
+255	
+256	    def _vectorize(self, text: str) -> np.ndarray:
+257	        v = np.zeros(len(self._vocab), dtype=np.float32)
+258	        for w, c in Counter(self._tok(text)).items():
+259	            j = self._vocab.get(w)
+260	            if j is not None:
+261	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+262	        norm = np.linalg.norm(v)
+263	        return v / norm if norm > 0 else v
+264	
+265	    def _vectorize_char(self, text: str) -> np.ndarray:
+266	        v = np.zeros(len(self._char_vocab), dtype=np.float32)
+267	        for w, c in Counter(self._ctok(self._payload(text))).items():
+268	            j = self._char_vocab.get(w)
+269	            if j is not None:
+270	                v[j] = (1.0 + math.log(c)) * self._char_idf[w]
+271	        norm = np.linalg.norm(v)
+272	        return v / norm if norm > 0 else v
+273	
+274	    def _ensure_index(self) -> None:
+275	        with self._lock:
+276	            if self._mat is None or self._index_n != len(self.examples):
+277	                if self.examples:

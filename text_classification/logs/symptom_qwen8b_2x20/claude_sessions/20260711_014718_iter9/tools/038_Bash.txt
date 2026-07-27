@@ -1,0 +1,30 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\bifbos8da.output"; until grep -q "exit=" "$OUT" 2>/dev/null; do sleep 3; done; cat "$OUT"
+
+description: Wait for and show patched second-opinion prototype results
+timeout: 400000
+
+--- output ---
+patched
+exit=0
+reliable cases analyzed=32 contested=12
+
+contested cases: D=demo R=rival C=coverage-2nd-opinion tgt=truth
+  D=dengue                (s1) R=malaria               (s7) C=malaria                tgt=malaria                -> malaria              FLIP
+  D=dengue                (s1) R=peptic ulcer disease  (s2) C=chicken pox            tgt=chicken pox            -> dengue               
+  D=diabetes              (s1) R=malaria               (s2) C=diabetes               tgt=diabetes               -> diabetes             
+  D=urinary tract infection(s1) R=peptic ulcer disease  (s2) C=urinary tract infection tgt=urinary tract infection -> urinary tract infection 
+  D=migraine              (s2) R=hypertension          (s4) C=gastroesophageal reflux disease tgt=migraine               -> migraine             
+  D=pneumonia             (s3) R=bronchial asthma      (s3) C=pneumonia              tgt=pneumonia              -> pneumonia            
+  D=drug reaction         (s2) R=varicose veins        (s2) C=psoriasis              tgt=drug reaction          -> drug reaction        
+  D=pneumonia             (s1) R=malaria               (s4) C=pneumonia              tgt=pneumonia              -> pneumonia            
+  D=urinary tract infection(s1) R=typhoid               (s2) C=urinary tract infection tgt=urinary tract infection -> urinary tract infection 
+  D=pneumonia             (s1) R=malaria               (s4) C=pneumonia              tgt=pneumonia              -> pneumonia            
+  D=varicose veins        (s2) R=psoriasis             (s3) C=varicose veins         tgt=varicose veins         -> varicose veins       
+  D=dengue                (s2) R=impetigo              (s2) C=typhoid                tgt=dengue                 -> dengue               
+
+BASE contested acc=10/12  COVERAGE-2ndOP acc=11/12  flips=1
+C-alone correct on contested=9/12   D-alone=10/12
+--- err ---

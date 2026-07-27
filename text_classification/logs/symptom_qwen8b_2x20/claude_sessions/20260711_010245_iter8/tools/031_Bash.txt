@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; cp retrieval_reliability_router.py pairwise_runoff_commit.py; cp retrieval_reliability_router.py self_verification_commit.py; echo "copied"; ls -la pairwise_runoff_commit.py self_verification_commit.py
+
+description: Copy frontier base to both candidate files
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 14000 Jul 11 08:57 pairwise_runoff_commit.py
+-rw-r--r-- 1 fader 197609 14000 Jul 11 08:57 self_verification_commit.py

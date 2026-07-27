@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\.."; uv run python -c "from text_classification.agents.corroboration_gated_commit import *; print('OK', CorroborationGatedCommit.__name__)" 2>&1 | tail -5
+
+description: Validate candidate 1 imports
+
+--- output ---
+/usr/bin/bash: line 1: uv: command not found
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

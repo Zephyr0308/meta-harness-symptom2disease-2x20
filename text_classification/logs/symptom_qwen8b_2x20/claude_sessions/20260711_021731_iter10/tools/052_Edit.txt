@@ -1,0 +1,16 @@
+Edit: agents\discriminative_term_retrieval.py
+
+replace_all: False
+old_string:
+(the option list, generic narrative words) has concentration -> 0 and is pushed toward
+the floor; a term concentrated in one/few classes (a hallmark symptom) has
+concentration -> 1 and is boosted. The signal is derived purely from the learned
+
+new_string:
+(the option list, generic narrative words) has concentration -> 0 and is pushed toward
+the floor; a term concentrated in one/few classes (a hallmark cue) has
+concentration -> 1 and is boosted. The signal is derived purely from the learned
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_term_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

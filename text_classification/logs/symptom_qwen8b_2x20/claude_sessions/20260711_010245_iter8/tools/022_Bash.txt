@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== data loader files ==="; ls data/; echo "--- grep evaluator for symptom ---"; grep -rln -i "symptom\|DIAGNOSIS\|diagnosis" --include=*.py . | grep -v agents | grep -v __pycache__ | head
+
+description: Locate the Symptom2Disease data loader and evaluator
+
+--- output ---
+=== data loader files ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+--- grep evaluator for symptom ---
+./benchmark.py
+./data/constants.py
+./data/evaluators.py
+./data/loaders.py
+./data/__init__.py
+./tests/test_data.py
+./trace_symptom2disease_flow.py

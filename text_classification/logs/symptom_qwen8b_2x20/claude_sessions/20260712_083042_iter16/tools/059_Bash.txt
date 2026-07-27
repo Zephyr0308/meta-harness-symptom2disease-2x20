@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && echo "=== dataset-specific term check (should be empty) ==="; grep -in -E "symptom|disease|diagnos|patient|medical|dengue|asthma|malaria|typhoid" payload_focus_demos.py soft_consensus_commit.py || echo "CLEAN: no dataset-specific terms"; echo "=== py_compile both ==="; cd "<LOCAL_REPO>\reference_examples" && python -m py_compile text_classification/agents/payload_focus_demos.py text_classification/agents/soft_consensus_commit.py && echo "COMPILE OK"; rm -f "$TEMP/smoke.py" "$TEMP/smoke2.py"; echo "cleaned smoke scripts"
+
+description: Check for dataset-specific terms and compile both files
+
+--- output ---
+=== dataset-specific term check (should be empty) ===
+CLEAN: no dataset-specific terms
+=== py_compile both ===
+COMPILE OK
+cleaned smoke scripts
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

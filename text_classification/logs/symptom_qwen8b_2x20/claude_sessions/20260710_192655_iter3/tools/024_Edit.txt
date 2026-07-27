@@ -1,0 +1,41 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_2.md
+
+replace_all: False
+old_string:
+## Why (both regressed)
+- MMR forces TEXT diversity, so it swaps strong nearest cases for less-relevant
+  ones. Offline LOO confirms it: KNN plurality FALLS as the neighbourhood widens
+  (0.69@k4 -> 0.65@k8 -> 0.58@k16). Boilerplate-drop + group-by-class also broke
+  the winning flat nearest-first ordering the LLM exploits.
+- Field guide repeats iter1's centroid mistake: distilling/compressing DISCARDS
+  the raw nearest-case signal; an 8B model's signatures are noisy.
+
+## Takeaway for future iterations
+- Keep raw cases + flat nearest-first; don't diversify, reorganize, or summarize.
+- The LLM already discriminates well: 82% >> ~65% KNN vote. Two untouched levers:
+  (a) RECALL GAP - at k=8 the true class is absent ~11% of the time (guaranteed
+  loss); union of diverse views raises coverage to ~0.945.
+  (b) ROBUSTNESS on coherent confusion clusters (migraine/hypertension,
+  dengue/chicken-pox/malaria, typhoid/peptic-ulcer). Attack via coverage,
+  ensemble voting, or coarse-to-fine refinement - NOT diversity or distillation.
+
+new_string:
+## Why (both regressed)
+- MMR forces TEXT diversity, swapping strong nearest cases for less-relevant ones.
+  Offline LOO confirms: KNN plurality FALLS as the neighbourhood widens (0.69@k4
+  -> 0.65@k8 -> 0.58@k16). Boilerplate-drop + group-by-class broke the winning
+  flat nearest-first ordering the LLM exploits.
+- Field guide repeats iter1's centroid mistake: distilling/compressing DISCARDS
+  the raw nearest-case signal; an 8B model's signatures are noisy.
+
+## Takeaway
+- Keep raw cases + flat nearest-first; don't diversify, reorganize, or summarize.
+- LLM already discriminates well: 82% >> ~65% KNN vote. Two untouched levers:
+  (a) RECALL GAP - at k=8 the true class is absent ~11% of the time (guaranteed
+  loss); union of 3 diverse views raises coverage to ~0.945.
+  (b) ROBUSTNESS on coherent confusion clusters. Attack via coverage, ensemble
+  voting, or coarse-to-fine refinement - NOT diversity or distillation.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_2.md has been updated successfully. (file state is current in your context — no need to Read it back)

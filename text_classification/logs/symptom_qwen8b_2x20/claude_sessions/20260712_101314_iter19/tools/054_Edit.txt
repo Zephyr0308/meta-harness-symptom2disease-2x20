@@ -1,0 +1,77 @@
+Edit: agents\reciprocal_nn_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches the frontier
+        resolves with retrieval-only heuristics.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        rescue: set[str] | None = None,
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels reciprocally corroborated by the
+        mutual-NN graph) are consulted ONLY on the degraded / off-manifold branches the
+        frontier resolves with retrieval-only heuristics.
+        """
+        rescue = rescue or set()
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            # Corroboration gate: a confident single-label answer is committed if the
+            # retrieved neighbourhood supports it (incl. minority answers - the model
+            # beats blind majority voting).
+            if any(self._norm(l) == self._norm(lab) for l in labels):
+                return lab, "model"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {self._norm(lab)}:
+                return lab, "kept-offmanifold"
+            # RECIPROCAL-NN RESCUE (the new mechanism): the forward top-k failed to support
+            # the confident answer, but a stored case of that label considers the query one
+            # of its own nearest neighbours (mutual match). Keep the answer rather than veto
+            # a hubness-hidden rare-class pick. Keep-only, runs after the reasoning keep.
+            if self._norm(lab) in rescue:
+                return lab, "recip-rescue"
+            if labels:
+                return labels[0], "veto"
+            return lab, "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reciprocal_nn_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

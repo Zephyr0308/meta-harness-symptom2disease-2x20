@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; which python; python --version; echo "---"; ls; echo "--- parent ---"; ls ..; echo "--- find uv ---"; where uv 2>/dev/null || ls ~/.local/bin 2>/dev/null | grep -i uv; find / -name "uv.exe" 2>/dev/null | head -3
+
+description: Locate python and uv, inspect package layout
+
+--- output ---
+Command running in background with ID: bhay4zb9n. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\2838005b-aa0a-4f70-8b24-e570c60ea2d5\tasks\bhay4zb9n.output. You will be notified when it completes. To check interim output, use Read on that file path.

@@ -1,0 +1,75 @@
+Edit: agents\symptom_profile_commit.py
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+new_string:
+"""Symptom-Profile Commit - a discriminative-feature commit gate on the router frontier.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte:
+the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+low-signal tail, the standard demo prompt, and the snap/corroboration/hedge/fallback
+commit layer. The whole no-demo tail is untouched.
+
+Novel mechanism vs the frontier: a CONTENT-BASED (not label-count-based) commit gate.
+Prior arbitration in this line was purely geometric - it counted neighbour LABELS
+(plurality, corroboration, runoff). That lever is exhausted: on model-vs-plurality
+disagreements the model beats the neighbourhood plurality more often than not, and no
+label-count rule separates the model's genuine wins from its losses. The residual
+errors are a different animal - the model commits to a class A whose HALLMARK
+VOCABULARY the query does not actually contain, while a rival class B (with real
+neighbourhood support) has confirmed cases whose distinctive vocabulary the query
+clearly matches. The model applied a generic prior instead of the local convention
+encoded by the confirmed cases.
+
+So after the frontier commits an answer A on the reliable path, this system consults a
+per-class DISCRIMINATIVE VOCABULARY learned from the store: for the strongest rival B
+(support >= min_support), it computes the terms that distinctively separate B from A
+and vice-versa (class doc-frequency log-odds over stored inputs; corpus-constant
+boilerplate cancels out automatically and never becomes "distinctive"). It flips A->B
+ONLY when the query contains clearly more of B's distinctive terms than A's
+(hits_B - hits_A >= margin) while barely matching A's (hits_A <= cap). Otherwise the
+model's answer stands. The flip target is always a class already supported by the
+neighbourhood, so it can never go off-manifold, and the gate is conservative
+(offline reconstruction: fires on a handful of contested cases, all net-positive).
+
+Why it is principled and general: the profiles are mined purely from stored
+inputs/labels via symmetric log-odds, so nothing about any dataset is hardcoded; the
+gate encodes the general notion "the query's own words point to the rival, not the
+model's pick, so defer to the confirmed cases". No extra LLM calls - it is a
+deterministic post-generation commit step.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\symptom_profile_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

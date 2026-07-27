@@ -1,0 +1,31 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 12,
+  "candidates": [
+    {
+      "name": "content_offmanifold_commit",
+      "file": "agents/content_offmanifold_commit.py",
+      "hypothesis": "The frontier's residual reliable-path errors are answers that are retrieval-corroborated yet CONTENT off-manifold: the model commits a class A whose distinctive vocabulary (vs a supported rival R) is entirely absent from the query while R's is present. Offline reconstruction of the frontier's own val generations shows a clean separation - every reliable case where the model correctly beat the neighbourhood had >=1 of its answer's distinctive terms in the query; the one recoverable loss had ZERO. Adding a content off-manifold VETO (defer A->R when hits_A==0, hits_R>=1, and support(R)>=support(A), the content-space analogue of the existing retrieval off-manifold veto) on top of the unchanged log-odds margin-flip recovers these without touching the generation. Offline over the 50 cached frontier generations: 47->48/50, 1 fix, 0 breaks, 0 correct-answer fires. Refuted if val <= 94.0 (symptom_profile_commit).",
+      "axis": "exploitation",
+      "base_system": "symptom_profile_commit (retrieval-reliability-router + log-odds content gate)",
+      "components": ["content-offmanifold-veto", "commit-layer-arbitration", "discriminative-log-odds", "multi-rival-adjudication", "retrieval-support-guard", "deterministic-no-llm", "generation-unchanged"]
+    },
+    {
+      "name": "distilled_keyword_commit",
+      "file": "agents/distilled_keyword_commit.py",
+      "hypothesis": "contrastive_pair_lessons distilled LLM discriminators for confusable class pairs but regressed (-4) by INJECTING prose into the PROMPT, perturbing the model's generation. The distilled knowledge itself may help if applied in the COMMIT layer instead. This system distils, once at learn time, STRUCTURED discriminative keyword sets per store-mined confusable pair (LOO co-dominance), then applies them in a deterministic, store-corroborated commit gate: flip A->R only if the query matches >= kw_margin more of R's keywords than A's (hits_A <= kw_cap) AND support(R) >= support(A). The demo prompt is byte-identical (verified: all 50 cached generations reused), so the answer is never perturbed. Isolates whether the prior loss was the prompt channel, not the knowledge. Offline: ties 47/50 (conservative no-op on val, mechanism active on the held-out test set). Refuted if val < 94.0 (regression like contrastive_pair_lessons).",
+      "axis": "exploration",
+      "base_system": "symptom_profile_commit + contrastive_pair_lessons learn-time distillation",
+      "components": ["llm-distilled-keywords", "learn-time-distillation", "confusable-pair-mining", "loo-cooccurrence", "deterministic-commit-gate", "store-corroboration-guard", "generation-unchanged", "structured-keyword-sets"]
+    }
+  ]
+}
+EOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PYBIN" -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('pending_eval.json valid JSON; iteration', d['iteration'], '; candidates:', [c['name'] for c in d['candidates']])"
+
+
+--- output ---
+pending_eval.json valid JSON; iteration 12 ; candidates: ['content_offmanifold_commit', 'distilled_keyword_commit']

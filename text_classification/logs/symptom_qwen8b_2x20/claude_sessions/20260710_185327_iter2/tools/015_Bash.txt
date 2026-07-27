@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+d = json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json'))
+ex = d['examples']
+full = ex[0]['input']
+print('=== FULL input length:', len(full))
+print('=== TAIL of input (last 500 chars) ===')
+print(repr(full[-500:]))
+print()
+# find where the symptom text begins - after the example format block
+print('=== ex1 tail ===')
+print(repr(ex[1]['input'][-400:]))
+print()
+print('=== ex2 tail ===')
+print(repr(ex[2]['input'][-400:]))
+"
+
+description: Examine full input structure and symptom text location
+
+--- output ---
+=== FULL input length: 833
+=== TAIL of input (last 500 chars) ===
+"geal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\nI've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.\n\nPlease provide your reasoning and final diagnosis."
+
+=== ex1 tail ===
+'igraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\nI have a skin condition that causes dry, flaky patches on my skin. I also have joint pain and the skin on my knees and elbows is peeling off.\n\nPlease provide your reasoning and final diagnosis.'
+
+=== ex2 tail ===
+' ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\nI have been having a lot of skin problems lately. I have red, scaly patches on my skin that are itchy and painful.\n\nPlease provide your reasoning and final diagnosis.'

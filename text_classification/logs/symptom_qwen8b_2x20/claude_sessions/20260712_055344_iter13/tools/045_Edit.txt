@@ -1,0 +1,33 @@
+Edit: agents\content_posterior_commit.py
+
+replace_all: False
+old_string:
+            # --- discriminative-vocabulary commit gate (the new mechanism) -----
+            # Only when the frontier produced a genuine on-manifold model answer
+            # ("model"); leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+
+new_string:
+            # --- commit gates (only on a genuine on-manifold model answer) -----
+            # Leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                # 1) frontier's proven pairwise gate (margin-flip + off-manifold veto).
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # 2) NEW holistic NB content-posterior gate - fires only when the
+                    # pairwise gate declined, so the frontier's repairs are preserved.
+                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+                    if gate_info is not None:
+                        final = flipped
+                        mode = "posterior-flip"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_posterior_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

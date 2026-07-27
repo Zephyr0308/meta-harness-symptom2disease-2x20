@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\symptom_profile_commit\qwen3-8b" && echo "=== TYPE COUNTS ===" && python -c "
+import json
+types={}
+with open('log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        t=d.get('type','?')
+        types[t]=types.get(t,0)+1
+print(types)
+"
+
+
+--- output ---
+=== TYPE COUNTS ===
+{'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}

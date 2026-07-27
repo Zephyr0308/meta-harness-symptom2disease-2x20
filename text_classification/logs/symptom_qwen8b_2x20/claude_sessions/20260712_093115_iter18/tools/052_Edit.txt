@@ -1,0 +1,59 @@
+Edit: agents\calibrated_content_override.py
+
+replace_all: False
+old_string:
+class ReasoningRecoveryCommit(MemorySystem):
+    """Router frontier + reasoning-trace recovery on the degraded-generation branches."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        nb_alpha: float = 1.0,
+        nb_min_abs: float = 3.0,
+        nb_per_token_margin: float = 0.15,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+class CalibratedContentOverride(MemorySystem):
+    """Router frontier + a calibrated global discriminative content-classifier override."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        nb_alpha: float = 1.0,
+        nb_min_abs: float = 3.0,
+        nb_per_token_margin: float = 0.15,
+        disc_margin_floor: float = 0.12,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Calibrated discriminative-content override (the new mechanism).
+        # disc_margin_floor: the global one-vs-rest log-odds classifier overrides the model's
+        # confident on-manifold answer only when its top1-top2 margin, normalised by the
+        # number of query content tokens, clears this floor. LOO calibration: at 0.12 the
+        # override subset (margin>=floor AND winning class retrieval-supported) is 1.00
+        # accurate on 57/200 store cases; monotone across 0.10-0.22, so it is robust.
+        self.disc_margin_floor = disc_margin_floor
+        # Global content doc-frequency (sum over classes), rebuilt with the profiles; used
+        # for the one-vs-rest "rest" statistics.
+        self._global_df: Counter = Counter()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\calibrated_content_override.py has been updated successfully. (file state is current in your context — no need to Read it back)

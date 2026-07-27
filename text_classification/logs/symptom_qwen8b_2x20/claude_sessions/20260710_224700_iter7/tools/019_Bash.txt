@@ -1,0 +1,60 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== data files ==="
+find . -path ./logs -prune -o \( -name "*.py" -o -name "*.json" -o -name "*.csv" -o -name "*.parquet" \) -print 2>/dev/null | grep -iE "data|dataset|load" | head -30
+echo "=== dirs ==="
+ls -la
+echo "=== data dir if exists ==="
+ls -la data/ 2>/dev/null | head; ls -la datasets/ 2>/dev/null | head
+
+description: Locate dataset files and loaders
+
+--- output ---
+=== data files ===
+./data/api.py
+./data/constants.py
+./data/evaluators.py
+./data/loaders.py
+./data/__init__.py
+./tests/test_data.py
+=== dirs ===
+total 207
+drwxr-xr-x 1 fader 197609     0 Jul 11 04:56 .
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 ..
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .claude
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:41 .empty_plugins
+-rw-r--r-- 1 fader 197609  2030 Jul  9 14:25 README.md
+-rw-r--r-- 1 fader 197609    70 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 02:03 __pycache__
+drwxr-xr-x 1 fader 197609     0 Jul 11 05:34 agents
+-rw-r--r-- 1 fader 197609 33133 Jul 11 02:03 benchmark.py
+-rw-r--r-- 1 fader 197609  1304 Jul 11 01:32 check_s2d_env.ps1
+-rw-r--r-- 1 fader 197609 25813 Jul 11 01:47 claude_wrapper.py
+-rw-r--r-- 1 fader 197609  1236 Jul 11 01:32 config.yaml
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 data
+-rw-r--r-- 1 fader 197609 31246 Jul 11 01:30 inner_loop.py
+-rw-r--r-- 1 fader 197609 13957 Jul  9 14:25 llm.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:47 logs
+-rw-r--r-- 1 fader 197609  4461 Jul  9 14:25 memory_system.py
+-rw-r--r-- 1 fader 197609 18607 Jul 11 01:39 meta_harness.py
+-rw-r--r-- 1 fader 197609   272 Jul  9 14:25 pyproject.toml
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:31 results
+-rw-r--r-- 1 fader 197609   820 Jul 11 01:32 run_s2d_evolve_20.ps1
+-rw-r--r-- 1 fader 197609   972 Jul 11 01:39 run_s2d_one_round.ps1
+-rw-r--r-- 1 fader 197609   928 Jul 11 01:32 run_s2d_smoke.ps1
+-rw-r--r-- 1 fader 197609   576 Jul 11 01:30 start_autodl_tunnel.ps1
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 tests
+-rw-r--r-- 1 fader 197609 10374 Jul  9 22:39 trace_symptom2disease_flow.py
+=== data dir if exists ===
+total 80
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 04:56 ..
+-rw-r--r-- 1 fader 197609   935 Jul  9 14:25 README.md
+-rw-r--r-- 1 fader 197609  1595 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 __pycache__
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 aegis2
+-rw-r--r-- 1 fader 197609  5615 Jul  9 14:25 api.py
+-rw-r--r-- 1 fader 197609  9555 Jul  9 14:25 constants.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 crime_prediction

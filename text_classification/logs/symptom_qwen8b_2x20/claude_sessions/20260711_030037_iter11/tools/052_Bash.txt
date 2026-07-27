@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "
+import sys; sys.path.insert(0, r'<LOCAL_USER>\AppData\Local\Temp\iter11')
+import lib
+train=lib.load('train',200)
+print('=== bronchial asthma training examples ===')
+for e in train:
+    if e['target']=='bronchial asthma':
+        print(' -',e['rq'][:150])
+print()
+print('=== pneumonia training examples ===')
+for e in train:
+    if e['target']=='pneumonia':
+        print(' -',e['rq'][:150])
+" 2>&1 | head -50
+
+
+--- output ---
+=== bronchial asthma training examples ===
+ - i have been having high fever since past few days , saliva also became thick , dry cough , weakness also seen
+ - I have a cough that has been going on for a few days, and I feel really weak and tired. I have a high fever, and my breathing is getting harder. I als
+ - I've been coughing a lot, and I'm really tired. I have a fever, and it's hard to breathe. I also cough up a lot of mucous.
+ - I've been coughing a lot, and it's hard to breathe. I've also been coughing up a lot of thick, mucusy saliva. I've been feeling really tired, and I ha
+ - I've had this cough for days, and it's really hard to breathe. I'm also really tired and weak, and I have a fever. I've been coughing up a lot of mucu
+ - i have been suffering from dry cough and difficulty in breathing for a week now. i also feel weak throughout the day.
+ - I've been having trouble breathing, coughing a lot, and feeling exhausted. I have a fever and have been coughing up a lot of thick, sticky mucus. I'm 
+ - I've been having trouble breathing, and I've been coughing a lot. I'm also really tired. I've been coughing up a lot of thick, mucusy stuff. It's been
+ - I'm so tired and weak, and my fever is really high. It's been hard to deal with all of these symptoms, and I've also been coughing up a lot of mucus. 
+
+=== pneumonia training examples ===
+ - I've been feeling really sick lately. I've had a fever, chills, fatigue, a cough, and difficulty breathing. I've also been sweating a lot and just fee
+ - I'm burning up, and I can't catch my breath. I'm sweating and shivering, and I'm so tired. My heart is racing, and I'm coughing up brown stuff.
+ - I've been feeling really run down lately. I've had a cough that just won't go away, and it's starting to hurt when I cough. My chest feels tight, and 
+ - I've been feeling really sick lately. I've been coughing a lot, and I've been having trouble breathing. I've also been having chills and a fever. I've
+ - I'm having trouble breathing. I'm coughing up a lot of mucus. My chest hurts. I'm sweating a lot. I feel really sick.
+ - I'm sweating a lot and can't catch my breath. I feel really sick, my throat is full of mucus, my heart is racing, and my chest hurts. I'm coughing up 
+ - I've been feeling really bad, with a high fever, shortness of breath, sweating, chills, and extreme fatigue. My heart is racing, and I've been coughin
+ - I've been feeling really unwell recently. I've had a high temperature, chills, a cough, and I've been struggling to breathe. I've also been sweating a
+ - I'm having trouble breathing and have a fever. I'm sweating a lot and feel really tired and cold. My heart is racing and I'm coughing up some brown mu
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

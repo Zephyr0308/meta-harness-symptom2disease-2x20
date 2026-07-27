@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b" && echo "=== files ===" && ls -la && echo "=== log.jsonl line count ===" && wc -l log.jsonl 2>/dev/null && echo "=== first log entry keys ===" && head -1 log.jsonl 2>/dev/null | python -c "import sys,json; d=json.loads(sys.stdin.read()); print(list(d.keys()))" 2>/dev/null
+
+description: Inspect content_offmanifold log directory
+
+--- output ---
+=== files ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 12 13:18 .
+drwxr-xr-x 1 fader 197609      0 Jul 12 13:18 ..
+-rw-r--r-- 1 fader 197609 208968 Jul 12 13:18 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 12 13:18 memory.json
+-rw-r--r-- 1 fader 197609    437 Jul 12 13:18 val.json
+=== log.jsonl line count ===
+205 log.jsonl
+=== first log entry keys ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']

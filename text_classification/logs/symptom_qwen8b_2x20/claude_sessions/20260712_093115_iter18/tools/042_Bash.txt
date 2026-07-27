@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+grep -nE "^from litellm|^import litellm|from litellm import" llm.py | head
+echo "--- names used ---"
+grep -nE "litellm_completion|litellm\." llm.py | head
+
+description: Check what llm.py imports from litellm
+
+--- output ---
+15:from litellm import completion as litellm_completion
+16:from litellm import completion_cost, token_counter
+--- names used ---
+3:Thin wrapper around litellm.completion with GPT-OSS harmony parsing.
+15:from litellm import completion as litellm_completion
+135:    """Thin shim that provides the old provider interface on top of litellm."""
+221:        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+293:    """LLM caller backed by litellm. Handles caching, batching, retries."""

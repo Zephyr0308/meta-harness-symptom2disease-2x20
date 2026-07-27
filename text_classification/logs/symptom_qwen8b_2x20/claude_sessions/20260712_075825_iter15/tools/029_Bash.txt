@@ -1,0 +1,164 @@
+Bash
+
+command:
+mkdir -p /tmp/proto && cat > /tmp/proto/proto.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+STORE = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\content_offmanifold_commit\qwen3-8b\memory.json"
+d = json.load(open(STORE, encoding="utf-8"))
+EX = d["examples"]
+N = len(EX)
+inputs = [e["input"] for e in EX]
+labels = [e["target"] for e in EX]
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+def lcp(strs):
+    s1,s2=min(strs),max(strs); i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+def lcs(strs):
+    r=[x[::-1] for x in strs]; return lcp(r)[::-1]
+PRE=lcp(inputs); SUF=lcs(inputs)
+def payload(s):
+    p=s[len(PRE):len(s)-len(SUF)] if SUF else s[len(PRE):]
+    return p.strip()
+payloads=[payload(s) for s in inputs]
+print(f"N={N} classes={len(set(labels))} | boilerplate prefix={len(PRE)} suffix={len(SUF)} | mean payload chars={np.mean([len(p) for p in payloads]):.0f}")
+
+def wtok(t): return TOKEN_RE.findall(t.lower())
+def cngrams(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower()); out=[]
+    for n in range(lo,hi+1):
+        out+=[t[i:i+n] for i in range(len(t)-n+1)]
+    return out
+
+def build_tfidf(doc_tokens):
+    df=Counter()
+    for toks in doc_tokens:
+        for w in set(toks): df[w]+=1
+    n=len(doc_tokens)
+    idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,toks in enumerate(doc_tokens):
+        for w,c in Counter(toks).items():
+            mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nrm=np.linalg.norm(mat[r])
+        if nrm>0: mat[r]/=nrm
+    return mat,vocab,idf,df
+
+def conc_weights(doc_tokens, labs):
+    # term class-concentration = 1 - normalized label entropy of docs containing term
+    term_labs=defaultdict(Counter)
+    for toks,l in zip(doc_tokens,labs):
+        for w in set(toks): term_labs[w][l]+=1
+    C=len(set(labs)); logC=math.log(C)
+    conc={}
+    for w,cc in term_labs.items():
+        tot=sum(cc.values()); 
+        if tot<=1: conc[w]=1.0; continue
+        ent=-sum((v/tot)*math.log(v/tot) for v in cc.values())
+        conc[w]=1.0-(ent/logC if logC>0 else 0.0)
+    return conc
+
+# rankers -> cosine sim matrices (N x N), diagonal set to -inf for LOO
+def cos_matrix(mat):
+    S=mat@mat.T
+    np.fill_diagonal(S,-1e9)
+    return S
+
+wtoks_full=[wtok(s) for s in inputs]
+wtoks_pay=[wtok(p) for p in payloads]
+ctoks_pay=[cngrams(p) for p in payloads]
+
+M_word_full,_,_,_=build_tfidf(wtoks_full)
+M_word_pay,_,_,_=build_tfidf(wtoks_pay)
+M_char_pay,_,_,_=build_tfidf(ctoks_pay)
+
+# discriminative: multiply tf-idf by concentration then renorm (over full input)
+def build_disc(doc_tokens, labs):
+    mat,vocab,idf,df=build_tfidf(doc_tokens)
+    conc=conc_weights(doc_tokens,labs)
+    cw=np.array([conc.get(w,0.0) for w in vocab],dtype=np.float32)
+    mat=mat*cw[None,:]
+    nrm=np.linalg.norm(mat,axis=1,keepdims=True); nrm[nrm==0]=1
+    return mat/nrm
+M_disc_full=build_disc(wtoks_full,labels)
+
+S={
+ "word_full":cos_matrix(M_word_full),
+ "word_pay":cos_matrix(M_word_pay),
+ "char_pay":cos_matrix(M_char_pay),
+ "disc_full":cos_matrix(M_disc_full),
+}
+
+def topk_idx(sim_row,k): return list(np.argsort(-sim_row)[:k])
+
+def rrf(rank_lists,k_const=60):
+    score=defaultdict(float)
+    for rl in rank_lists:
+        for rank,idx in enumerate(rl):
+            score[idx]+=1.0/(k_const+rank+1)
+    return [i for i,_ in sorted(score.items(),key=lambda x:-x[1])]
+
+K=8
+def eval_ranker(sim, name, base_order_fn=None):
+    top1=0; rec8=0
+    ov3=[]; ov8=[]
+    base=S["word_full"]
+    for i in range(N):
+        order=topk_idx(sim[i],50)
+        nn=order[:K]
+        if labels[order[0]]==labels[i]: top1+=1
+        if labels[i] in [labels[j] for j in nn]: rec8+=1
+        b=topk_idx(base[i],50)
+        ov3.append(len(set(order[:3])&set(b[:3]))/3)
+        ov8.append(len(set(nn)&set(b[:K]))/K)
+    print(f"  {name:24s} top1={top1/N:.3f} recall@8={rec8/N:.3f} top3ovl={np.mean(ov3):.2f} top8ovl={np.mean(ov8):.2f}")
+    return top1/N, rec8/N
+
+print("\n=== single rankers (LOO over 200) ===")
+for nm in ["word_full","word_pay","char_pay","disc_full"]:
+    eval_ranker(S[nm],nm)
+
+print("\n=== RRF fusions ===")
+def eval_fusion(names,label,k_const=60):
+    top1=0; rec8=0; ov3=[]; ov8=[]
+    base=S["word_full"]
+    for i in range(N):
+        rls=[topk_idx(S[nm][i],50) for nm in names]
+        fused=rrf(rls,k_const)
+        nn=fused[:K]
+        if labels[fused[0]]==labels[i]: top1+=1
+        if labels[i] in [labels[j] for j in nn]: rec8+=1
+        b=topk_idx(base[i],50)
+        ov3.append(len(set(fused[:3])&set(b[:3]))/3)
+        ov8.append(len(set(nn)&set(b[:K]))/K)
+    print(f"  {label:34s} top1={top1/N:.3f} recall@8={rec8/N:.3f} top3ovl={np.mean(ov3):.2f} top8ovl={np.mean(ov8):.2f}")
+eval_fusion(["word_full","char_pay","disc_full"],"RRF(word_full,char_pay,disc_full)")
+eval_fusion(["word_full","disc_full"],"RRF(word_full,disc_full)")
+eval_fusion(["word_full","char_pay"],"RRF(word_full,char_pay)")
+eval_fusion(["word_full","word_pay","char_pay","disc_full"],"RRF(all 4)")
+eval_fusion(["word_full","char_pay","disc_full"],"RRF k_const=20",20)
+PYEOF
+PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" /tmp/proto/proto.py
+
+description: Prototype rank-fusion retrieval vs single rankers via LOO
+
+--- output ---
+N=200 classes=22 | boilerplate prefix=639 suffix=52 | mean payload chars=150
+
+=== single rankers (LOO over 200) ===
+  word_full                top1=0.700 recall@8=0.890 top3ovl=1.00 top8ovl=1.00
+  word_pay                 top1=0.730 recall@8=0.895 top3ovl=0.78 top8ovl=0.73
+  char_pay                 top1=0.765 recall@8=0.915 top3ovl=0.66 top8ovl=0.64
+  disc_full                top1=0.785 recall@8=0.950 top3ovl=0.63 top8ovl=0.59
+
+=== RRF fusions ===
+  RRF(word_full,char_pay,disc_full)  top1=0.750 recall@8=0.925 top3ovl=0.79 top8ovl=0.75
+  RRF(word_full,disc_full)           top1=0.740 recall@8=0.930 top3ovl=0.79 top8ovl=0.77
+  RRF(word_full,char_pay)            top1=0.715 recall@8=0.905 top3ovl=0.82 top8ovl=0.80
+  RRF(all 4)                         top1=0.745 recall@8=0.920 top3ovl=0.81 top8ovl=0.76
+  RRF k_const=20                     top1=0.750 recall@8=0.925 top3ovl=0.79 top8ovl=0.76

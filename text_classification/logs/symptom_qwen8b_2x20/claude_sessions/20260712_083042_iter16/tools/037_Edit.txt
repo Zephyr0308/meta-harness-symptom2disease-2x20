@@ -1,0 +1,22 @@
+Edit: agents\soft_consensus_commit.py
+
+replace_all: False
+old_string:
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+new_string:
+import json
+import math
+import re
+import threading
+from collections import Counter, defaultdict
+from typing import Any
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\soft_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,20 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\hdtest2.py" << 'PYEOF'
+X = """first line continues \
+second part here.
+category's word with apostrophe and another's here.
+"""
+PYEOF
+echo "exit=$?"; echo "----"; cat "<LOCAL_USER>\AppData\Local\Temp\hdtest2.py"
+
+description: Test heredoc with trailing backslash continuation plus apostrophes
+
+--- output ---
+exit=0
+----
+X = """first line continues \
+second part here.
+category's word with apostrophe and another's here.
+"""

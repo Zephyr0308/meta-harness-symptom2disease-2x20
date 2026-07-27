@@ -1,0 +1,48 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n "LLM(\|make_local_llm\|temperature\|max_tokens\|max_workers\|api_base\|model=\|ProviderLLM" inner_loop.py benchmark.py | head -40
+
+description: Find LLM construction params in harness
+
+--- output ---
+inner_loop.py:114:    max_workers: int = 32,
+inner_loop.py:180:                memory, val_examples, check_answer, max_workers
+inner_loop.py:231:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+inner_loop.py:281:    max_workers: int = 32,
+inner_loop.py:297:        max_workers: Max parallel workers for batch predictions
+inner_loop.py:315:            max_workers=max_workers,
+inner_loop.py:340:            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+inner_loop.py:427:    max_workers: int = 32,
+inner_loop.py:461:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+inner_loop.py:554:        "--temperature",
+inner_loop.py:557:        help="LLM temperature (overrides model default)",
+inner_loop.py:562:        default=cfg["inner_loop"].get("max_workers", 32),
+inner_loop.py:645:    # Resolve model/api_base: CLI args > first entry in config models list
+inner_loop.py:654:    # Cloud models (gemini/, openrouter/) don't use api_base
+inner_loop.py:656:    if args.api_base:
+inner_loop.py:657:        api_base = args.api_base
+inner_loop.py:659:        api_base = None
+inner_loop.py:661:        api_base = cfg["models"][0].get("api_base")
+inner_loop.py:663:        api_base = None
+inner_loop.py:664:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+inner_loop.py:679:        model=model,
+inner_loop.py:683:        max_workers=args.max_workers,
+inner_loop.py:712:                max_workers=args.max_workers,
+inner_loop.py:733:                    max_workers=args.max_workers,
+inner_loop.py:762:            max_workers=args.max_workers,
+inner_loop.py:769:            memory, val_examples, evaluator, max_workers=args.max_workers
+inner_loop.py:775:            memory, test_examples, evaluator, max_workers=args.max_workers
+benchmark.py:31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+benchmark.py:39:MAX_WORKERS = _CONFIG["inner_loop"].get("max_workers")
+benchmark.py:455:    temperature: float | None = None,
+benchmark.py:462:        api_base = model_cfg.get("api_base")
+benchmark.py:512:                    if api_base:
+benchmark.py:513:                        cmd.extend(["--api-base", api_base])
+benchmark.py:516:                    if temperature is not None:
+benchmark.py:517:                        cmd.extend(["--temperature", str(temperature)])
+benchmark.py:533:    temperature: float | None = None,
+benchmark.py:540:        api_base = model_cfg.get("api_base")
+benchmark.py:599:                    if api_base:
+benchmark.py:600:                        cmd.extend(["--api-base", api_base])
+benchmark.py:601:                    if temperature is not None:

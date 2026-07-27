@@ -1,0 +1,16 @@
+Bash
+
+command:
+CACHE="$HOME/.cache/text-classification/litellm"; echo "CACHE DIR: $CACHE"; ls "$CACHE" 2>/dev/null | head -3; echo "count:"; ls "$CACHE" 2>/dev/null | wc -l; echo "=== env override? ==="; echo "TEXT_CLASSIFICATION_LLM_CACHE_DIR=$TEXT_CLASSIFICATION_LLM_CACHE_DIR"
+
+description: Locate LLM cache directory
+
+--- output ---
+CACHE DIR: /c<LOCAL_USER>/.cache/text-classification/litellm
+0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json
+0010c89b1eacc34d2cb78ac2245e467e3eaf84eedb9fabe4b71662b0a7ac1359.json
+00184f5620942fbb3071808733ce5b1c254f02f7f9846fbdd548c103b9e8ee10.json
+count:
+9561
+=== env override? ===
+TEXT_CLASSIFICATION_LLM_CACHE_DIR=

@@ -1,0 +1,68 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "LLM(\|temperature\|max_tokens\|api_base\|model\|num_val\|num_train\|shuffle_seed\|load_dataset_splits_3way\|def main\|subprocess\|inner_loop\|--" benchmark.py | head -60
+
+description: Inspect benchmark.py LLM construction and dataset params
+
+--- output ---
+24:def get_model_short_name(model_id: str) -> str:
+25:    return model_id.split("/")[-1].lower()
+31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+39:MAX_WORKERS = _CONFIG["inner_loop"].get("max_workers")
+40:_DS_DEFAULTS = {k: _CONFIG["dataset"][k] for k in ("num_train", "num_val", "num_test")}
+60:    """Return (num_train, num_val, num_test) for a dataset, applying overrides."""
+63:        o.get("num_train", _DS_DEFAULTS["num_train"]),
+64:        o.get("num_val", _DS_DEFAULTS["num_val"]),
+90:    run_cmd, run_env = _prepare_subprocess(cmd)
+102:            proc = await asyncio.create_subprocess_exec(
+105:                stderr=asyncio.subprocess.STDOUT,
+122:def _prepare_subprocess(cmd: list[str]) -> tuple[list[str], dict[str, str]]:
+183:# ---------------------------------------------------------------------------
+185:# ---------------------------------------------------------------------------
+189:    base: Path, dataset: str, memory: str, model: str, seed: int = DEFAULT_SEED
+193:    logs/{dataset}/{memory}/{model}/          (default seed)
+194:    logs/{dataset}/{memory}/{model}_seed{N}/  (non-default seed)
+196:    leaf = model if seed == DEFAULT_SEED else f"{model}_seed{seed}"
+201:    """Parse (dataset, memory, model, seed) from a result file under base."""
+207:        dataset, memory, model_leaf = parts
+208:        m = re.match(r"^(.+)_seed(\d+)$", model_leaf)
+210:            model = m.group(1)
+213:            model = model_leaf
+215:        return {"dataset": dataset, "memory": memory, "model": model, "seed": seed}
+223:    Globs base_dir/**/filename, parses path to extract (dataset, memory, model, seed).
+224:    Returns dict: (model, dataset, memory) -> data dict (with 'accuracy' field).
+233:            key = (parsed["model"], parsed["dataset"], parsed["memory"])
+292:    """Print one table per model: memory systems as rows, datasets as columns, sorted by avg."""
+306:    models_in_results = sorted(set(m for m, _, _ in results.keys()))
+307:    target_models = [get_model_short_name(m["model"]) for m in MODELS]
+308:    models_to_show = [m for m in models_in_results if m in target_models]
+310:    for model_name in models_to_show:
+312:        print(f"Model: {model_name}  [{metric_label}]")
+321:                data = results.get((model_name, ds, mem))
+452:    models: list[dict],
+455:    temperature: float | None = None,
+460:    for model_cfg in models:
+461:        model = model_cfg["model"]
+462:        api_base = model_cfg.get("api_base")
+463:        model_name = get_model_short_name(model)
+468:                    rd = run_dir(logs_dir, dataset, mem_name, model_name, seed)
+476:                    desc = f"val/{dataset}/{mem_name}/{model_name}"
+484:                        "text_classification.inner_loop",
+485:                        "--memory",
+487:                        "--dataset",
+489:                        "--seed",
+491:                        "--model",
+492:                        model,
+493:                        "--mode",
+495:                        "--val-output",
+497:                        "--save-memory",
+499:                        "--log",
+504:                            "--num-train",
+506:                            "--num-val",
+508:                            "--num-test",
+512:                    if api_base:
+513:                        cmd.extend(["--api-base", api_base])
+515:                        cmd.extend(["--num-epochs", str(num_epochs)])
+516:                    if temperature is not None:
+517:                        cmd.extend(["--temperature", str(temperature)])

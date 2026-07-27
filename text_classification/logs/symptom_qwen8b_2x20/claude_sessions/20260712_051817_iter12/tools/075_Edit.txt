@@ -1,0 +1,165 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+        if hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin:
+            flipped = self._label_norm.get(rival, rival)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "rival_support": rival_sup,
+                "hits_a": hits_a,
+                "hits_b": hits_b,
+            }
+        return answer, None
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+new_string:
+        if hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin:
+            flipped = self._label_norm.get(rival, rival)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "rival_support": rival_sup,
+                "hits_a": hits_a,
+                "hits_b": hits_b,
+            }
+        return answer, None
+
+    # --- learn-time distilled-keyword library (the new mechanism) ------------
+    def _mine_confusable_pairs(self) -> list[tuple[str, str]]:
+        """Leave-one-out over the store: pairs of classes that repeatedly CO-DOMINATE a
+        case's own k-NN neighbourhood are treated as look-alikes (data-driven, general).
+        Assumes the TF-IDF index is already built (caller ensures it outside the lock)."""
+        if self._mat is None:
+            return []
+        cooc: Counter = Counter()
+        n = len(self.examples)
+        for i in range(n):
+            sims = self._mat @ self._mat[i]
+            sims[i] = -1.0  # exclude self
+            order = np.argsort(-sims)[: self.k]
+            labs = [self._norm(self.examples[int(j)]["target"]) for j in order]
+            top = Counter(labs).most_common(2)
+            if len(top) >= 2 and top[0][1] >= 2 and top[1][1] >= 2:
+                cooc[tuple(sorted([top[0][0], top[1][0]]))] += 1
+        pairs = [p for p, c in cooc.most_common() if c >= self.min_cooc]
+        return pairs[: self.max_pairs]
+
+    def _class_examples(self, norm_label: str, limit: int) -> list[str]:
+        out = []
+        for e in self.examples:
+            if self._norm(e["target"]) == norm_label:
+                out.append(e.get("raw_question", e["input"]))
+                if len(out) >= limit:
+                    break
+        return out
+
+    @staticmethod
+    def _parse_keyword_lists(text: str) -> tuple[list[str], list[str]]:
+        """Pull the two keyword arrays out of the distiller's JSON response, robustly."""
+
+        def grab(field: str) -> list[str]:
+            m = re.search(rf'"{field}"\s*:\s*\[(.*?)\]', text, re.S)
+            if not m:
+                return []
+            items = re.findall(r'"([^"]+)"|\'([^\']+)\'', m.group(1))
+            return [(a or b).strip().lower() for a, b in items if (a or b).strip()]
+
+        return grab("x_keywords"), grab("y_keywords")
+
+    def _build_keywords(self) -> None:
+        """Distil one structured keyword pair per mined confusable pair via a single
+        grounded LLM call. Done once, under the lock, so concurrent first-predict
+        workers all see a complete library (<= max_pairs one-time LLM calls)."""
+        self._ensure_index()  # build TF-IDF index OUTSIDE the lock (it locks internally)
+        with self._lock:
+            if self._keywords_built_n == len(self.examples):
+                return
+            lib: dict[frozenset, dict[str, list[str]]] = {}
+            for nx, ny in self._mine_confusable_pairs():
+                x_cases = self._class_examples(nx, self.cases_per_class)
+                y_cases = self._class_examples(ny, self.cases_per_class)
+                if not x_cases or not y_cases:
+                    continue
+                prompt = KEYWORD_TEMPLATE.format(
+                    x=self._label_norm.get(nx, nx),
+                    y=self._label_norm.get(ny, ny),
+                    x_cases="\n".join(f"- {c}" for c in x_cases),
+                    y_cases="\n".join(f"- {c}" for c in y_cases),
+                )
+                try:
+                    xk, yk = self._parse_keyword_lists(self.call_llm(prompt))
+                except Exception:
+                    xk, yk = [], []
+                if xk and yk:
+                    lib[frozenset((nx, ny))] = {nx: xk, ny: yk}
+            self._keywords = lib
+            self._keywords_built_n = len(self.examples)
+
+    def _kw_hits(self, keywords: list[str], query_lc: str, query_tokens: set[str]) -> int:
+        """Count distilled keywords present in the query: a phrase matches if it is a
+        substring of the query, or all of its content tokens appear in the query."""
+        hits = 0
+        for kw in keywords:
+            toks = [t for t in WORD_RE.findall(kw) if len(t) > 2]
+            if not toks:
+                continue
+            if kw in query_lc or all(t in query_tokens for t in toks):
+                hits += 1
+        return hits
+
+    def _keyword_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Store-corroborated keyword flip. If A and a supported rival R (support >=
+        gate_min_support and >= support(A)) form a mined pair, flip A->R iff the query
+        matches >= kw_margin more of R's distilled keywords than A's while matching
+        <= kw_cap of A's. Defers to the strongest such rival; else keeps A."""
+        if not neighbors or not self._keywords:
+            return answer, None
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        sup_a = cnt.get(a, 0)
+        query_lc = query.lower()
+        query_tokens = set(WORD_RE.findall(query_lc))
+        best_rival = None
+        best_key: tuple[int, int] | None = None
+        best_hits: tuple[int, int] = (0, 0)
+        seen: set[str] = set()
+        for n in neighbors:  # nearest-first
+            r = self._norm(n["target"])
+            if r == a or r in seen:
+                continue
+            seen.add(r)
+            if cnt[r] < self.gate_min_support or cnt[r] < sup_a:
+                continue
+            kws = self._keywords.get(frozenset((a, r)))
+            if not kws:
+                continue
+            hits_a = self._kw_hits(kws.get(a, []), query_lc, query_tokens)
+            hits_r = self._kw_hits(kws.get(r, []), query_lc, query_tokens)
+            if hits_a <= self.kw_cap and (hits_r - hits_a) >= self.kw_margin:
+                key = (hits_r - hits_a, cnt[r])
+                if best_rival is None or key > best_key:
+                    best_rival = r
+                    best_key = key
+                    best_hits = (hits_a, hits_r)
+        if best_rival is None:
+            return answer, None
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+            "hits_a": best_hits[0],
+            "hits_r": best_hits[1],
+        }
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,76 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+"""Cross-View Corroboration - a second, independent retrieval view corroborates commitment.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / router frontier and
+keeps the GENERATION byte-for-byte: demonstrations are still the word-TF-IDF k nearest
+cases in nearest-first order, the reliability gate and its routing are unchanged, and the
+demo prompt is identical - so the model's single call and its output are exactly as on the
+frontier and the confident path cannot regress. All content-flip gates (pairwise log-odds
+margin-flip, off-manifold veto, Naive-Bayes posterior) also stay UNCHANGED and continue to
+use the word neighbourhood, so every proven flip is preserved.
+
+Novel mechanism vs the frontier: a SECOND, STRUCTURALLY INDEPENDENT retrieval view -
+character 3-5-gram TF-IDF over the boilerplate-stripped payload - is consulted purely as a
+CORROBORATION channel, and the two views must AGREE (query-by-committee over retrieval
+structures) before the commit layer overrides the model:
+
+  * CROSS-VIEW RESCUE: the frontier's off-manifold veto overrides a confident answer A that
+    NO word-neighbour supports, deferring to the nearest precedent. But the word view is a
+    single noisy retriever; when the independent char view DOES back A, A is corroborated
+    by a second structure and is KEPT, instead of overriding a correct rare-class pick the
+    word view simply failed to surface. (Leave-one-out over the 200-case store: the char
+    view holds the true class for 8 cases the word top-8 misses, vs 3 the other way.)
+  * CONSENSUS VETO TARGET: when A genuinely is off-manifold in BOTH views and a veto/
+    fallback is unavoidable, the target prefers a class the two views AGREE on (a
+    cross-view consensus precedent) over the word view's nearest label alone.
+
+Every override still requires the model's answer to be uncorroborated; the change only ADDS
+a second chance to corroborate it and makes the unavoidable fallbacks more grounded. Flips
+toward a rival are untouched. No extra LLM calls; the char view is built from the store.
+Why it is principled and general: char n-grams over the generically-detected payload are a
+standard fuzzy-lexical retriever, disjoint from whole-word cosine; nothing is dataset-specific.
+"""
+
+new_string:
+"""Multi-View Rescue Commit - an independent-view PANEL corroborates off-manifold answers.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile / router
+frontier and keeps the GENERATION byte-for-byte: demonstrations are the word-TF-IDF k
+nearest cases in nearest-first order, the reliability gate/routing are unchanged, the demo
+prompt is identical, and all content-flip gates (pairwise log-odds margin-flip, off-manifold
+veto, Naive-Bayes posterior) stay UNCHANGED and keep using the word neighbourhood - so the
+model's single call and every proven flip are preserved and the confident path cannot regress.
+
+Novel mechanism vs the frontier (and vs cross_view_corroboration, which used ONE second
+view): a PANEL of TWO structurally independent corroborators, disjoint from the word view -
+  (1) character 3-5-gram TF-IDF over the boilerplate-stripped payload (a fuzzy-lexical
+      retriever that matches shared morphology / word-fragments), and
+  (2) a DENSE per-class CENTROID (Rocchio prototype) over the payload word-TF-IDF space (a
+      holistic class-geometry classifier, top-2 affinity) -
+consulted purely as CORROBORATION and used with a query-by-committee agreement rule:
+
+  * PANEL RESCUE: the frontier's off-manifold veto overrides a confident answer A that NO
+    word-neighbour supports, deferring to the nearest precedent. When EITHER independent
+    structure backs A (A in the char top-k OR A in the centroid top-2), A is corroborated
+    by a second structure and KEPT, rescuing a correct rare-class pick the noisy word view
+    failed to surface. Leave-one-out over the 200-case store: the union of the two views
+    holds the true class for 10 of the 22 cases the word top-8 misses (char alone 8), and
+    the centroid channel is high-precision (it backs only ~0.23 wrong off-manifold classes
+    per query vs the char view's ~0.92), so adding it widens rescue recall at low risk.
+  * CONSENSUS TARGET: when A is off-manifold in every view and a veto/fallback is
+    unavoidable, the target prefers a class that >=2 of the three structures (word / char /
+    centroid) AGREE on, over the word view's nearest label alone.
+
+Every override still requires the model's answer to be uncorroborated; the panel only ADDS
+chances to corroborate it and makes the unavoidable fallbacks more grounded. Flips toward a
+rival are untouched. No extra LLM calls; both extra views are built from the store. General:
+char n-grams and class prototypes over the generically-detected payload are standard
+retrievers/classifiers disjoint from whole-word cosine; nothing is dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

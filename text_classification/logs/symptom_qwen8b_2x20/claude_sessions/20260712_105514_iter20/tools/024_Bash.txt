@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; which python python3 py 2>/dev/null; python --version 2>&1; echo "---try import---"; python -c "from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit; print('IMPORT OK')" 2>&1 | tail -5
+
+description: Find python and test import
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+/c/WINDOWS/py
+Python 3.14.4
+---try import---
+  File "<LOCAL_REPO>\reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\llm.py", line 15, in <module>
+    from litellm import completion as litellm_completion
+ModuleNotFoundError: No module named 'litellm'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

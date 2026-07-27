@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; rm -f _proto_retrieval.py; cp agents/guarded_commit_retrieval.py agents/bm25_commit_retrieval.py; cp agents/guarded_commit_retrieval.py agents/subword_ngram_retrieval.py; echo "copied:"; ls -la agents/bm25_commit_retrieval.py agents/subword_ngram_retrieval.py; echo "--- locate uv ---"; which uv 2>/dev/null; ls "$HOME/.local/bin/uv" 2>/dev/null; ls "$HOME/.cargo/bin/uv" 2>/dev/null; where uv 2>/dev/null | head; python -c "import sys; print(sys.executable)"
+
+description: Remove prototype, copy base for both candidates, locate uv
+
+--- output ---
+copied:
+-rw-r--r-- 1 fader 197609 9678 Jul 11 04:47 agents/bm25_commit_retrieval.py
+-rw-r--r-- 1 fader 197609 9678 Jul 11 04:47 agents/subword_ngram_retrieval.py
+--- locate uv ---
+C:\Python314\python.exe

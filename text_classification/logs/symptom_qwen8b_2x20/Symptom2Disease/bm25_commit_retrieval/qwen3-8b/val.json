@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.76,
+  "correct": 38,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/bm25_commit_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T05:03:39.117159",
+  "runtime_seconds": 304.63,
+  "memory_context_chars": 7460,
+  "llm_calls": 100,
+  "llm_input_tokens": 100747,
+  "llm_output_tokens": 24513,
+  "llm_total_tokens": 125260
+}

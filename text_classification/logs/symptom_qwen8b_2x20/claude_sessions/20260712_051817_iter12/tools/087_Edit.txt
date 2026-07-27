@@ -1,0 +1,16 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+confirmed cases of each and returns two STRUCTURED keyword sets: the symptom terms
+typical of X but not Y, and of Y but not X. These become a small library of
+discriminative keyword lists (bounded one-time learn-time cost).
+
+new_string:
+confirmed cases of each and returns two STRUCTURED keyword sets: the terms typical of
+X but not Y, and of Y but not X. These become a small library of discriminative keyword
+lists (bounded one-time learn-time cost).
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

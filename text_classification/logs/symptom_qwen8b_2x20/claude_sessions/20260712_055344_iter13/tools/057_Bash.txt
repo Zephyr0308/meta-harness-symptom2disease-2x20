@@ -1,0 +1,47 @@
+Bash
+
+command:
+cat > /tmp/proto/sweep_c2.py << 'PYEOF'
+import sys; sys.path.insert(0,"/tmp/proto")
+from collections import Counter
+from loader import load_agent
+mod=load_agent("agreement_gated_arbitration")
+s=mod.AgreementGatedArbitration(lambda p:"")
+s.set_state(open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read())
+s._ensure_index()
+def arb(demo,know,nbrs,q,sup_strict,hit_margin):
+    a=s._norm(demo); b=s._norm(know)
+    cnt=Counter(s._norm(n["target"]) for n in nbrs)
+    sa,sb=cnt.get(a,0),cnt.get(b,0)
+    if sb==0: return demo
+    if (sb>sa) if sup_strict else (sb>=sa):
+        pass
+    else: return demo
+    s._ensure_profiles(); qt=s._content_tokens(q)
+    ha=sum(1 for w in s._distinctive(a,b) if w in qt)
+    hb=sum(1 for w in s._distinctive(b,a) if w in qt)
+    if (hb-ha)>=hit_margin: return s._label_norm.get(b,know)
+    return demo
+for sup_strict in [False,True]:
+    for hit_margin in [1,2]:
+        reg=fix=0
+        for e in s.examples:
+            nbrs,_=s._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+            cnt=Counter(s._norm(x) for x in nl); T=e["target"]
+            if s._norm(T) not in cnt: continue
+            wrong=[l for l in nl if s._norm(l)!=s._norm(T)]
+            if not wrong: continue
+            W=Counter(wrong).most_common(1)[0][0]
+            if s._norm(arb(T,W,nbrs,e["input"],sup_strict,hit_margin))!=s._norm(T): reg+=1
+            if s._norm(arb(W,T,nbrs,e["input"],sup_strict,hit_margin))==s._norm(T): fix+=1
+        print(f"sup_strict={sup_strict} hit_margin={hit_margin}: worst-case regressions={reg}  fixes={fix}")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/sweep_c2.py
+
+description: Sweep arbiter guard settings for lowest regression
+
+--- output ---
+sup_strict=False hit_margin=1: worst-case regressions=5  fixes=156
+sup_strict=False hit_margin=2: worst-case regressions=0  fixes=139
+sup_strict=True hit_margin=1: worst-case regressions=5  fixes=127
+sup_strict=True hit_margin=2: worst-case regressions=0  fixes=117

@@ -1,0 +1,21 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && f=logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl; echo "lines: $(wc -l < $f)"; echo "=== first record keys ==="; head -1 $f | python -c "import json,sys; d=json.loads(sys.stdin.readline()); print(list(d.keys()))"; echo "=== phases present ==="; python -c "
+import json
+from collections import Counter
+c=Counter()
+for line in open('$f',encoding='utf-8'):
+    d=json.loads(line)
+    c[d.get('phase') or d.get('split') or d.get('stage') or 'NA']+=1
+print(c)
+"
+
+description: Inspect log.jsonl structure and phases
+
+--- output ---
+lines: 205
+=== first record keys ===
+['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+=== phases present ===
+Counter({'NA': 205})

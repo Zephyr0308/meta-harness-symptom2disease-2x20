@@ -1,0 +1,21 @@
+{
+  "accuracy": 0.6462264150943396,
+  "correct": 137,
+  "total": 212,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/fewshot_n16.py",
+  "name": "fewshot_n16",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "max_tokens": 512,
+  "append_no_think": true,
+  "timestamp": "2026-07-13T02:02:36.936939",
+  "runtime_seconds": 439.76,
+  "memory_context_chars": 14019,
+  "llm_calls": 212,
+  "llm_input_tokens": 769711,
+  "llm_output_tokens": 30339,
+  "llm_total_tokens": 800050
+}

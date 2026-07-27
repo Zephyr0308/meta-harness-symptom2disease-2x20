@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== memory.json sample (first example) ===" && python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json'))
+print('top keys:', list(d.keys()))
+ex=d['examples']
+print('num examples:', len(ex))
+print('example[0] keys:', list(ex[0].keys()))
+print('--- input[0] (first 600 chars) ---')
+print(ex[0]['input'][:600])
+print('--- target[0] ---', repr(ex[0]['target']))
+print('--- raw_question present? ---', 'raw_question' in ex[0])
+"
+
+
+--- output ---
+=== memory.json sample (first example) ===
+top keys: ['examples', 'k']
+num examples: 200
+example[0] keys: ['input', 'target']
+--- input[0] (first 600 chars) ---
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diab
+--- target[0] --- 'typhoid'
+--- raw_question present? --- False

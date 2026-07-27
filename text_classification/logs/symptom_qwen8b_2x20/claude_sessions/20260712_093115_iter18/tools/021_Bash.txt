@@ -1,0 +1,77 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+mkdir -p /tmp/proto
+cat > /tmp/proto/loo.py <<'PY'
+import json, math, re
+from collections import Counter
+import numpy as np
+
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+EX=d['examples']
+N=len(EX)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+texts=[e['input'] for e in EX]
+labels=[e['target'] for e in EX]
+
+# Build full-input word TF-IDF (mirror frontier)
+toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+def vec(t):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(t)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+MAT=np.vstack([vec(t) for t in texts])
+
+K=8; FLAT=0.25; SIMF=0.62
+# LOO retrieval
+plur_correct=0; recall_at_k=0; offmanifold=0
+tail=[]; plur_wrong=[]
+for i in range(N):
+    sims=MAT@MAT[i]; sims[i]=-1e9
+    order=np.argsort(-sims)[:K]
+    nl=[labels[j] for j in order]
+    topsim=float(sims[order[0]])
+    cnt=Counter(nl); mx=max(cnt.values())
+    plur=[l for l in nl if cnt[l]==mx][0]  # nearest-first tie
+    if plur==labels[i]: plur_correct+=1
+    else: plur_wrong.append(i)
+    if labels[i] in nl: recall_at_k+=1
+    else: offmanifold+=1
+    top_frac=mx/len(nl)
+    flat=top_frac<=FLAT; weak=topsim<SIMF
+    if flat and weak: tail.append(i)
+print(f"N={N}")
+print(f"kNN plurality acc (LOO): {plur_correct/N:.3f}")
+print(f"true-class recall@{K} (LOO): {recall_at_k/N:.3f}  off-manifold={offmanifold}")
+print(f"tail (flat AND weak) count: {len(tail)}  -> {[labels[i] for i in tail]}")
+print(f"plurality-wrong count: {len(plur_wrong)}")
+# breakdown of plurality-wrong: is true class in neighborhood at all?
+pw_inhood=sum(1 for i in plur_wrong if labels[i] in [labels[j] for j in np.argsort(-(MAT@MAT[i]))[:K+1] if j!=i][:K])
+print(f"  of plurality-wrong, true class still in top-{K}: approx")
+# confusable pairs among plurality-wrong
+conf=Counter()
+for i in plur_wrong:
+    sims=MAT@MAT[i]; sims[i]=-1e9
+    order=np.argsort(-sims)[:K]
+    nl=[labels[j] for j in order]
+    cnt=Counter(nl); mx=max(cnt.values()); plur=[l for l in nl if cnt[l]==mx][0]
+    conf[(labels[i],plur)]+=1
+print("top confusions (true -> predicted plurality):")
+for (t,p),c in conf.most_common(12): print(f"  {c}x  {t} -> {p}")
+PY
+uv run python /tmp/proto/loo.py
+
+description: LOO reconstruction of retrieval quality and hard cases
+
+--- output ---
+Exit code 127
+/usr/bin/bash: line 68: uv: command not found

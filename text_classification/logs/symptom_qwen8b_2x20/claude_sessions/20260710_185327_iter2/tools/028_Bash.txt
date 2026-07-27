@@ -1,0 +1,11 @@
+Bash
+
+command:
+ls "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" 2>/dev/null && echo "FOUND python"; "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import litellm, numpy; print('venv has litellm', litellm.__version__ if hasattr(litellm,'__version__') else '?')" 2>&1 | tail -3
+
+description: Verify s2d20venv python has litellm
+
+--- output ---
+<LOCAL_REPO>/s2d20venv/Scripts/python.exe
+FOUND python
+venv has litellm ?

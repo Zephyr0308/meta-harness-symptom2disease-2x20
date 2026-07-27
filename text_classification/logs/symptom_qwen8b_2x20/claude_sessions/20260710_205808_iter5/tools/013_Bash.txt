@@ -1,0 +1,26 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== record types (guarded) ==="; python -c "
+import json
+from collections import Counter
+types=Counter()
+rows=[]
+for line in open('guarded_commit_retrieval/qwen3-8b/log.jsonl',encoding='utf-8'):
+    d=json.loads(line)
+    types[d.get('type')]+=1
+    rows.append(d)
+print(types)
+# find a prediction-type record
+for d in rows:
+    if d.get('type') in ('predict','example','eval','result'):
+        print('SAMPLE TYPE=',d.get('type'))
+        print(list(d.keys()))
+        break
+"
+
+description: Inspect record types in guarded log
+
+--- output ---
+=== record types (guarded) ===
+Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})

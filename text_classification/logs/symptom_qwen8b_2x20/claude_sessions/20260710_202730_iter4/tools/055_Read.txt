@@ -1,0 +1,57 @@
+Read: agents\dense_symptom_retrieval.py
+
+offset: 228
+
+--- output ---
+228	        return raw_answer.strip(), "model"
+229	
+230	    # --- MemorySystem API ----------------------------------------------------
+231	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+232	        neighbors = self._retrieve(input)
+233	        prompt = PROMPT_TEMPLATE.format(
+234	            examples_section=self._format(neighbors), input=input
+235	        )
+236	        response = self.call_llm(prompt)
+237	        raw = extract_json_field(response, "final_answer")
+238	        final, mode = self._resolve(raw, neighbors)
+239	        return final, {
+240	            "full_response": response,
+241	            "raw_answer": raw,
+242	            "resolution": mode,
+243	            "num_retrieved": len(neighbors),
+244	        }
+245	
+246	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+247	        for r in batch_results:
+248	            ex = {"input": r["input"], "target": r["ground_truth"]}
+249	            if "raw_question" in r:
+250	                ex["raw_question"] = r["raw_question"]
+251	            self.examples.append(ex)
+252	            lab = r["ground_truth"]
+253	            nlab = self._norm(lab)
+254	            if nlab not in self._label_norm:
+255	                self._labels.append(lab)
+256	                self._label_norm[nlab] = lab
+257	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+258	
+259	    def get_context_length(self) -> int:
+260	        return len(self._format(self.examples[: self.k]))
+261	
+262	    def get_state(self) -> str:
+263	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+264	
+265	    def set_state(self, state: str) -> None:
+266	        data = json.loads(state)
+267	        self.examples = data.get("examples", [])
+268	        self.k = data.get("k", self.k)
+269	        self._labels = []
+270	        self._label_norm = {}
+271	        for e in self.examples:
+272	            lab = e["target"]
+273	            nlab = self._norm(lab)
+274	            if nlab not in self._label_norm:
+275	                self._labels.append(lab)
+276	                self._label_norm[nlab] = lab
+277	        self._mat = None
+278	        self._index_n = -1
+279	

@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; echo "===C1 discriminative_rescue: _disc_backs + resolve keep + predict rescue==="; grep -nE "disc-rescue|_disc_backs|rescue = self\._disc|def _disc_scores|ranked\[: self\.disc_top\]" discriminative_rescue_commit.py; echo; echo "===C2 content_recovered: new branches==="; grep -nE "hedge-disc|unusable-disc|_disc_best|query=input|tied_labels" content_recovered_commit.py; echo; echo "===confirm C1 dropped reciprocal machinery (should be no matches)==="; grep -cE "_reciprocal_backs|_nn_thresh|recip_m" discriminative_rescue_commit.py; echo "===confirm C2 KEEPS reciprocal (should be >0)==="; grep -cE "_reciprocal_backs" content_recovered_commit.py
+
+description: Self-critique grep of novel mechanisms in both files
+
+--- output ---
+===C1 discriminative_rescue: _disc_backs + resolve keep + predict rescue===
+216:    def _disc_scores(self, query: str) -> dict[str, float]:
+244:    def _disc_backs(self, query: str) -> set[str]:
+251:        return set(ranked[: self.disc_top])
+535:                return lab, "disc-rescue"
+607:            rescue = self._disc_backs(input)
+
+===C2 content_recovered: new branches===
+488:    def _disc_best(self, candidates: list[str], query: str) -> str | None:
+586:            best = self._disc_best(pool, query)
+588:                return best, "hedge-disc"
+607:            tied_labels = [l for l in dict.fromkeys(labels) if cnt[l] == mx]
+612:            if len({self._norm(l) for l in tied_labels}) > 1:
+613:                best = self._disc_best(tied_labels, query)
+615:                    return best, "unusable-disc"
+616:            return tied_labels[0], "fallback"  # unique winner / disc unavailable
+663:            final, mode = self._resolve(raw, neighbors, mentioned, rescue, query=input)
+
+===confirm C1 dropped reciprocal machinery (should be no matches)===
+0
+===confirm C2 KEEPS reciprocal (should be >0)===
+2

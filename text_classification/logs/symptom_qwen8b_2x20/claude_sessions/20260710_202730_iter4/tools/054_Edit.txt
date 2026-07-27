@@ -1,0 +1,48 @@
+Edit: agents\dense_symptom_retrieval.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+new_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        # Vectorise the query in the SAME stripped space as the stored payloads.
+        sims = self._mat @ self._vectorize(self._strip(query))
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            # Dense payload -> label pair (boilerplate stripped), nearest-first.
+            question = self._strip(ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dense_symptom_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

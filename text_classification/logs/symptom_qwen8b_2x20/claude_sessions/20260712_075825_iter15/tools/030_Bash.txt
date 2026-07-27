@@ -1,0 +1,114 @@
+Bash
+
+command:
+cat > /tmp/proto/proto2.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+STORE = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\content_offmanifold_commit\qwen3-8b\memory.json"
+d = json.load(open(STORE, encoding="utf-8"))
+EX=d["examples"]; N=len(EX)
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def lcp(s):
+    a,b=min(s),max(s); i=0
+    while i<len(a) and a[i]==b[i]: i+=1
+    return a[:i]
+PRE=lcp(inputs); SUF=lcp([x[::-1] for x in inputs])[::-1]
+def payload(s): return (s[len(PRE):len(s)-len(SUF)] if SUF else s[len(PRE):]).strip()
+payloads=[payload(s) for s in inputs]
+def wtok(t): return TOKEN_RE.findall(t.lower())
+def cngrams(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower()); out=[]
+    for n in range(lo,hi+1): out+=[t[i:i+n] for i in range(len(t)-n+1)]
+    return out
+def build_tfidf(doc_tokens):
+    df=Counter()
+    for toks in doc_tokens:
+        for w in set(toks): df[w]+=1
+    n=len(doc_tokens); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,toks in enumerate(doc_tokens):
+        for w,c in Counter(toks).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nn=np.linalg.norm(mat[r]); 
+        if nn>0: mat[r]/=nn
+    return mat
+def cosm(mat):
+    S=mat@mat.T; np.fill_diagonal(S,-1e9); return S
+M_word=cosm(build_tfidf([wtok(s) for s in inputs]))
+M_char=cosm(build_tfidf([cngrams(p) for p in payloads]))
+
+K=8
+# ---- proximity-weighted vs count-based support on the SAME base neighbourhood ----
+def vote_eval():
+    plur=0; wsim=0; wrank=0
+    # also: when plurality is wrong but true class is present, does weighting fix?
+    fix_sim=0; present_wrong_plur=0
+    for i in range(N):
+        order=list(np.argsort(-M_word[i])[:K]); sims=[float(M_word[i][j]) for j in order]
+        labs=[labels[j] for j in order]
+        # plurality (count), nearest-first tiebreak
+        cnt=Counter(labs); mx=max(cnt.values())
+        plur_lab=next(l for l in labs if cnt[l]==mx)
+        # sim-weighted
+        wc=defaultdict(float)
+        for l,s in zip(labs,sims): wc[l]+=max(s,0.0)
+        wsim_lab=max(wc,key=lambda l:wc[l])
+        # rank-weighted (1/(rank+1))
+        rc=defaultdict(float)
+        for r,l in enumerate(labs): rc[l]+=1.0/(r+1)
+        wrank_lab=max(rc,key=lambda l:rc[l])
+        t=labels[i]
+        plur+= (plur_lab==t); wsim+=(wsim_lab==t); wrank+=(wrank_lab==t)
+        if plur_lab!=t and t in labs:
+            present_wrong_plur+=1
+            if wsim_lab==t: fix_sim+=1
+    print(f"neighbourhood-vote accuracy over base word k=8:")
+    print(f"  plurality(count)={plur/N:.3f}  sim-weighted={wsim/N:.3f}  rank-weighted={wrank/N:.3f}")
+    print(f"  plurality wrong but true-in-neighbourhood: {present_wrong_plur}; sim-weight rescues {fix_sim}")
+vote_eval()
+
+# ---- decoupling headroom: true class in char-top8 but NOT in word-top8 ----
+def decouple():
+    gain=0; loss=0
+    for i in range(N):
+        w8=[labels[j] for j in np.argsort(-M_word[i])[:K]]
+        c8=[labels[j] for j in np.argsort(-M_char[i])[:K]]
+        u8=w8+[l for l in c8 if l not in w8]  # union-ish
+        t=labels[i]
+        if t not in w8 and t in c8: gain+=1
+        if t in w8 and t not in c8: loss+=1
+    print(f"\ndecoupled support (char vs word, k=8): true class gained {gain}, lost {loss} of {N}")
+    # union of word+char top-K recall
+    rec_union=0
+    for i in range(N):
+        w8=set(np.argsort(-M_word[i])[:K]); c8=set(np.argsort(-M_char[i])[:K])
+        labs={labels[j] for j in (w8|c8)}
+        rec_union+= labels[i] in labs
+    print(f"  recall@(word8 UNION char8) = {rec_union/N:.3f}")
+decouple()
+
+# ---- how concentrated is the base neighbourhood? (support-count distribution) ----
+def support_dist():
+    top_counts=Counter()
+    for i in range(N):
+        labs=[labels[j] for j in np.argsort(-M_word[i])[:K]]
+        top_counts[max(Counter(labs).values())]+=1
+    print(f"\nbase k=8 top-label-count distribution: {dict(sorted(top_counts.items()))}")
+support_dist()
+PYEOF
+PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" /tmp/proto/proto2.py
+
+description: Prototype proximity-weighted support and decoupling headroom
+
+--- output ---
+neighbourhood-vote accuracy over base word k=8:
+  plurality(count)=0.650  sim-weighted=0.645  rank-weighted=0.695
+  plurality wrong but true-in-neighbourhood: 48; sim-weight rescues 0
+
+decoupled support (char vs word, k=8): true class gained 8, lost 3 of 200
+  recall@(word8 UNION char8) = 0.930
+
+base k=8 top-label-count distribution: {1: 1, 2: 55, 3: 52, 4: 31, 5: 23, 6: 23, 7: 14, 8: 1}

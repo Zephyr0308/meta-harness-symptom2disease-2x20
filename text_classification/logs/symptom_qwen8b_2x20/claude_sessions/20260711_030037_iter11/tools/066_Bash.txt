@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/feature_gate.py 2>&1 | tail -30
+
+
+--- output ---
+diabetes        diabetes        urinary tract infection  0.00  0.10     1  KEEP hits A=0 B=1
+peptic ulcer diseasepeptic ulcer diseasegastroesophageal reflux disease  0.10  0.00     2  KEEP hits A=1 B=0
+migraine        migraine        hypertension      0.10  0.00     5  KEEP hits A=1 B=0
+drug reaction   drug reaction   allergy           0.43  0.00     2  KEEP hits A=3 B=0
+common cold     common cold     allergy           0.00  0.10     1  KEEP hits A=0 B=1
+hypertension    hypertension    peptic ulcer disease  0.25  0.00     1  KEEP hits A=2 B=0
+cervical spondylosiscervical spondylosishypertension      0.40  0.00     3  KEEP hits A=4 B=0
+gastroesophageal reflux diseasegastroesophageal reflux diseasetyphoid           0.30  0.00     1  KEEP hits A=3 B=0
+allergy         allergy         common cold       0.50  0.10     1  KEEP hits A=5 B=1
+hypertension    hypertension    cervical spondylosis  0.33  0.00     3  KEEP hits A=2 B=0
+gastroesophageal reflux diseasegastroesophageal reflux diseasedrug reaction     0.20  0.00     1  KEEP hits A=2 B=0
+malaria         malaria         jaundice          0.30  0.20     2  KEEP hits A=3 B=2
+varicose veins  varicose veins  hypertension      0.20  0.00     1  KEEP hits A=2 B=0
+fungal infectionfungal infectiondengue            0.70  0.00     1  KEEP hits A=7 B=0
+jaundice        jaundice        typhoid           0.50  0.00     1  KEEP hits A=5 B=0
+malaria         malaria         common cold       0.10  0.10     1  KEEP hits A=1 B=1
+psoriasis       psoriasis       dengue            0.10  0.00     2  KEEP hits A=1 B=0
+migraine        migraine        drug reaction     0.30  0.00     1  KEEP hits A=3 B=0
+jaundice        jaundice        malaria           0.60  0.00     1  KEEP hits A=6 B=0
+urinary tract infectionurinary tract infectionpeptic ulcer disease  0.30  0.10     2  KEEP hits A=3 B=1
+impetigo        impetigo        chicken pox       0.30  0.10     2  KEEP hits A=3 B=1
+typhoid         typhoid         bronchial asthma  0.20  0.10     1  KEEP hits A=2 B=1
+peptic ulcer diseasepeptic ulcer diseasetyphoid           0.20  0.00     3  KEEP hits A=2 B=0
+varicose veins  varicose veins  allergy           0.20  0.10     2  KEEP hits A=2 B=1
+hypertension    hypertension    dengue            0.25  0.00     1  KEEP hits A=2 B=0
+common cold     common cold     bronchial asthma  0.30  0.20     3  KEEP hits A=3 B=2
+arthritis       arthritis       cervical spondylosis  0.50  0.00     1  KEEP hits A=5 B=0
+impetigo        impetigo        chicken pox       0.10  0.10     2  KEEP hits A=1 B=1
+fungal infectionfungal infectiondengue            0.20  0.00     2  KEEP hits A=2 B=0
+pneumonia       pneumonia       bronchial asthma  0.10  0.20     5  KEEP hits A=1 B=2
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

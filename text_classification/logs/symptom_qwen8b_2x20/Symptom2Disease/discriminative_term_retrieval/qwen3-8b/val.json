@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.88,
+  "correct": 44,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/discriminative_term_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T10:22:30.794215",
+  "runtime_seconds": 256.78,
+  "memory_context_chars": 6099,
+  "llm_calls": 100,
+  "llm_input_tokens": 82075,
+  "llm_output_tokens": 20161,
+  "llm_total_tokens": 102236
+}

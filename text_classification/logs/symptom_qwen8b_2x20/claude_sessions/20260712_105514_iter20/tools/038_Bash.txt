@@ -1,0 +1,77 @@
+Bash
+
+command:
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" -c "import sklearn; print('sklearn',sklearn.__version__)" 2>&1 | tail -1
+cat > /tmp/proto8.py << 'PYEOF'
+import json, math, sys
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8})); S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8; classes=sorted(set(labels))
+G=M@M.T; np.fill_diagonal(G,-1.0)
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+def fidx(i,k=K): return np.argsort(-G[i])[:k]
+off=[i for i in range(n) if labels[i] not in [labels[j] for j in fidx(i)]]
+# build binary content-token feature matrix
+vocab=sorted({w for qt in qt_all for w in qt}); vi={w:i for i,w in enumerate(vocab)}
+X=np.zeros((n,len(vocab)),dtype=np.float32)
+for i,qt in enumerate(qt_all):
+    for w in qt: X[i,vi[w]]=1.0
+y=np.array([classes.index(l) for l in labels])
+# log-odds reference
+DF=defaultdict(Counter); NC=Counter(); TOTdf=Counter()
+for i in range(n):
+    NC[labels[i]]+=1
+    for w in qt_all[i]: DF[labels[i]][w]+=1; TOTdf[w]+=1
+def lo_rank(i):
+    c0=labels[i]; qt=qt_all[i]; out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0); s=0.0
+        for w in qt:
+            inc=DF[c].get(w,0)-(1 if c==c0 else 0); outc=TOTdf.get(w,0)-DF[c].get(w,0)
+            s+=math.log(((inc+0.5)/(ncl+1.0))/((outc+0.5)/(n-ncl+1.0)))
+        out[c]=s
+    return sorted(classes,key=lambda c:out[c],reverse=True)
+try:
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import LeaveOneOut
+    # LOO LR predictions
+    def lr_rank_loo():
+        ranks={}
+        loo=LeaveOneOut()
+        for tr,te in loo.split(X):
+            i=te[0]
+            clf=LogisticRegression(C=1.0,max_iter=200,class_weight='balanced')
+            clf.fit(X[tr],y[tr])
+            proba=clf.predict_proba(X[i:i+1])[0]
+            # map to class order present in clf.classes_
+            order=[classes[clf.classes_[j]] for j in np.argsort(-proba)]
+            ranks[i]=order
+        return ranks
+    lr=lr_rank_loo()
+    def ev(name,setfn):
+        rec=sum(labels[i] in setfn(i) for i in off); wrong=sum(len([b for b in setfn(i) if b!=labels[i]]) for i in off)
+        print(f"  {name}: recover {rec}/{len(off)} wrong/case={wrong/len(off):.2f}")
+    print(f"OFF-MANIFOLD {len(off)}:")
+    ev("logodds top1", lambda i:set(lo_rank(i)[:1]))
+    ev("logodds top2", lambda i:set(lo_rank(i)[:2]))
+    ev("LR top1", lambda i:set(lr[i][:1]))
+    ev("LR top2", lambda i:set(lr[i][:2]))
+    # overall LOO top1
+    print("LR overall LOO top1:", np.mean([lr[i][0]==labels[i] for i in range(n)]))
+except Exception as e:
+    print("sklearn LR test skipped:",repr(e))
+PYEOF
+"$PY" /tmp/proto8.py 2>&1 | tail -15
+
+description: Test learned logistic regression vs closed-form log-odds for off-manifold rescue
+
+--- output ---
+ModuleNotFoundError: No module named 'sklearn'
+[92m18:44:06 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1081). Falling back to local backup.
+sklearn LR test skipped: ModuleNotFoundError("No module named 'sklearn'")

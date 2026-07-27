@@ -1,0 +1,58 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== llm.py cache mechanism ===" && grep -n "cache\|Cache\|\.json\|sqlite\|pickle\|hashlib\|def call\|class LLM" llm.py | head -40; echo "=== memory store sample (2 examples) ==="; python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/memory.json',encoding='utf-8'))
+ex=d['examples']
+print('num examples:',len(ex),'k:',d['k'])
+print('example keys:',list(ex[0].keys()))
+print('--- INPUT (first 900 chars) ---')
+print(ex[0]['input'][:900])
+print('--- TARGET ---',repr(ex[0]['target']))
+print('--- raw_question present? ---', 'raw_question' in ex[0])
+if 'raw_question' in ex[0]:
+    print('raw_question:',repr(ex[0]['raw_question'][:300]))
+"
+
+description: Check LLM cache and inspect stored example format
+
+--- output ---
+=== llm.py cache mechanism ===
+6:import hashlib
+32:            "~/.cache/text-classification/litellm",
+128:class LLMCallable(Protocol):
+152:        self._cache_lock = threading.Lock()
+165:    def _cache_path(
+176:        digest = hashlib.sha256(
+179:        return CACHE_DIR / f"{digest}.json"
+181:    def _load_cache(self, path: Path) -> dict[str, Any] | None:
+189:    def _save_cache(self, path: Path, payload: dict[str, Any]) -> None:
+192:            with self._cache_lock:
+256:        cache_path = self._cache_path(prompt, system_prompt, kwargs)
+257:        cached = self._load_cache(cache_path)
+258:        if cached is not None:
+259:            return cached["content"]
+262:        self._save_cache(cache_path, result)
+292:class LLM:
+=== memory store sample (2 examples) ===
+num examples: 200 k: 8
+example keys: ['input', 'target']
+--- INPUT (first 900 chars) ---
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+--- TARGET --- 'typhoid'
+--- raw_question present? --- False

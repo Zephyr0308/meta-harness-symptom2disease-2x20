@@ -1,0 +1,61 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\test2.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""Functional test of contrastive_pair_lessons (real module, stub LLM).
+Confirms: mining runs, lessons build for the right pairs, injection fires, no crashes."""
+import sys, types, json
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+for name, attrs in [
+    ("litellm", dict(completion=lambda *a, **k: None, completion_cost=lambda *a, **k: 0.0, token_counter=lambda *a, **k: 0)),
+    ("openai_harmony", dict(HarmonyEncodingName=types.SimpleNamespace(HARMONY_GPT_OSS="x"), Role=types.SimpleNamespace(ASSISTANT="assistant"), load_harmony_encoding=lambda *a, **k: None)),
+    ("tenacity", dict(retry=lambda *a, **k: (lambda f: f), retry_if_exception=lambda *a, **k: None, stop_after_attempt=lambda *a, **k: None, wait_exponential=lambda *a, **k: 0, wait_random=lambda *a, **k: 0)),
+]:
+    m = types.ModuleType(name)
+    for kk, vv in attrs.items(): setattr(m, kk, vv)
+    sys.modules[name] = m
+
+import lib
+from lib import norm
+
+train = lib.load("train", 200); val = lib.load("val", 50)
+
+distill_calls = []
+captured = {"prompt": None}
+def stub_llm(prompt):
+    if "tip sheet" in prompt or "Confirmed" in prompt:      # lesson distillation
+        distill_calls.append(prompt)
+        return '{"reasoning":"r","final_answer":"X cases show wheezing/thick white mucus without systemic signs; Y cases show chills, sweating, chest pain, racing heart, brown sputum."}'
+    # prediction: return a plausible answer; capture one injected prompt
+    if "Key distinction" in prompt and captured["prompt"] is None:
+        captured["prompt"] = prompt
+    return '{"reasoning":"r","final_answer":"pneumonia"}'
+
+from text_classification.agents.contrastive_pair_lessons import ContrastivePairLessons
+mem = ContrastivePairLessons(stub_llm)
+for ex in train:
+    mem.learn_from_batch([{ "input": ex["input"], "prediction": ex["target"],
+        "ground_truth": ex["target"], "was_correct": True, "metadata": {}}])
+
+injected = 0; ok = 0
+for ex in val:
+    pred, meta = mem.predict(ex["input"])
+    injected += bool(meta.get("lesson_injected"))
+    ok += norm(pred) == norm(ex["target"])
+print("distillation LLM calls:", len(distill_calls))
+print("lessons built:", len(mem._lessons))
+print("lesson pairs:")
+for fs in mem._lessons:
+    print("   ", sorted(fs))
+print(f"val cases with lesson injected: {injected}/50")
+print(f"(stub always answers 'pneumonia' so accuracy is meaningless; {ok}/50)")
+print("\n=== one injected prompt (excerpt around Key distinction) ===")
+if captured["prompt"]:
+    p = captured["prompt"]; i = p.index("Key distinction")
+    print(p[i-40:i+220])
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\test2.py has been updated successfully. (file state is current in your context — no need to Read it back)

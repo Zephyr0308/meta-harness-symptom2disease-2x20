@@ -1,0 +1,156 @@
+Read: agents\similarity_retrieval.py
+
+
+--- output ---
+1	"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+2	
+3	Where the few-shot baseline samples demonstrations randomly (or by recency), this
+4	system retrieves, for each individual query, the labeled examples whose *text* is
+5	most similar to the current input and shows only those as demonstrations. Relevance
+6	is scored with a lightweight in-memory TF-IDF vector space (cosine similarity, no
+7	external models). Concentrating the in-context signal on the closest solved cases
+8	gives the model sharper, query-specific evidence instead of a generic sample.
+9	
+10	Novel mechanism vs base: the SELECTION ALGORITHM. The base ranks by recency/random
+11	seed; this ranks by nearest-neighbour cosine similarity to the query.
+12	"""
+13	
+14	import json
+15	import math
+16	import re
+17	import threading
+18	from collections import Counter
+19	from typing import Any
+20	
+21	import numpy as np
+22	
+23	from ..llm import LLMCallable
+24	from ..memory_system import MemorySystem, extract_json_field
+25	
+26	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+27	solved cases retrieved from past experience - the closest matches appear first. \
+28	Use them as evidence.
+29	
+30	{examples_section}
+31	
+32	**Problem:**
+33	{input}
+34	
+35	**Instructions:**
+36	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+37	- Think briefly, then commit to one answer.
+38	- "final_answer" must be a concise answer only (no explanation, no extra words).
+39	
+40	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+41	
+42	MAX_CHARS = 30000
+43	TOKEN_RE = re.compile(r"[a-z0-9]+")
+44	
+45	
+46	class SimilarityRetrieval(MemorySystem):
+47	    """Few-shot memory that selects demonstrations by TF-IDF cosine similarity."""
+48	
+49	    def __init__(self, llm: LLMCallable, k: int = 8):
+50	        super().__init__(llm)
+51	        self.k = k
+52	        self.examples: list[dict[str, str]] = []
+53	        # Derived index (rebuilt lazily when the example set changes).
+54	        self._lock = threading.Lock()
+55	        self._index_n = -1
+56	        self._vocab: dict[str, int] = {}
+57	        self._idf: dict[str, float] = {}
+58	        self._mat: np.ndarray | None = None
+59	
+60	    # --- TF-IDF vector space -------------------------------------------------
+61	    def _tok(self, text: str) -> list[str]:
+62	        return TOKEN_RE.findall(text.lower())
+63	
+64	    def _build_index(self) -> None:
+65	        texts = [e["input"] for e in self.examples]
+66	        toks = [self._tok(t) for t in texts]
+67	        df: Counter = Counter()
+68	        for t in toks:
+69	            for w in set(t):
+70	                df[w] += 1
+71	        n = len(toks)
+72	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+73	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+74	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+75	        for r, t in enumerate(toks):
+76	            for w, c in Counter(t).items():
+77	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+78	            norm = np.linalg.norm(mat[r])
+79	            if norm > 0:
+80	                mat[r] /= norm
+81	        self._mat = mat
+82	        self._index_n = n
+83	
+84	    def _vectorize(self, text: str) -> np.ndarray:
+85	        v = np.zeros(len(self._vocab), dtype=np.float32)
+86	        for w, c in Counter(self._tok(text)).items():
+87	            j = self._vocab.get(w)
+88	            if j is not None:
+89	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+90	        norm = np.linalg.norm(v)
+91	        return v / norm if norm > 0 else v
+92	
+93	    def _ensure_index(self) -> None:
+94	        with self._lock:
+95	            if self._mat is None or self._index_n != len(self.examples):
+96	                if self.examples:
+97	                    self._build_index()
+98	
+99	    def _retrieve(self, query: str) -> list[dict[str, str]]:
+100	        if not self.examples:
+101	            return []
+102	        self._ensure_index()
+103	        sims = self._mat @ self._vectorize(query)
+104	        order = np.argsort(-sims)[: self.k]
+105	        return [self.examples[int(i)] for i in order]
+106	
+107	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+108	        parts, total = [], 0
+109	        for ex in neighbors:
+110	            question = ex.get("raw_question", ex["input"])
+111	            part = f"Q: {question}\nA: {ex['target']}"
+112	            if total + len(part) > MAX_CHARS:
+113	                break
+114	            parts.append(part)
+115	            total += len(part) + 2
+116	        return "\n\n".join(parts)
+117	
+118	    # --- MemorySystem API ----------------------------------------------------
+119	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+120	        neighbors = self._retrieve(input)
+121	        prompt = PROMPT_TEMPLATE.format(
+122	            examples_section=self._format(neighbors), input=input
+123	        )
+124	        response = self.call_llm(prompt)
+125	        answer = extract_json_field(response, "final_answer")
+126	        return answer, {
+127	            "full_response": response,
+128	            "num_examples": len(self.examples),
+129	            "num_retrieved": len(neighbors),
+130	        }
+131	
+132	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+133	        for r in batch_results:
+134	            ex = {"input": r["input"], "target": r["ground_truth"]}
+135	            if "raw_question" in r:
+136	                ex["raw_question"] = r["raw_question"]
+137	            self.examples.append(ex)
+138	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+139	
+140	    def get_context_length(self) -> int:
+141	        return len(self._format(self.examples[: self.k]))
+142	
+143	    def get_state(self) -> str:
+144	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+145	
+146	    def set_state(self, state: str) -> None:
+147	        data = json.loads(state)
+148	        self.examples = data.get("examples", [])
+149	        self.k = data.get("k", self.k)
+150	        self._mat = None
+151	        self._index_n = -1
+152	

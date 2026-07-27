@@ -1,0 +1,36 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; python -c "
+import json
+d=json.load(open('pairwise_runoff_commit/qwen3-8b/memory.json',encoding='utf-8'))
+ex=d['examples']
+print('=== FULL input example 0 ===')
+print(ex[0]['input'])
+print('=== payload lengths ===')
+import os
+lens=[len(e['input']) for e in ex]
+print('min/max/avg char len', min(lens), max(lens), sum(lens)//len(lens))
+"
+
+description: Show full input structure of one example
+
+--- output ---
+=== FULL input example 0 ===
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+=== payload lengths ===
+min/max/avg char len 765 964 840

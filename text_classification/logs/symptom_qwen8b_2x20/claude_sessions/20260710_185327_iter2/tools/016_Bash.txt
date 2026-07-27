@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== checkpoint / val_epoch entries ===" && cat "logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl" | python -c "
+import sys, json
+for line in sys.stdin:
+    d = json.loads(line)
+    if d.get('type') in ('val_epoch','done','checkpoint'):
+        dd = {k:v for k,v in d.items() if k!='memory_state'}
+        print(d.get('type'), json.dumps(dd)[:300])
+"
+
+description: Check val_epoch and done entries
+
+--- output ---
+=== checkpoint / val_epoch entries ===
+checkpoint {"type": "checkpoint", "t": 0.0, "step": 0}
+checkpoint {"type": "checkpoint", "t": 0.24, "step": 199}
+val_epoch {"type": "val_epoch", "t": 642.57, "epoch": 0, "val_acc": 0.82, "val_correct": 41, "val_total": 50}
+done {"type": "done", "t": 642.62, "train_acc": 0.0, "train_correct": 0, "train_total": 200, "val_acc": 0.82, "test_acc": null, "runtime_seconds": 642.62, "memory_context_chars": 7286, "llm_calls": 100, "llm_input_tokens": 98850, "llm_output_tokens": 23935}

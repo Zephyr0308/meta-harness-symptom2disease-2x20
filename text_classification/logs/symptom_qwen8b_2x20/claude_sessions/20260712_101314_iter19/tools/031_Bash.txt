@@ -1,0 +1,18 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== ./__init__.py ===" && cat __init__.py 2>/dev/null | head -30; echo "=== ./agents/__init__.py ===" && cat agents/__init__.py 2>/dev/null | head -30
+
+description: Inspect package init files
+
+--- output ---
+=== ./__init__.py ===
+"""Online text classification reference example for Meta-Harness."""
+=== ./agents/__init__.py ===
+"""Built-in agents and runtime-generated candidate agents."""
+
+from .fewshot_all import FewShotAll
+from .fewshot_memory import FewShotMemory
+from .no_memory import NoMemory
+
+__all__ = ["NoMemory", "FewShotMemory", "FewShotAll"]

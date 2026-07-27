@@ -1,0 +1,39 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "LLM(\|ProviderLLM\|make_local\|max_tokens\|temperature\|api_base\|api_key\|max_workers" inner_loop.py | head -30; echo "=== how inner_loop builds llm ==="; grep -n "def run_inner_loop\|def evaluate\|LLM\|llm =" inner_loop.py | head
+
+
+--- output ---
+114:    max_workers: int = 32,
+180:                memory, val_examples, check_answer, max_workers
+231:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+281:    max_workers: int = 32,
+297:        max_workers: Max parallel workers for batch predictions
+315:            max_workers=max_workers,
+340:            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as exe:
+427:    max_workers: int = 32,
+461:    with ThreadPoolExecutor(max_workers=min(max_workers, len(examples))) as exe:
+554:        "--temperature",
+557:        help="LLM temperature (overrides model default)",
+562:        default=cfg["inner_loop"].get("max_workers", 32),
+645:    # Resolve model/api_base: CLI args > first entry in config models list
+654:    # Cloud models (gemini/, openrouter/) don't use api_base
+656:    if args.api_base:
+657:        api_base = args.api_base
+659:        api_base = None
+661:        api_base = cfg["models"][0].get("api_base")
+663:        api_base = None
+664:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+683:        max_workers=args.max_workers,
+712:                max_workers=args.max_workers,
+733:                    max_workers=args.max_workers,
+762:            max_workers=args.max_workers,
+769:            memory, val_examples, evaluator, max_workers=args.max_workers
+775:            memory, test_examples, evaluator, max_workers=args.max_workers
+=== how inner_loop builds llm ===
+276:def run_inner_loop(
+423:def evaluate_memory(
+557:        help="LLM temperature (overrides model default)",
+643:    from .llm import LLM
+664:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)

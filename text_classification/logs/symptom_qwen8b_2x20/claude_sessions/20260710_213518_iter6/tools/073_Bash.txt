@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n "asthma\|uti\|urinary\|bronchial" agents/corroboration_gated_commit.py
+
+description: Find all illustrative disease names in comments
+
+--- output ---
+154:        # substring containment either direction ("asthma" <-> "bronchial asthma",
+161:        if not subs:  # acronym match ("uti" -> "urinary tract infection")
+217:            "resolution": mode,

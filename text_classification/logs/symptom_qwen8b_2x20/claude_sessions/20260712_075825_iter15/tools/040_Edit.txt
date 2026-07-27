@@ -1,0 +1,212 @@
+Edit: agents\rank_fusion_retrieval.py
+
+replace_all: False
+old_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+new_string:
+    # --- multi-view retrieval (word / char / disc) + rank fusion -------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _ctok(self, text: str) -> list[str]:
+        """Character n-grams over the whitespace-collapsed, lowercased text."""
+        s = WS_RE.sub(" ", text.lower())
+        grams: list[str] = []
+        for n in range(CHAR_NGRAM_LO, CHAR_NGRAM_HI + 1):
+            grams.extend(s[i : i + n] for i in range(len(s) - n + 1))
+        return grams
+
+    @staticmethod
+    def _common_affix(strs: list[str]) -> tuple[str, str]:
+        """Longest common prefix and suffix across all inputs = generic boilerplate."""
+        lo, hi = min(strs), max(strs)
+        i = 0
+        while i < len(lo) and lo[i] == hi[i]:
+            i += 1
+        pre = lo[:i]
+        rlo, rhi = lo[::-1], hi[::-1]
+        j = 0
+        while j < len(rlo) and rlo[j] == rhi[j]:
+            j += 1
+        return pre, (lo[len(lo) - j :] if j else "")
+
+    def _payload(self, text: str) -> str:
+        """Strip the generic task boilerplate, leaving the case-unique payload."""
+        p = text
+        if self._pre and p.startswith(self._pre):
+            p = p[len(self._pre) :]
+        if self._suf and p.endswith(self._suf):
+            p = p[: len(p) - len(self._suf)]
+        return p.strip() or text
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        n = len(texts)
+        self._pre, self._suf = self._common_affix(texts) if n > 1 else ("", "")
+        # --- WORD view (full input): the frontier's own ranker -------------
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        # --- DISC view: word tf-idf reweighted by term class-concentration --
+        # concentration(w) = 1 - normalised label-entropy of the classes whose stored
+        # cases contain w (single-class term -> ~1, uniform-across-classes -> ~0).
+        term_lab: dict[str, Counter] = {}
+        for t, e in zip(toks, self.examples):
+            lab = self._norm(e["target"])
+            for w in set(t):
+                term_lab.setdefault(w, Counter())[lab] += 1
+        num_classes = max(1, len({self._norm(e["target"]) for e in self.examples}))
+        log_c = math.log(num_classes) if num_classes > 1 else 1.0
+        conc = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, j in self._vocab.items():
+            cc = term_lab.get(w)
+            if not cc:
+                continue
+            tot = sum(cc.values())
+            if tot <= 1:
+                conc[j] = 1.0
+                continue
+            ent = -sum((v / tot) * math.log(v / tot) for v in cc.values())
+            conc[j] = 1.0 - ent / log_c
+        self._conc_vec = conc
+        disc = mat * conc[None, :]
+        dn = np.linalg.norm(disc, axis=1, keepdims=True)
+        dn[dn == 0] = 1.0
+        self._disc_mat = disc / dn
+        # --- CHAR view: char n-gram tf-idf over the boilerplate-stripped payload
+        ctoks = [self._ctok(self._payload(t)) for t in texts]
+        cdf: Counter = Counter()
+        for t in ctoks:
+            for w in set(t):
+                cdf[w] += 1
+        self._char_idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in cdf.items()}
+        self._char_vocab = {w: i for i, w in enumerate(self._char_idf)}
+        cmat = np.zeros((n, len(self._char_vocab)), dtype=np.float32)
+        for r, t in enumerate(ctoks):
+            for w, c in Counter(t).items():
+                cmat[r, self._char_vocab[w]] = (1.0 + math.log(c)) * self._char_idf[w]
+            norm = np.linalg.norm(cmat[r])
+            if norm > 0:
+                cmat[r] /= norm
+        self._char_mat = cmat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _vectorize_char(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._char_vocab), dtype=np.float32)
+        for w, c in Counter(self._ctok(self._payload(text))).items():
+            j = self._char_vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._char_idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(
+        self, query: str
+    ) -> tuple[list[dict[str, str]], list[dict[str, str]], list[float]]:
+        """Return (fused_neighbours, base_word_neighbours, base_word_sims).
+
+        The fused neighbourhood (RRF of word/char/disc views) drives demonstrations and
+        every retrieval-grounded commit signal. The base word neighbourhood + cosine are
+        returned separately and drive ONLY the reliability gate, so routing is
+        byte-identical to the frontier.
+        """
+        if not self.examples:
+            return [], [], []
+        self._ensure_index()
+        qw = self._vectorize(query)
+        sims_w = self._mat @ qw
+        base_order = list(np.argsort(-sims_w)[: self.k])
+        base_nb = [self.examples[int(i)] for i in base_order]
+        base_sims = [float(sims_w[int(i)]) for i in base_order]
+        # three independent rankings over a shallow candidate pool. Only the ARGSORT
+        # order of each view matters to RRF, so per-query score normalisation is moot.
+        pool = self.fuse_pool
+        rank_w = list(np.argsort(-sims_w)[:pool])
+        rank_c = list(np.argsort(-(self._char_mat @ self._vectorize_char(query)))[:pool])
+        rank_d = list(np.argsort(-(self._disc_mat @ (qw * self._conc_vec)))[:pool])
+        fused_score: dict[int, float] = {}
+        for rl in (rank_w, rank_c, rank_d):
+            for rank, idx in enumerate(rl):
+                fused_score[int(idx)] = fused_score.get(int(idx), 0.0) + 1.0 / (
+                    self.rrf_c + rank + 1
+                )
+        fused_order = sorted(fused_score, key=lambda i: -fused_score[i])[: self.k]
+        fused_nb = [self.examples[int(i)] for i in fused_order]
+        return fused_nb, base_nb, base_sims
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\rank_fusion_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

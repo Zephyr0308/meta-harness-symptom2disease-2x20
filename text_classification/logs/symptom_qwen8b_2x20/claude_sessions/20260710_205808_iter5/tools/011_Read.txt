@@ -1,0 +1,33 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_1.md
+
+
+--- output ---
+1	# Iteration 1 report
+2	
+3	Dataset: Symptom2Disease — 22-class fine-grained text classification, ~9 examples/class,
+4	balanced. Baselines: no_memory 60.0%, fewshot_all 76.0%.
+5	
+6	## What changed
+7	- `similarity_retrieval` (exploit, selection algo): per-query TF-IDF cosine k-NN
+8	  demonstrations (k=8) instead of random/recency sampling.
+9	- `prototype_shortlist` (explore, memory+prompt): compress each class to a TF-IDF
+10	  centroid + one representative case; present a ranked hypothesis list to verify.
+11	
+12	## Results
+13	- similarity_retrieval: **82.0%** (+6 vs fewshot_all) → NEW FRONTIER (ctx 7286).
+14	- prototype_shortlist: 74.0% (-2 vs fewshot_all, -8 vs best); ctx 2264.
+15	
+16	## Why
+17	- Retrieval of the closest solved cases gives the model sharp, query-specific evidence
+18	  (offline proxy: true class in top-8 ~89% of the time). Direct k-NN beats sampling.
+19	- Compressing to centroids + a single exemplar DISCARDS the raw nearest-case signal the
+20	  LLM actually exploits, and coarse centroid ranking underperforms direct similarity.
+21	  Cheaper context, but a clear accuracy loss.
+22	
+23	## Takeaway for future iterations
+24	- Keep raw nearest-case evidence; don't over-compress.
+25	- The real bottleneck is DISCRIMINATING confusable classes (offline: plurality of top-8
+26	  only ~65%, and recurring confusion clusters exist). Improve contrast/discrimination
+27	  without throwing away raw cases. Retrieval vector quality also matters (shared
+28	  template boilerplate dilutes similarity).
+29	

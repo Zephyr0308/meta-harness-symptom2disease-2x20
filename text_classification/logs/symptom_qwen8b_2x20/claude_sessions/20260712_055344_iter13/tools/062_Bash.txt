@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && grep -rn "MemorySystem\|__subclasses__\|inspect\|import_module\|discover\|getmembers\|issubclass" benchmark.py | head -20
+
+description: Find agent discovery mechanism in benchmark.py
+
+--- output ---
+47:def discover_all_memory_systems() -> list[tuple[str, str]]:
+48:    """Auto-discover all memory system .py files on disk."""
+852:    # Auto-discover all memory systems on disk
+853:    memory_systems = discover_all_memory_systems()

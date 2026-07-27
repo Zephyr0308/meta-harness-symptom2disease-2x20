@@ -1,0 +1,14 @@
+Bash
+
+command:
+cmd.exe /c "where uv" 2>/dev/null; echo "--- powershell get-command uv ---"; powershell.exe -NoProfile -Command "(Get-Command uv -ErrorAction SilentlyContinue).Source" 2>/dev/null; echo "--- programs dir ---"; find "/c<LOCAL_USER>/AppData/Local/Programs" -maxdepth 2 -iname "uv.exe" 2>/dev/null | head; echo "--- pipx/other pythons with litellm ---"; for p in "/c<LOCAL_USER>/AppData/Local/Programs/Python"/*/python.exe; do echo "try $p"; "$p" -c "import litellm; print('HAS litellm')" 2>/dev/null; done 2>/dev/null | head
+
+
+--- output ---
+Microsoft Windows [�汾 10.0.26200.8655]
+(c) Microsoft Corporation����������Ȩ����
+
+<LOCAL_REPO>\reference_examples\text_classification>--- powershell get-command uv ---
+--- programs dir ---
+--- pipx/other pythons with litellm ---
+try /c<LOCAL_USER>/AppData/Local/Programs/Python/*/python.exe

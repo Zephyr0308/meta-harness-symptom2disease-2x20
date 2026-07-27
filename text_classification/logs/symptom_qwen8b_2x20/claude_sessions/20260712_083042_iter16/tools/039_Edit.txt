@@ -1,0 +1,32 @@
+Edit: agents\soft_consensus_commit.py
+
+replace_all: False
+old_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Second view: char 3-5-gram TF-IDF over the boilerplate-stripped payload.
+        self._cindex_n = -1
+        self._cvocab: dict[str, int] = {}
+        self._cidf: dict[str, float] = {}
+        self._cmat: np.ndarray | None = None
+        # Cached generic task scaffold (longest shared prefix/suffix of all inputs),
+        # used to isolate the payload for the char view. Data-driven, not dataset-specific.
+        self._affix_n = -1
+        self._pre = ""
+        self._suf = ""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\soft_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

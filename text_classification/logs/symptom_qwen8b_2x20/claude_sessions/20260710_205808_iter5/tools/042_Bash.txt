@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; printf 'REPORT_PLACEHOLDER\n' > logs/symptom_qwen8b_2x20/reports/iteration_4.md; printf 'JSON_PLACEHOLDER\n' > logs/symptom_qwen8b_2x20/pending_eval.json; echo "created:"; ls -la logs/symptom_qwen8b_2x20/reports/iteration_4.md logs/symptom_qwen8b_2x20/pending_eval.json
+
+description: Create placeholder files for report and pending_eval
+
+--- output ---
+created:
+-rw-r--r-- 1 fader 197609 17 Jul 11 04:56 logs/symptom_qwen8b_2x20/pending_eval.json
+-rw-r--r-- 1 fader 197609 19 Jul 11 04:56 logs/symptom_qwen8b_2x20/reports/iteration_4.md

@@ -1,0 +1,68 @@
+Edit: agents\discriminative_term_retrieval.py
+
+replace_all: False
+old_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+        else:
+            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+            prompt = NO_DEMO_TEMPLATE.format(input=input)
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final = self._resolve_no_demo(raw, neighbors)
+            mode = "no-demo"
+            route = "no_demos"
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "route": route,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        # Gate on the ORIGINAL unsupervised space: routing is byte-identical to frontier.
+        neighbors, sims = self._retrieve(input)
+        if self._is_reliable(neighbors, sims):
+            # Reliable -> show the CLASS-DISCRIMINATIVE neighbours as demos and
+            # corroborate the committed answer against them (sharper, higher recall).
+            demo_nb = self._retrieve_disc(input)
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(demo_nb), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, demo_nb)
+            route = "demos"
+        else:
+            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+            demo_nb = neighbors
+            prompt = NO_DEMO_TEMPLATE.format(input=input)
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final = self._resolve_no_demo(raw, neighbors)
+            mode = "no-demo"
+            route = "no_demos"
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "route": route,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(demo_nb),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_term_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

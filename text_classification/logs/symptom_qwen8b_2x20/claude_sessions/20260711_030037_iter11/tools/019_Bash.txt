@@ -1,0 +1,74 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && ls -la data/symptom_diagnosis/ && echo "=== loaders.py head ===" && sed -n '1,60p' data/loaders.py
+
+
+--- output ---
+total 104
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 ..
+-rw-r--r-- 1 fader 197609 41230 Jul  9 14:25 test.jsonl
+-rw-r--r-- 1 fader 197609 38778 Jul  9 14:25 train.jsonl
+-rw-r--r-- 1 fader 197609  9796 Jul  9 14:25 val.jsonl
+=== loaders.py head ===
+"""Loaders for kept MCE and OOD tasks."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from datasets import load_dataset
+
+from .constants import (
+    AG_NEWS_LABELS,
+    AMAZON5_LABELS,
+    FINANCIAL_PHRASEBANK_LABELS,
+    FINER_CONTEXT,
+    GOEMOTIONS_LABELS,
+    MCE_DATA_PATH,
+    MCE_TASKS,
+    SCICITE_LABELS,
+    SCITAIL_LABELS,
+    TRANSFER_TASKS,
+    TWEETEVAL_HATE_LABELS,
+)
+
+
+def _load_jsonl(path: str, limit: int | None = None) -> list[dict]:
+    examples = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            examples.append(json.loads(line))
+            if limit and len(examples) >= limit:
+                break
+    return examples
+
+
+def _get_mce_split_path(task_dir: str, split: str) -> str:
+    if split in ["val", "validation", "valid"]:
+        val_path = Path(MCE_DATA_PATH) / task_dir / "val.jsonl"
+        valid_path = Path(MCE_DATA_PATH) / task_dir / "valid.jsonl"
+        return str(val_path if val_path.exists() else valid_path)
+    return str(Path(MCE_DATA_PATH) / task_dir / f"{split}.jsonl")
+
+
+def load_mce_dataset(
+    task: str, split: str = "test", limit: int | None = None
+) -> list[dict]:
+    if task not in MCE_TASKS:
+        raise ValueError(f"Unknown MCE task: {task}. Must be one of {MCE_TASKS}")
+    loaders = {
+        "FiNER": _load_finer,
+        "USPTO": _load_uspto,
+        "Symptom2Disease": _load_symptom2disease,
+        "LawBench": _load_lawbench,
+        "AEGIS": _load_aegis,
+    }
+    return loaders[task](split, limit)
+
+
+def _load_finer(split: str = "test", limit: int | None = None) -> list[dict]:
+    data = _load_jsonl(_get_mce_split_path("finer", split), limit)
+    examples = []

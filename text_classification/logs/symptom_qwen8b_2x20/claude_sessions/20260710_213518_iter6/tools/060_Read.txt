@@ -1,0 +1,24 @@
+Read: agents\consensus_primed_commit.py
+
+offset: 122
+limit: 18
+
+--- output ---
+122	        sims = self._mat @ self._vectorize(query)
+123	        order = np.argsort(-sims)[: self.k]
+124	        return [self.examples[int(i)] for i in order]
+125	
+126	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+127	        parts, total = [], 0
+128	        for ex in neighbors:
+129	            question = ex.get("raw_question", ex["input"])
+130	            part = f"Q: {question}\nA: {ex['target']}"
+131	            if total + len(part) > MAX_CHARS:
+132	                break
+133	            parts.append(part)
+134	            total += len(part) + 2
+135	        return "\n\n".join(parts)
+136	
+137	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+138	    @staticmethod
+139	    def _norm(s: str) -> str:

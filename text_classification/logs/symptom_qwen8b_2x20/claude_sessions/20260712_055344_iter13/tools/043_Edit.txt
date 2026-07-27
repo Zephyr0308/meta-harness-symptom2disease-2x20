@@ -1,0 +1,56 @@
+Edit: agents\content_posterior_commit.py
+
+replace_all: False
+old_string:
+class ContentOffManifoldCommit(MemorySystem):
+    """Router frontier + log-odds margin-flip + a content off-manifold veto."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+class ContentPosteriorCommit(MemorySystem):
+    """Router frontier + pairwise gate + a holistic Naive-Bayes content posterior gate."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        nb_alpha: float = 1.0,
+        nb_min_abs: float = 3.0,
+        nb_per_token_margin: float = 0.15,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Holistic Naive-Bayes content-posterior gate (the new mechanism).
+        # nb_alpha: Laplace smoothing for P(term present | class).
+        # nb_min_abs: minimum absolute log-likelihood advantage of rival R over the
+        #   committed answer A before a flip is allowed.
+        # nb_per_token_margin: the same advantage, divided by the number of query
+        #   content tokens, must also clear this floor - makes the gate length-robust so
+        #   verbose queries cannot accumulate a spurious margin. Both guards + the
+        #   support(R)>=support(A) requirement give 0 leave-one-out regressions.
+        self.nb_alpha = nb_alpha
+        self.nb_min_abs = nb_min_abs
+        self.nb_per_token_margin = nb_per_token_margin
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_posterior_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

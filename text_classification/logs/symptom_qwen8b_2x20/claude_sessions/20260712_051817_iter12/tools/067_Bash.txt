@@ -1,0 +1,8 @@
+Bash
+
+command:
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" -c "from text_classification.agents.content_offmanifold_commit import *; print('OK import Candidate1')" 2>&1 | tail -3
+
+
+--- output ---
+OK import Candidate1

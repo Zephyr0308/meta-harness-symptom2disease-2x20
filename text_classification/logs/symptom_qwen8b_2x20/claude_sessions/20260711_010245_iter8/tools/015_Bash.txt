@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== train_batch structure ==="; python -c "
+import json
+with open('retrieval_reliability_router/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')=='train_batch':
+            print('top keys:', list(d.keys()))
+            print(json.dumps(d, indent=1)[:1500])
+            break
+"
+
+description: Inspect train_batch structure
+
+--- output ---
+=== train_batch structure ===
+top keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+{
+ "type": "train_batch",
+ "t": 0.0,
+ "step": 0,
+ "epoch": 0,
+ "batch_size": 1,
+ "train_ms": 0
+}

@@ -1,0 +1,70 @@
+Edit: agents\consensus_primed_commit.py
+
+replace_all: False
+old_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+new_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    def _consensus_block(self, neighbors: list[dict[str, str]]) -> str:
+        """Explicit decision-support summary of the retrieved neighbourhood.
+
+        Reports the tally of recorded answers among the nearest cases and, when the
+        two leading candidates are closely matched, flags the confusable tie. The
+        model is asked to weigh this (not obey it), so it can still pick a minority
+        label when the specific evidence warrants. General: counts come from the
+        retrieved ground-truth labels only.
+        """
+        if not neighbors:
+            return ""
+        labels = [n["target"] for n in neighbors]
+        counts: Counter = Counter(self._norm(l) for l in labels)
+        # canonical display form (first-seen surface form), ordered by count then
+        # by nearest-first appearance so ties break toward the closest case.
+        canon: dict[str, str] = {}
+        first_pos: dict[str, int] = {}
+        for pos, l in enumerate(labels):
+            nl = self._norm(l)
+            if nl not in canon:
+                canon[nl] = l
+                first_pos[nl] = pos
+        ranked = sorted(counts, key=lambda nl: (-counts[nl], first_pos[nl]))
+        tally = ", ".join(f"{canon[nl]} (x{counts[nl]})" for nl in ranked)
+        lines = [
+            "**Retrieved precedent summary:**",
+            f"Among the {len(labels)} most similar past cases, the recorded answers "
+            f"were: {tally}.",
+        ]
+        # Confusable-tie callout: top two candidates within one count of each other.
+        if len(ranked) >= 2 and counts[ranked[1]] >= 2 and (
+            counts[ranked[0]] - counts[ranked[1]] <= 1
+        ):
+            a, b = canon[ranked[0]], canon[ranked[1]]
+            lines.append(
+                f"The two leading candidates ({a} and {b}) are closely matched here "
+                f"- focus on the details that distinguish them before choosing."
+            )
+        return "\n".join(lines) + "\n"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\consensus_primed_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

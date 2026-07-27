@@ -1,0 +1,53 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== C2 set_state (does it force profile+global_df rebuild?) ==="
+sed -n '/def set_state/,/self._profile_n = -1/p' agents/calibrated_content_override.py | tail -20
+echo ""
+echo "=== C1: confirm predict() confident path is unchanged (model->profile->posterior only) ==="
+grep -nE "profile_gate|posterior_gate|content_override_gate|_resolve\(|_resolve_no_demo\(|_content_rank" agents/global_content_fallback.py
+echo ""
+echo "=== C2: confirm the 3-gate chain order ==="
+grep -nE "profile-flip|posterior-flip|disc-override|_content_override_gate" agents/calibrated_content_override.py
+
+description: Review set_state and predict-path integration for both candidates
+
+--- output ---
+=== C2 set_state (does it force profile+global_df rebuild?) ===
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._labels = []
+        self._label_norm = {}
+        for e in self.examples:
+            lab = e["target"]
+            nlab = self._norm(lab)
+            if nlab not in self._label_norm:
+                self._labels.append(lab)
+                self._label_norm[nlab] = lab
+        self._mat = None
+        self._index_n = -1
+        self._profile_cache = {}
+        self._profile_n = -1
+
+=== C1: confirm predict() confident path is unchanged (model->profile->posterior only) ===
+300:    def _profile_gate(
+378:    def _posterior_gate(
+416:    def _content_rank(self, query: str) -> list[str]:
+492:    def _resolve(
+567:    def _resolve_no_demo(
+603:        content_order = self._content_rank(input)
+617:            final, mode = self._resolve(raw, neighbors, mentioned, content_order)
+623:                flipped, gate_info = self._profile_gate(final, neighbors, input)
+630:                    flipped, gate_info = self._posterior_gate(final, neighbors, input)
+641:            final = self._resolve_no_demo(raw, neighbors, mentioned, content_order)
+649:            "profile_gate": gate_info,
+
+=== C2: confirm the 3-gate chain order ===
+446:    def _content_override_gate(
+644:                    mode = "profile-flip"
+650:                        mode = "posterior-flip"
+655:                        flipped, gate_info = self._content_override_gate(
+660:                            mode = "disc-override"

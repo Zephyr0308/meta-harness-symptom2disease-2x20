@@ -1,0 +1,46 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== agents dir ===" && ls agents/ && echo "=== logs datasets ===" && ls logs/symptom_qwen8b_2x20/logs/ 2>/dev/null || ls logs/
+
+description: List agents and logs directories
+
+--- output ---
+=== agents dir ===
+__init__.py
+__pycache__
+bm25_commit_retrieval.py
+consensus_primed_commit.py
+content_offmanifold_commit.py
+contrastive_field_guide.py
+contrastive_pair_lessons.py
+corroboration_gated_commit.py
+coverage_anchored_tail.py
+coverage_arbitrated_commit.py
+dense_symptom_retrieval.py
+differential_retrieval.py
+discriminative_overlap_retrieval.py
+discriminative_term_retrieval.py
+distilled_keyword_commit.py
+dual_hypothesis_reconciliation.py
+fewshot_all.py
+fewshot_memory.py
+guarded_commit_retrieval.py
+hierarchical_shortlist.py
+no_memory.py
+pairwise_runoff_commit.py
+prototype_shortlist.py
+retrieval_ensemble_vote.py
+retrieval_reliability_router.py
+self_verification_commit.py
+similarity_retrieval.py
+subword_ngram_retrieval.py
+symptom_profile_commit.py
+=== logs datasets ===
+dryrun
+round_control
+smoke
+symptom_qwen8b_2x20
+wrapper_bare_smoke
+wrapper_smoke
+wrapper_smoke_utf8

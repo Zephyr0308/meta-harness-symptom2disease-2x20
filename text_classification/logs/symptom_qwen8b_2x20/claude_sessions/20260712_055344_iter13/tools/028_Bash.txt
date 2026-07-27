@@ -1,0 +1,49 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== call_llm + base ===" && grep -n "def call_llm\|def __init__\|_llm\|temperature\|def get_last_prompt\|def extract_json_field\|class MemorySystem" memory_system.py | head -30 && echo "" && echo "=== llm.py ===" && grep -n "class LLMCallable\|def __call__\|temperature\|def __init__\|Protocol\|kwargs\|def __call" llm.py | head -30
+
+description: Inspect call_llm and LLMCallable signatures
+
+--- output ---
+=== call_llm + base ===
+13:def extract_json_field(text: str, field: str, default: str = "") -> str:
+61:class MemorySystem(ABC):
+68:    def __init__(self, llm: LLMCallable):
+69:        self._llm = llm
+72:    def call_llm(self, prompt: str) -> str:
+79:        return self._llm(prompt)
+81:    def get_last_prompt_info(self) -> dict[str, Any]:
+82:        """Return length, hash, and full text of the last prompt sent via call_llm (thread-local)."""
+
+=== llm.py ===
+13:from typing import Any, Protocol
+128:class LLMCallable(Protocol):
+129:    """Protocol for LLM call functions."""
+131:    def __call__(self, prompt: str) -> str: ...
+137:    def __init__(
+166:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+174:            "kwargs": kwargs,
+205:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+212:        call_kwargs = dict(kwargs)
+213:        call_kwargs["timeout"] = 600.0
+215:            call_kwargs["base_url"] = self.api_base
+216:            call_kwargs.setdefault("api_key", self.api_key or "local")
+218:            call_kwargs["api_key"] = self.api_key
+221:        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+254:        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+256:        cache_path = self._cache_path(prompt, system_prompt, kwargs)
+261:        result = self._call_completion(prompt, system_prompt, kwargs)
+271:    def generate(self, prompts, system_prompt: str | None = None, **kwargs):
+273:            return [[self._generate_one(prompts, system_prompt, kwargs)]]
+282:                self._generate_one, prompt, system_prompt, kwargs
+295:    def __init__(
+300:        temperature: float | None = None,
+307:        if temperature is not None:
+308:            self.temperature = temperature
+310:            self.temperature = 1.0
+312:            self.temperature = 0.0
+318:        self._model_kwargs: dict[str, Any] = {
+319:            "temperature": self.temperature,
+370:    def __call__(self, prompt: str) -> str:
+375:            prompt, system_prompt=self._system_prompt, **self._model_kwargs

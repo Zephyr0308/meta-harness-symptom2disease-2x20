@@ -1,0 +1,80 @@
+Edit: agents\discriminative_term_retrieval.py
+
+replace_all: False
+old_string:
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+class DiscriminativeTermRetrieval(MemorySystem):
+    """Router frontier + label-aware (class-discriminative) term weighting for demos."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        disc_floor: float = 0.3,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        # NOTE: the gate runs on the ORIGINAL unsupervised TF-IDF space, so these
+        # thresholds keep their proven meaning and routing is byte-identical to the
+        # frontier. Only demo selection + corroboration use the discriminative space.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        # disc_floor: the minimum multiplier a fully non-discriminative term keeps
+        # (concentration -> 0). Terms scale in [disc_floor, disc_floor + 1] * idf, so
+        # constant/uniform tokens are damped, never fully deleted (keeps vectors safe).
+        self.disc_floor = disc_floor
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived indices (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None          # baseline TF-IDF (gate space)
+        self._disc_w: dict[str, float] = {}          # discriminative term weights
+        self._mat_disc: np.ndarray | None = None     # discriminative space (demos)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_term_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

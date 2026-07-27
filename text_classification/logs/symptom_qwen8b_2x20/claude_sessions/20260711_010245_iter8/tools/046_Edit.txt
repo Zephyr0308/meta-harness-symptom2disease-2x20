@@ -1,0 +1,65 @@
+Edit: agents\self_verification_commit.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+# Self-verification prompt. Re-uses the same JSON discipline as the commit prompt but
+# asks the model to audit a specific candidate answer against the problem.
+VERIFY_TEMPLATE = """You are double-checking a proposed answer to the problem below.
+
+**Problem:**
+{input}
+
+**Proposed answer:** {answer}
+
+**Instructions:**
+- State the hallmark features you would expect if "{answer}" were the correct answer.
+- Check them against the problem. Decide whether the problem CLEARLY fits "{answer}".
+- If it clearly does NOT fit and another option matches the problem better, give that \
+corrected option. Otherwise keep "{answer}".
+- "final_answer" must be a single option only (no explanation, no extra words).
+
+{{"reasoning": "[your checks]", "fits": "[yes/no]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class SelfVerificationCommit(MemorySystem):
+    """Router frontier + a self-verification pass when retrieval contests the model."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        rival_min_support: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # A self-verification pass is triggered only when a rival class draws at least
+        # this many of the k neighbours (so the model self-audits only when retrieval
+        # genuinely disputes its answer, not on lone-outlier neighbourhoods).
+        self.rival_min_support = rival_min_support
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\self_verification_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; python -c "
+import json
+lines=open('content_offmanifold_commit/qwen3-8b/log.jsonl',encoding='utf-8').read().splitlines()
+for ln in lines:
+    d=json.loads(ln)
+    t=d.get('type')
+    if t=='val_epoch':
+        print('VAL_EPOCH keys:',list(d.keys()))
+        for k,v in d.items():
+            if k in ('predictions','results','details','items'):
+                print(' has list',k,len(v) if isinstance(v,list) else v)
+        # dump a compact view
+        import pprint
+        s=json.dumps(d)[:1500]
+        print(s)
+    if t=='train_batch':
+        pass
+"
+echo "=== other files in dir ==="; ls -la content_offmanifold_commit/qwen3-8b/
+
+description: Inspect val_epoch line and directory files
+
+--- output ---
+VAL_EPOCH keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+{"type": "val_epoch", "t": 0.28, "epoch": 0, "val_acc": 0.96, "val_correct": 48, "val_total": 50}
+=== other files in dir ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 12 13:18 .
+drwxr-xr-x 1 fader 197609      0 Jul 12 13:18 ..
+-rw-r--r-- 1 fader 197609 208968 Jul 12 13:18 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 12 13:18 memory.json
+-rw-r--r-- 1 fader 197609    437 Jul 12 13:18 val.json

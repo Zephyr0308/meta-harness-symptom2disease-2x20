@@ -1,0 +1,76 @@
+Bash
+
+command:
+cat > /tmp/proto6.py << 'PYEOF'
+import json, math, sys
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8})); S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8; classes=sorted(set(labels))
+G=M@M.T; np.fill_diagonal(G,-1.0)
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+def fidx(i,k=K): return np.argsort(-G[i])[:k]
+DF=defaultdict(Counter); NC=Counter(); TOTdf=Counter()
+for i in range(n):
+    NC[labels[i]]+=1
+    for w in qt_all[i]: DF[labels[i]][w]+=1; TOTdf[w]+=1
+def lo_rank(i):
+    c0=labels[i]; qt=qt_all[i]; out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0); s=0.0
+        for w in qt:
+            inc=DF[c].get(w,0)-(1 if c==c0 else 0); outc=TOTdf.get(w,0)-DF[c].get(w,0)
+            s+=math.log(((inc+0.5)/(ncl+1.0))/((outc+0.5)/(n-ncl+1.0)))
+        out[c]=s
+    return sorted(classes,key=lambda c:out[c],reverse=True)
+def nb_rank(i):
+    c0=labels[i]; qt=qt_all[i]; out={}
+    for c in classes:
+        ncl=NC[c]-(1 if c==c0 else 0); denom=ncl+2.0
+        out[c]=sum(math.log((DF[c].get(w,0)-(1 if c==c0 else 0)+1.0)/denom) for w in qt)
+    return sorted(classes,key=lambda c:out[c],reverse=True)
+off=[i for i in range(n) if labels[i] not in [labels[j] for j in fidx(i)]]
+def ev(name,setfn):
+    rec=sum(labels[i] in setfn(i) for i in off); wrong=sum(len([b for b in setfn(i) if b!=labels[i]]) for i in off)
+    empty=sum(1 for i in off if len(setfn(i))==0)
+    print(f"  {name}: recover {rec}/{len(off)}  wrong/case={wrong/len(off):.2f}  empty_backing={empty}")
+print(f"OFF-MANIFOLD {len(off)}/{n}:")
+ev("logodds top1", lambda i:set(lo_rank(i)[:1]))
+ev("logodds top2", lambda i:set(lo_rank(i)[:2]))
+ev("NB top2", lambda i:set(nb_rank(i)[:2]))
+ev("CONSENSUS lo^nb top2", lambda i:set(lo_rank(i)[:2])&set(nb_rank(i)[:2]))
+ev("CONSENSUS lo top2 ^ nb top3", lambda i:set(lo_rank(i)[:2])&set(nb_rank(i)[:3]))
+ev("UNION lo^nb top1", lambda i:set(lo_rank(i)[:1])|set(nb_rank(i)[:1]))
+
+# Also: whole-store keep-only simulation — if model answer == true label (i.e., model right),
+# does the rescue KEEP it? proxy: treat true label as the "model answer" for off-manifold cases
+# and measure how often each rescue keeps it (=recall above). And FALSE-keep risk: for a WRONG
+# model answer (simulate: nearest neighbour label), does rescue wrongly keep it?
+def false_keep(setfn):
+    fk=0
+    for i in off:
+        wrong_ans=labels[fidx(i)[0]]  # nearest neighbour label (a plausible wrong model answer)
+        if wrong_ans!=labels[i] and wrong_ans in setfn(i): fk+=1
+    return fk
+for name,fn in [("logodds top2",lambda i:set(lo_rank(i)[:2])),("CONSENSUS lo^nb top2",lambda i:set(lo_rank(i)[:2])&set(nb_rank(i)[:2]))]:
+    print(f"  false-keep(nearest wrong ans) {name}: {false_keep(fn)}/{len(off)}")
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto6.py 2>&1 | tail -15
+
+description: Test discriminative×generative consensus rescue precision vs single classifier
+
+--- output ---
+OFF-MANIFOLD 22/200:
+  logodds top1: recover 15/22  wrong/case=0.32  empty_backing=0
+  logodds top2: recover 18/22  wrong/case=1.18  empty_backing=0
+  NB top2: recover 12/22  wrong/case=1.45  empty_backing=0
+  CONSENSUS lo^nb top2: recover 12/22  wrong/case=1.05  empty_backing=0
+  CONSENSUS lo top2 ^ nb top3: recover 14/22  wrong/case=1.18  empty_backing=0
+  UNION lo^nb top1: recover 15/22  wrong/case=0.77  empty_backing=0
+  false-keep(nearest wrong ans) logodds top2: 8/22
+  false-keep(nearest wrong ans) CONSENSUS lo^nb top2: 7/22

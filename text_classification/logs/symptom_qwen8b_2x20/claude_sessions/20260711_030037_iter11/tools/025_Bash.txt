@@ -1,0 +1,72 @@
+Bash
+
+command:
+mkdir -p /tmp/iter11 && cat > /tmp/iter11/recon.py << 'PYEOF'
+"""Reconstruct the frontier's ACTUAL val run from the LLM cache (temp=0, cache hits)."""
+import sys, json
+from pathlib import Path
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+
+from text_classification.llm import LLM
+from text_classification.data.loaders import load_mce_dataset
+
+# Cache-backed LLM: use real LLM but make any cache MISS loud (so we know if we
+# ever leave the replayable set). temp=0 + same kwargs => same cache keys as the run.
+llm = LLM(model="Qwen/Qwen3-8B", api_base="http://127.0.0.1:8000/v1", temperature=0.0)
+prov = llm._provider
+_miss = {"n": 0}
+def _no_network(prompt, system_prompt, kwargs):
+    _miss["n"] += 1
+    raise RuntimeError("CACHE MISS")
+prov._call_completion = _no_network
+
+train = load_mce_dataset("Symptom2Disease", "train", limit=200)
+val = load_mce_dataset("Symptom2Disease", "val", limit=50)
+print("train", len(train), "val", len(val))
+
+def build(mod, cls):
+    m = __import__(f"text_classification.agents.{mod}", fromlist=[cls])
+    return getattr(m, cls)(llm)
+
+def learn(mem):
+    for ex in train:
+        mem.learn_from_batch([{ "input": ex["input"], "prediction": ex["target"],
+            "ground_truth": ex["target"], "was_correct": True,
+            "metadata": {}, **({"raw_question": ex["raw_question"]} if "raw_question" in ex else {})}])
+
+def norm(s):
+    import re
+    s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+
+for mod, cls in [("pairwise_runoff_commit","PairwiseRunoffCommit"),
+                 ("retrieval_reliability_router","RetrievalReliabilityRouter")]:
+    print("\n"+"="*70); print("SYSTEM:", mod); print("="*70)
+    mem = build(mod, cls); learn(mem)
+    errs=[]; routes={}; modes={}
+    for ex in val:
+        try:
+            pred, meta = mem.predict(ex["input"])
+        except RuntimeError:
+            print("  MISS on:", ex["raw_question"][:60]); continue
+        r=meta.get("route"); md=meta.get("resolution")
+        routes[r]=routes.get(r,0)+1; modes[md]=modes.get(md,0)+1
+        ok = norm(pred)==norm(ex["target"])
+        if not ok:
+            errs.append((ex["raw_question"], ex["target"], pred, meta.get("raw_answer"),
+                         r, md, meta.get("top_sim"), meta.get("runoff")))
+    print(f"cache misses so far: {_miss['n']}")
+    print("routes:", routes, "modes:", modes)
+    print(f"ERRORS: {len(errs)}/{len(val)}")
+    for q,gt,pred,raw,r,md,sim,runoff in errs:
+        print("-"*60)
+        print("  Q:", q[:150])
+        print(f"  GT={gt!r}  PRED={pred!r}  raw={raw!r}")
+        print(f"  route={r} mode={md} top_sim={sim}")
+        if runoff: print("  runoff:", {k:runoff[k] for k in ('answer_A','rival_R','rival_support','answer_support','chosen')})
+PYEOF
+cd "<LOCAL_REPO>\reference_examples" && python text_classification/../../reference_examples/text_classification/../../reference_examples/../reference_examples/text_classification/../../../Desktop/111/reference_examples/../reference_examples/text_classification/../..//dev/null 2>/dev/null; uv run python /tmp/iter11/recon.py 2>&1 | tail -60
+
+
+--- output ---
+/usr/bin/bash: line 64: uv: command not found
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

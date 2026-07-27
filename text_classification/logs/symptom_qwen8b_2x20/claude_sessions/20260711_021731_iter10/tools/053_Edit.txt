@@ -1,0 +1,14 @@
+Edit: agents\discriminative_term_retrieval.py
+
+replace_all: True
+old_string:
+        option list / generic narrative) -> ~0; a term concentrated in one class (a
+        hallmark symptom) -> ~1. Fully general: uses only (token, label) co-occurrence.
+
+new_string:
+        option list / generic narrative) -> ~0; a term concentrated in one class (a
+        hallmark cue) -> ~1. Fully general: uses only (token, label) co-occurrence.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_term_retrieval.py has been updated. All occurrences were successfully replaced. (file state is current in your context — no need to Read it back)

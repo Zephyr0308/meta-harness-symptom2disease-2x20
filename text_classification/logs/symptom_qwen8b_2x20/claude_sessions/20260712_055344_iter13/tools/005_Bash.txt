@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20" && echo "=== reports dir ===" && ls reports/ 2>/dev/null && echo "=== run dir ===" && ls
+
+description: List reports and run directory
+
+--- output ---
+=== reports dir ===
+iteration_1.md
+iteration_10.md
+iteration_11.md
+iteration_2.md
+iteration_3.md
+iteration_4.md
+iteration_5.md
+iteration_6.md
+iteration_7.md
+iteration_8.md
+iteration_9.md
+=== run dir ===
+Symptom2Disease
+claude_probe
+claude_sessions
+evolution_summary.jsonl
+frontier_val.json
+reports
+summary.json

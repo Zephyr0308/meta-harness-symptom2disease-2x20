@@ -1,0 +1,82 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -m py_compile agents/dual_hypothesis_reconciliation.py && echo "B compiles OK" && cat > _proto/validate_B.py << 'PYEOF'
+"""Isolated load + behavioural test of dual_hypothesis_reconciliation."""
+import sys, types, importlib.util, json, re
+from pathlib import Path
+from typing import Protocol
+ROOT=Path(".").resolve()
+tc=types.ModuleType("tc"); tc.__path__=[str(ROOT)]; sys.modules["tc"]=tc
+ls=types.ModuleType("tc.llm")
+class LLMCallable(Protocol):
+    def __call__(self, prompt:str)->str: ...
+ls.LLMCallable=LLMCallable; sys.modules["tc.llm"]=ls
+spec=importlib.util.spec_from_file_location("tc.memory_system", ROOT/"memory_system.py")
+ms=importlib.util.module_from_spec(spec); sys.modules["tc.memory_system"]=ms; spec.loader.exec_module(ms)
+ap=types.ModuleType("tc.agents"); ap.__path__=[str(ROOT/"agents")]; sys.modules["tc.agents"]=ap
+spec=importlib.util.spec_from_file_location("tc.agents.dual_hypothesis_reconciliation", ROOT/"agents"/"dual_hypothesis_reconciliation.py")
+B=importlib.util.module_from_spec(spec); sys.modules["tc.agents.dual_hypothesis_reconciliation"]=B; spec.loader.exec_module(B)
+print("IMPORT OK:", B.DualHypothesisReconciliation.__name__)
+
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+captured={}
+def make_llm(resp):
+    def f(prompt): captured["prompt"]=prompt; return resp
+    return f
+
+# train examples (labels asthma & pneumonia present)
+train=[{"input":"cough wheeze breathless","ground_truth":"bronchial asthma"},
+       {"input":"fever sputum cough","ground_truth":"pneumonia"},
+       {"input":"headache one sided","ground_truth":"migraine"}]
+
+# 1) reconciliation prefers final_answer, snaps to vocab
+sysB=B.DualHypothesisReconciliation(make_llm('{"case_hypothesis":"bronchial asthma","knowledge_hypothesis":"pneumonia","final_answer":"pneumonia"}'))
+sysB.learn_from_batch(train)
+p,meta=sysB.predict("fever cough sputum")
+print("T1 final=",p,"| case=",meta["case_hypothesis"],"know=",meta["knowledge_hypothesis"],"mode=",meta["resolution"])
+assert p=="pneumonia", p
+
+# 2) off-manifold knowledge answer is KEPT (no corroboration veto). 'migraine' not in nb for a cough query? force nb via query
+sysB2=B.DualHypothesisReconciliation(make_llm('{"case_hypothesis":"pneumonia","knowledge_hypothesis":"migraine","final_answer":"migraine"}'))
+sysB2.learn_from_batch(train)
+p2,m2=sysB2.predict("fever cough sputum")
+print("T2 off-manifold kept:",p2,"mode=",m2["resolution"])
+assert p2=="migraine", p2  # guarded-style: valid single label kept even if not in nb
+
+# 3) empty final_answer falls back to case_hypothesis
+sysB3=B.DualHypothesisReconciliation(make_llm('{"case_hypothesis":"bronchial asthma","knowledge_hypothesis":"pneumonia","final_answer":""}'))
+sysB3.learn_from_batch(train)
+p3,m3=sysB3.predict("cough wheeze")
+print("T3 empty-final -> case fallback:",p3)
+assert p3=="bronchial asthma", p3
+
+# 4) cold start (no learning) must work
+sysB4=B.DualHypothesisReconciliation(make_llm('{"case_hypothesis":"x","knowledge_hypothesis":"y","final_answer":"pneumonia"}'))
+p4,m4=sysB4.predict("anything")
+print("T4 cold-start:",p4, "num_retrieved=",m4["num_retrieved"])
+
+# 5) prompt actually asks for the two hypotheses
+assert "case_hypothesis" in captured["prompt"] and "knowledge_hypothesis" in captured["prompt"]
+print("T5 prompt contains dual-hypothesis scaffold: OK")
+
+# 6) state roundtrip
+st=sysB.get_state(); sysB5=B.DualHypothesisReconciliation(make_llm("{}")); sysB5.set_state(st)
+print("T6 state roundtrip: examples=",len(sysB5.examples))
+print("\nALL B CHECKS PASSED")
+PYEOF
+python _proto/validate_B.py
+
+description: Compile and behaviorally validate candidate B
+
+--- output ---
+B compiles OK
+IMPORT OK: DualHypothesisReconciliation
+T1 final= pneumonia | case= bronchial asthma know= pneumonia mode= model
+T2 off-manifold kept: migraine mode= model
+T3 empty-final -> case fallback: bronchial asthma
+T4 cold-start: pneumonia num_retrieved= 0
+T5 prompt contains dual-hypothesis scaffold: OK
+T6 state roundtrip: examples= 3
+
+ALL B CHECKS PASSED

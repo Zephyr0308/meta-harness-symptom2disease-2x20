@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && echo "=== stray old class name? ===" && grep -n "RetrievalReliabilityRouter" symptom_profile_commit.py contrastive_pair_lessons.py || echo "none (good)"; echo "=== class defs ==="; grep -n "^class " symptom_profile_commit.py contrastive_pair_lessons.py
+
+
+--- output ---
+=== stray old class name? ===
+none (good)
+=== class defs ===
+symptom_profile_commit.py:96:class SymptomProfileCommit(MemorySystem):
+contrastive_pair_lessons.py:96:class ContrastivePairLessons(MemorySystem):

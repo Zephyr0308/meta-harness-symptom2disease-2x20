@@ -1,0 +1,144 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+new_string:
+"""Contrastive-Pair Lessons - learn-time LLM-distilled discriminators for confusable pairs.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of its prediction
+machinery: the TF-IDF k-NN selection, the reliability gate that drops demonstrations on
+the low-signal tail, and the full snap/corroboration/hedge/fallback commit layer. The
+no-demo tail is untouched.
+
+Novel mechanism vs the frontier: a new LEARNING STRATEGY. Instead of only storing raw
+examples, this system distils, once at learn time, a small library of CONTRASTIVE
+LESSONS for the class pairs the store itself confuses. It (1) mines empirically
+confusable pairs by leave-one-out over the store - pairs of classes that repeatedly
+CO-DOMINATE a case's own k-NN neighbourhood (a data-driven proxy for "these look
+alike"); then (2) for each top pair {X, Y}, makes ONE grounded LLM call that reads a
+few confirmed cases of X and of Y and writes a 1-2 line rule for telling them apart
+BASED ONLY ON THOSE CASES (so it captures the store's local convention, not a generic
+textbook prior).
+
+At predict time, on the reliable path only, it looks at the two dominant classes in the
+retrieved neighbourhood; if that pair has a distilled lesson, the lesson is injected
+into the prompt as a short "Key distinction" note before the model decides. Everything
+else - demonstrations, decision, and the entire commit layer - is unchanged, so the
+model still makes the call and the answer can never leave the label manifold.
+
+This differs from earlier attempts: it does not replace demonstrations with abstract
+signatures (contrastive_field_guide) and does not inject a neighbour-label tally
+(consensus priming). It keeps the raw demonstrations and ADDS a targeted, exemplar-
+grounded discriminator only for the specific look-alike pair that is actually live.
+
+Why it is principled and general: confusable pairs are discovered from the data (no
+dataset hardcoding), the lessons are authored by the LLM from the store's own confirmed
+cases, and injection is triggered purely by which classes recur in the neighbourhood.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+{lessons_section}
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+# Learn-time prompt that distils a contrastive discriminator from real confirmed cases.
+LESSON_TEMPLATE = """You are building a concise diagnostic tip sheet from CONFIRMED past cases.
+Two categories are easily confused. Using ONLY the confirmed cases below, write ONE short
+rule (max 2 sentences) for telling them apart: name the features that appear in "{x}" cases
+but not "{y}" cases, and vice-versa. Do not use outside knowledge; describe only what these
+cases show.
+
+Confirmed "{x}" cases:
+{x_cases}
+
+Confirmed "{y}" cases:
+{y_cases}
+
+Respond in JSON:
+{{"reasoning": "[brief]", "final_answer": "[one rule, <=2 sentences, mentioning both {x} and {y}]"}}"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

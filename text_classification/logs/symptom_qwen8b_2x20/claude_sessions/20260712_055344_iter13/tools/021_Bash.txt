@@ -1,0 +1,21 @@
+Bash
+
+command:
+mkdir -p /tmp/proto 2>/dev/null && echo "/tmp ok" || echo "/tmp fail"; cd "<LOCAL_REPO>/reference_examples/text_classification" && python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json'))
+print('examples:', len(d['examples']), 'k:', d['k'])
+# show the payload extraction: everything after '## Patient Symptoms'
+inp=d['examples'][3]['input']
+marker='## Patient Symptoms'
+print('has marker:', marker in inp)
+print('payload:', repr(inp.split(marker)[-1].strip()[:200]))
+"
+
+description: Verify temp dir and payload structure
+
+--- output ---
+/tmp ok
+examples: 200 k: 8
+has marker: True
+payload: "I have a lot of itchy spots on my skin. They're sometimes red or bumpy, and sometimes they're different colors than the rest of my skin. I also get these weird bumps that look like little balls.\n\nPlea"

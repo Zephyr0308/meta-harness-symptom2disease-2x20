@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python /tmp/iter11/frontier.py 2>&1 | tail -60
+
+
+--- output ---
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\iter11\frontier.py", line 177, in <module>
+    errs.append((ex["raw_question"],ex["target"],pred,meta))
+                 ~~^^^^^^^^^^^^^^^^
+KeyError: 'raw_question'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

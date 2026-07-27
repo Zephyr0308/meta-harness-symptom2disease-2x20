@@ -1,0 +1,52 @@
+Edit: agents\pairwise_runoff_commit.py
+
+replace_all: False
+old_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+new_string:
+    def _format(self, neighbors: list[dict[str, str]]) -> str:
+        parts, total = [], 0
+        for ex in neighbors:
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    def _class_neighbors(
+        self, query: str, classes: list[str], per_class: int
+    ) -> list[dict[str, str]]:
+        """Nearest `per_class` exemplars of EACH given class, over the full memory,
+        returned nearest-first overall (so 'closest matches first' still holds)."""
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)
+        want = {self._norm(c) for c in classes}
+        seen: Counter = Counter()
+        picked: list[tuple[dict[str, str], float]] = []
+        for j in order:
+            j = int(j)
+            nlab = self._norm(self.examples[j]["target"])
+            if nlab in want and seen[nlab] < per_class:
+                picked.append((self.examples[j], float(sims[j])))
+                seen[nlab] += 1
+            if all(seen[w] >= per_class for w in want):
+                break
+        picked.sort(key=lambda p: -p[1])
+        return [p[0] for p in picked]
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\pairwise_runoff_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,88 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===val.jsonl head==="; head -2 data/symptom_diagnosis/val.jsonl; echo; echo "===val count==="; wc -l data/symptom_diagnosis/val.jsonl data/symptom_diagnosis/train.jsonl; echo "===LLM __call__ (360-430)==="; sed -n '360,430p' llm.py
+
+description: Inspect val data format and LLM call method
+
+--- output ---
+===val.jsonl head===
+{"question": "I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.", "answer": "cervical spondylosis"}
+{"question": "I've been shivering and shivering and I feel cold. My fever is really high. I have rashes on my arms and red patches on my neck.", "answer": "dengue"}
+
+===val count===
+   50 data/symptom_diagnosis/val.jsonl
+  200 data/symptom_diagnosis/train.jsonl
+  250 total
+===LLM __call__ (360-430)===
+            half = MAX_PROMPT_CHARS // 2
+            prompt = prompt[:half] + "\n\n... [TRUNCATED] ...\n\n" + prompt[-half:]
+            logger.warning(
+                "Prompt truncated: %d -> %d chars (limit %d)",
+                original_len,
+                len(prompt),
+                MAX_PROMPT_CHARS,
+            )
+        return prompt
+
+    def __call__(self, prompt: str) -> str:
+        """Single prompt call."""
+        prompt = self._truncate(prompt)
+
+        results = self._provider.generate(
+            prompt, system_prompt=self._system_prompt, **self._model_kwargs
+        )
+        content = results[0][0]
+
+        with self._usage_lock:
+            self.total_calls += 1
+
+        if self.is_gpt_oss:
+            content = parse_harmony_response(content)
+        return content
+
+    def get_usage(self) -> dict[str, Any]:
+        """Return token usage stats and estimated cost."""
+        with self._usage_lock:
+            calls = self.total_calls
+        return {
+            "model": self.model,
+            "calls": calls,
+            "input_tokens": self.total_input_tokens,
+            "output_tokens": self.total_output_tokens,
+            "total_tokens": self.total_input_tokens + self.total_output_tokens,
+            "estimated_cost_usd": round(self.total_cost, 4),
+        }
+
+    def reset_usage(self):
+        """Reset token counters."""
+        with self._usage_lock:
+            self.total_calls = 0
+        self._provider.total_input_tokens = 0
+        self._provider.total_output_tokens = 0
+        self._provider.total_cost = 0.0
+
+    def batch(self, prompts: list[str]) -> list[str]:
+        """Parallel batch call. Returns results in same order as prompts."""
+        if not prompts:
+            return []
+
+        prompts = [self._truncate(p) for p in prompts]
+        results = self._provider.generate(
+            prompts, system_prompt=self._system_prompt, **self._model_kwargs
+        )
+        contents = [r[0] for r in results]
+
+        with self._usage_lock:
+            self.total_calls += len(prompts)
+
+        if self.is_gpt_oss:
+            contents = [parse_harmony_response(c) for c in contents]
+        return contents
+
+
+def make_local_llm(
+    model: str = "gpt-oss-120b",
+    host: str = os.environ.get("LOCAL_LLM_HOST", "localhost"),
+    port: int = int(os.environ.get("LOCAL_LLM_PORT", "30000")),
+    max_tokens: int = 4096,

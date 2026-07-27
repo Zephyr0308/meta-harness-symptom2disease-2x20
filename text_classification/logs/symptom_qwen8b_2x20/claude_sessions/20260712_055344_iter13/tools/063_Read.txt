@@ -1,0 +1,66 @@
+Read: benchmark.py
+
+offset: 47
+limit: 60
+
+--- output ---
+47	def discover_all_memory_systems() -> list[tuple[str, str]]:
+48	    """Auto-discover all memory system .py files on disk."""
+49	    base = Path(__file__).parent
+50	    systems = []
+51	    for f in sorted((base / "agents").glob("*.py")):
+52	        name = f.stem
+53	        if name in _SKIP_MEMORY_FILES:
+54	            continue
+55	        systems.append((name, f"agents/{name}.py"))
+56	    return systems
+57	
+58	
+59	def get_dataset_sizes(dataset: str) -> tuple[int, int, int]:
+60	    """Return (num_train, num_val, num_test) for a dataset, applying overrides."""
+61	    o = _DS_OVERRIDES.get(dataset, {})
+62	    return (
+63	        o.get("num_train", _DS_DEFAULTS["num_train"]),
+64	        o.get("num_val", _DS_DEFAULTS["num_val"]),
+65	        o.get("num_test", _DS_DEFAULTS["num_test"]),
+66	    )
+67	
+68	
+69	def _sanitize_filename(desc: str) -> str:
+70	    return re.sub(r"[^\w\-.]", "_", desc)
+71	
+72	
+73	def _print_failure(desc: str, log_path: Path) -> None:
+74	    print(f"\nFAILED: {desc}")
+75	    print(f"Log: {log_path}")
+76	    try:
+77	        lines = log_path.read_text().strip().split("\n")
+78	    except OSError:
+79	        return
+80	    for line in lines[-8:]:
+81	        print(f"  {line[:120]}")
+82	
+83	
+84	async def _run_with_retries(
+85	    cmd: list[str],
+86	    log_path: Path,
+87	    max_retries: int = 2,
+88	    timeout: float = 7200,
+89	) -> bool:
+90	    run_cmd, run_env = _prepare_subprocess(cmd)
+91	    cmd_str = " ".join(run_cmd)
+92	    log_path.write_text(
+93	        f"command: {cmd_str}\nPYTHONPATH: {run_env.get('PYTHONPATH', '')}\n\n"
+94	    )
+95	
+96	    for attempt in range(max_retries + 1):
+97	        if attempt > 0:
+98	            with log_path.open("a", encoding="utf-8") as f:
+99	                f.write(f"\n{'=' * 60}\nretry {attempt}\n{'=' * 60}\n")
+100	
+101	        with log_path.open("a", encoding="utf-8") as f:
+102	            proc = await asyncio.create_subprocess_exec(
+103	                *run_cmd,
+104	                stdout=f,
+105	                stderr=asyncio.subprocess.STDOUT,
+106	                env=run_env,

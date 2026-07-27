@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+sed -n '20,45p' llm.py
+echo "=== cache dir contents ==="
+ls -d ~/.cache/text-classification/litellm 2>/dev/null && ls ~/.cache/text-classification/litellm | wc -l
+echo "num cache files above"
+
+description: Show CACHE_DIR definition and count cache files
+
+--- output ---
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+    wait_random,
+)
+
+logger = logging.getLogger(__name__)
+
+CACHE_DIR = Path(
+    os.path.expanduser(
+        os.environ.get(
+            "TEXT_CLASSIFICATION_LLM_CACHE_DIR",
+            "~/.cache/text-classification/litellm",
+        )
+    )
+)
+CACHE_VERSION = 1
+KNOWN_PROVIDER_PREFIXES = (
+    "anthropic/",
+    "azure/",
+    "bedrock/",
+    "cohere/",
+    "gemini/",
+    "groq/",
+    "ollama/",
+    "openai/",
+=== cache dir contents ===
+/c<LOCAL_USER>/.cache/text-classification/litellm
+9611
+num cache files above

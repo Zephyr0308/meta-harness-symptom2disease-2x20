@@ -1,0 +1,13 @@
+Bash
+
+command:
+where uv 2>/dev/null; where python 2>/dev/null; echo "---try py launcher---"; where py 2>/dev/null; echo "--- check .venv ---"; ls "<LOCAL_REPO>\reference_examples\text_classification/.venv/Scripts/" 2>/dev/null | head; ls "<LOCAL_REPO>/.venv/Scripts/" 2>/dev/null | head; ls "<LOCAL_REPO>/reference_examples/.venv" 2>/dev/null | head
+
+description: Locate uv, python, and virtualenv
+
+--- output ---
+C:\Python314\python.exe
+<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps\python.exe
+---try py launcher---
+C:\Windows\py.exe
+--- check .venv ---

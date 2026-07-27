@@ -1,0 +1,79 @@
+Edit: agents\discriminative_rescue_commit.py [ERROR]
+
+replace_all: False
+old_string:
+"""Reciprocal-NN Commit - rescue off-manifold answers with mutual nearest-neighbour graph corroboration.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile-commit /
+router frontier and keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF
+k-NN selection, the reliability gate that drops demonstrations on the low-signal tail, the
+standard demo prompt, the pairwise log-odds margin-flip, the content off-manifold veto, the
+Naive-Bayes posterior gate, and the reasoning-trace recovery on degraded branches. When the
+model returns a clean, retrieval-corroborated, on-manifold answer, this system behaves
+EXACTLY like the frontier. The generation is unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: RECIPROCAL (MUTUAL) NEAREST-NEIGHBOUR CORROBORATION on the
+RETRIEVAL OFF-MANIFOLD branch. The frontier corroborates the model's committed answer with a
+ONE-DIRECTIONAL check - "does the answer's label appear among the query's own top-k
+neighbours?" - and vetoes any confident answer that fails it to the nearest precedent. But
+top-k membership is asymmetric and distorted by HUBNESS: a rare-class query can sit just
+outside the k nearest word neighbours yet still be a genuine mutual match of a stored case
+that considers the query one of ITS closest neighbours. Forward word k-NN misses these; a
+reciprocal (mutual-NN) test recovers them.
+
+This system precomputes, for every stored case x, the similarity of x's m-th nearest store
+neighbour (its local neighbourhood radius). A label L is RECIPROCALLY corroborated for a
+query q when some stored case x of label L would rank q within its own top-m (sim(q,x) >= x's
+radius) - i.e. q and x are mutual neighbours. On the off-manifold branch, before vetoing a
+confident answer A that the query's forward top-k fails to support, we KEEP A when it is
+reciprocally corroborated (a hubness-robust rare-class rescue). This runs after the
+reasoning-name keep and is disjoint from it; a rescued answer never enters the content-flip
+path.
+
+Leave-one-out over the store: reciprocal corroboration recovers the true label for 7 of the
+22 cases the forward word top-k misses, and is selective (median 2 labels backed / query).
+The mechanism is KEEP-ONLY on the confident path: it can only turn a would-be veto into a
+retention of the model's own answer, never override a corroborated answer, so it cannot
+regress on clean generations (the off-manifold veto branch is empty on the val set). No
+extra LLM calls. General: labels are matched by their learned surface forms, the graph is
+built from stored similarities, nothing dataset-specific.
+"""
+
+new_string:
+"""Discriminative-Rescue Commit - arbitrate off-manifold answers with a calibrated
+one-vs-rest log-odds DISCRIMINATIVE classifier instead of retrieval geometry.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile-commit /
+router frontier and keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF
+k-NN selection, the reliability gate that drops demonstrations on the low-signal tail, the
+standard demo prompt, the pairwise log-odds margin-flip, the content off-manifold veto, the
+Naive-Bayes posterior gate, and the reasoning-trace recovery on degraded branches. When the
+model returns a clean, retrieval-corroborated, on-manifold answer, this system behaves
+EXACTLY like the frontier. The generation is unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: the RETRIEVAL OFF-MANIFOLD rescue is arbitrated by a
+CALIBRATED ONE-VS-REST LOG-ODDS DISCRIMINATIVE CLASSIFIER rather than by retrieval geometry.
+Prior systems corroborated a confident-but-unsupported answer with the query's own retrieval
+neighbourhood (forward top-k membership, mutual/reciprocal-NN, char-ngram or centroid views).
+But those geometry signals are noisy exactly on the off-manifold tail: leave-one-out over the
+store shows reciprocal-NN backs a wrong class ~3.1 times per off-manifold case. A supervised
+discriminative classifier - score each class by sum over the query's content tokens of
+log( P(token present | class) / P(token present | all other classes) ) - is far sharper:
+it recovers the true label for 18 of the 22 store cases whose true class is NOT in their own
+forward top-k, backing only ~1.2 wrong classes per case (reciprocal-NN: 7/22 at ~3.1 wrong).
+
+On the off-manifold branch, before vetoing a confident answer A that the query's forward
+top-k fails to support, we KEEP A when the discriminative classifier ranks A among its top-2
+classes for the query - a class-supervised corroboration that the noisy local neighbourhood
+missed. This runs after the reasoning-name keep and is disjoint from it; a rescued answer
+never enters the content-flip path. The mechanism is KEEP-ONLY on the confident path (it can
+only turn a would-be veto into a retention of the model's own answer, never override a
+corroborated answer), so it cannot regress on clean generations - the off-manifold veto
+branch is empty on the val set. No extra LLM calls. General: token-presence log-odds are
+mined from the stored inputs, labels matched by learned surface forms, nothing
+dataset-specific.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

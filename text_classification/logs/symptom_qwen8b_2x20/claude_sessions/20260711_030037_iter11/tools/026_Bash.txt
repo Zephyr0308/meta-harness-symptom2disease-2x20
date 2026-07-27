@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && (python --version 2>&1; where python 2>&1 | head -3; where uv 2>&1 | head -3) 
+
+
+--- output ---
+Python 3.14.4
+C:\Python314\python.exe
+<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps\python.exe
+��Ϣ: ���ṩ��ģʽ�޷��ҵ��ļ���
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

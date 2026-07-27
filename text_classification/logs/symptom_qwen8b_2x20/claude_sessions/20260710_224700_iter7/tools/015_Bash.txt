@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== search for cache dirs/files ==="
+find . -path ./logs -prune -o -name "*.py" -print | xargs grep -l "cache" 2>/dev/null | head
+echo "=== look for cache in logs run ==="
+find logs/symptom_qwen8b_2x20 -name "*cache*" 2>/dev/null | head
+find . -name "*.jsonl" -path "*cache*" 2>/dev/null | head
+echo "=== global cache dirs ==="
+ls -la logs/ 2>/dev/null | head -30
+
+description: Search for LLM response cache locations
+
+--- output ---
+=== search for cache dirs/files ===
+./claude_wrapper.py
+./llm.py
+=== look for cache in logs run ===
+=== global cache dirs ===
+total 20
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:47 .
+drwxr-xr-x 1 fader 197609 0 Jul 11 04:56 ..
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:31 dryrun
+drwxr-xr-x 1 fader 197609 0 Jul 11 06:16 round_control
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:32 smoke
+drwxr-xr-x 1 fader 197609 0 Jul 11 06:16 symptom_qwen8b_2x20
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:47 wrapper_bare_smoke
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:43 wrapper_smoke
+drwxr-xr-x 1 fader 197609 0 Jul 11 01:44 wrapper_smoke_utf8

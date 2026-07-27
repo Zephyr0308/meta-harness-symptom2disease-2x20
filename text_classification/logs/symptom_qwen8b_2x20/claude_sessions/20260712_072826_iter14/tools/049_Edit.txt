@@ -1,0 +1,25 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_13.md
+
+replace_all: False
+old_string:
+- `content_posterior_commit` (exploit): a HOLISTIC Bernoulli Naive-Bayes content posterior.
+  Every prior content gate is pairwise/sparse (A-vs-one-rival term-hit counts). This scores
+  every neighbourhood-supported class by the log-likelihood of the query's FULL content-token
+  set, flipping on-manifold A->R only when support(R)>=support(A) and R's advantage clears an
+  absolute + per-token margin. Applied additively AFTER the frontier pairwise gate.
+- `agreement_gated_arbitration` (explore): a 2nd independent demo-free (knowledge-only) LLM
+  generation; commit on agreement, else keep demo answer unless the knowledge answer is
+  retrieval- and content-favoured. Mirror of dual_hypothesis but with clean/independent
+  generations + deterministic arbitration.
+
+new_string:
+- `content_posterior_commit` (exploit): HOLISTIC Bernoulli Naive-Bayes content posterior.
+  Prior content gates are pairwise/sparse; this scores every supported class by the full
+  content-token log-likelihood, flipping on-manifold A->R only when support(R)>=support(A) and
+  R clears an absolute + per-token margin. Additive AFTER the pairwise gate.
+- `agreement_gated_arbitration` (explore): a 2nd independent demo-free LLM generation; commit
+  on agreement, else keep demo answer unless the knowledge answer is retrieval+content-favoured.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_13.md has been updated successfully. (file state is current in your context — no need to Read it back)

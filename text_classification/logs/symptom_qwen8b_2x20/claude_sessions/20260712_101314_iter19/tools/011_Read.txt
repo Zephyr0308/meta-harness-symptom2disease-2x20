@@ -1,0 +1,35 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_17.md
+
+
+--- output ---
+1	# Iteration 17 report
+2	
+3	Dataset: Symptom2Disease (22-class, 50 val). Frontier entering iter17: reasoning_recovery_commit
+4	96.0% (48/50) = router + word-TFIDF k-NN demos + content margin/off-manifold/NB gates + reasoning
+5	recovery. Val saturated (2 residual errors are label-noise/atypical-tail, unrecoverable).
+6	
+7	## What changed
+8	- `centroid_prototype_commit` (exploit): a dense per-class CENTROID (Rocchio/NCC) prototype in the
+9	  boilerplate-stripped payload TF-IDF space as a NEW commit-layer evidence source - used as the
+10	  target wherever the frontier falls back to nearest/plurality, plus a conservative atypicality
+11	  flip of a confident answer far from its own prototype. Generation byte-identical, no extra LLM.
+12	- `multiview_rescue_commit` (explore): a PANEL of two structurally independent corroborators
+13	  (char 3-5-gram payload retriever + centroid prototype top-2) that KEEP an otherwise off-manifold
+14	  confident answer when EITHER backs it; >=2-of-3-view consensus fallback target. Keep-only.
+15	
+16	## Results
+17	- centroid_prototype_commit: **96.0% (+0.0)** (tie). ctx_len 6030.
+18	- multiview_rescue_commit: **96.0% (+0.0)** (tie). ctx_len 6030.
+19	
+20	## Why
+21	- Both tie: generation is byte-identical and both mechanisms fire only on off-manifold/degraded
+22	  branches, which occur ~0 times on val's clean, on-manifold generations. LOO shows the centroid
+23	  picks the true class among supported classes 0.759 and the panel raises off-manifold rescue
+24	  recall to 10/22 - real signal, but confined to the noisier held-out set, so val is unchanged.
+25	
+26	## Takeaway
+27	- 6th straight iteration at 96%. The safe recipe is confirmed: byte-identical generation +
+28	  KEEP-ONLY corroboration / better fallback targets -> zero regression, test-only upside.
+29	- Untapped: the no-demo TAIL (18.5% of cases get zero store grounding) and off-manifold recall.
+30	  Retrieval-geometry recall is exhausted; content-statistic classifiers are the remaining lever.
+31	

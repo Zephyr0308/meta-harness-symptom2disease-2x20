@@ -1,0 +1,50 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"
+ls reasoning_recovery_commit/qwen3-8b/
+echo "=== memory.json size ==="
+wc -c reasoning_recovery_commit/qwen3-8b/memory.json 2>/dev/null
+python -c "
+import json
+d=json.load(open('reasoning_recovery_commit/qwen3-8b/memory.json', encoding='utf-8'))
+print('top keys:', list(d.keys()) if isinstance(d,dict) else type(d))
+ex=d.get('examples',[]) if isinstance(d,dict) else []
+print('num examples:', len(ex))
+if ex:
+    print('example0 keys:', list(ex[0].keys()))
+    print('--- INPUT (first 900 chars) ---')
+    print(ex[0]['input'][:900])
+    print('--- TARGET ---')
+    print(ex[0]['target'])
+"
+
+description: Examine memory.json stored examples and input format
+
+--- output ---
+log.jsonl
+memory.json
+val.json
+=== memory.json size ===
+184414 reasoning_recovery_commit/qwen3-8b/memory.json
+top keys: ['examples', 'k']
+num examples: 200
+example0 keys: ['input', 'target']
+--- INPUT (first 900 chars) ---
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+--- TARGET ---
+typhoid

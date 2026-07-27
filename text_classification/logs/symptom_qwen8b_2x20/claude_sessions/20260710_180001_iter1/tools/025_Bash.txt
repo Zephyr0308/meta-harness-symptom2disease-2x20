@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && echo "=== venv python libs ===" && "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "import datasets, numpy, sklearn; print('datasets/numpy/sklearn OK')" 2>&1 | head -3 && echo "=== try uv ===" && cd text_classification && uv run python -c "import numpy; print('uv numpy', numpy.__version__)" 2>&1 | head -5
+
+description: Check venv and uv python environments
+
+--- output ---
+=== venv python libs ===
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import datasets, numpy, sklearn; print('datasets/numpy/sklearn OK')
+=== try uv ===
+/usr/bin/bash: line 1: uv: command not found

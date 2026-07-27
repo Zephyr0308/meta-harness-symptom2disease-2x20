@@ -1,0 +1,82 @@
+Bash
+
+command:
+mkdir -p /tmp/iter7 && cat > /tmp/iter7/recon.py << 'PYEOF'
+import json, sys, hashlib
+from pathlib import Path
+from collections import Counter
+
+PKG = Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+ROOT = PKG.parent
+sys.path.insert(0, str(ROOT))
+
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit, PROMPT_TEMPLATE
+from text_classification.data.evaluators import eval_symptom2disease
+
+CACHE_DIR = Path.home() / ".cache" / "text-classification" / "litellm"
+MODEL = "openai/Qwen/Qwen3-8B"
+API_BASE = "http://127.0.0.1:8000/v1"
+KWARGS = {"temperature": 0.0, "max_tokens": 4096}
+
+def cache_path(prompt):
+    payload = {"version":1,"model":MODEL,"api_base":API_BASE,"system_prompt":None,"prompt":prompt,"kwargs":KWARGS}
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return CACHE_DIR / f"{digest}.json"
+
+def get_cached(prompt):
+    p = cache_path(prompt)
+    if p.exists():
+        return json.loads(p.read_text())["content"]
+    return None
+
+# Load val set
+tr, val, te, ev = load_dataset_splits_3way("Symptom2Disease", num_train=200, num_val=50, num_test=212, shuffle_seed=42)
+print(f"val={len(val)} train={len(tr)}")
+
+# Load frontier memory
+mem_state = (PKG/"logs"/"symptom_qwen8b_2x20"/"Symptom2Disease"/"corroboration_gated_commit"/"qwen3-8b"/"memory.json").read_text()
+m = CorroborationGatedCommit(lambda p: "")
+m.set_state(mem_state)
+print(f"loaded {len(m.examples)} memory examples")
+
+from text_classification.memory_system import extract_json_field
+hits = 0
+misses = 0
+records = []
+for i, ex in enumerate(val):
+    inp = ex["input"]; gt = ex["target"]
+    neighbors = m._retrieve(inp)
+    prompt = PROMPT_TEMPLATE.format(examples_section=m._format(neighbors), input=inp)
+    content = get_cached(prompt)
+    if content is None:
+        misses += 1
+        records.append({"i":i,"gt":gt,"raw":None,"final":None,"correct":False,"mode":"NOCACHE","nlabels":[n["target"] for n in neighbors],"rawq":ex.get("raw_question","")})
+        continue
+    hits += 1
+    raw = extract_json_field(content, "final_answer")
+    final, mode = m._resolve(raw, neighbors)
+    correct = eval_symptom2disease(final, gt)
+    records.append({"i":i,"gt":gt,"raw":raw,"final":final,"correct":correct,"mode":mode,
+                    "nlabels":[n["target"] for n in neighbors],"rawq":ex.get("raw_question",""),"content":content})
+
+print(f"cache hits={hits} misses={misses}")
+acc = sum(r["correct"] for r in records)/len(records)
+print(f"reconstructed acc = {acc*100:.1f}% ({sum(r['correct'] for r in records)}/{len(records)})")
+json.dump(records, open("/tmp/iter7/recon_records.json","w"), indent=1)
+print("\n=== ERRORS (frontier) ===")
+for r in records:
+    if not r["correct"]:
+        nb = Counter(r["nlabels"])
+        print(f"\n#{r['i']} GT={r['gt']!r} mode={r['mode']}")
+        print(f"   raw_model={r['raw']!r} -> final={r['final']!r}")
+        print(f"   neighbours(nearest-first)={r['nlabels']}")
+        print(f"   neighbour tally={dict(nb)}")
+        print(f"   symptoms: {r['rawq'][:180]}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && uv run python /tmp/iter7/recon.py 2>&1 | grep -v "Warning\|warn"
+
+description: Reconstruct frontier val predictions from cache and list errors
+
+--- output ---
+/usr/bin/bash: line 74: uv: command not found

@@ -1,0 +1,136 @@
+Read: llm.py
+
+offset: 140
+limit: 130
+
+--- output ---
+140	        max_concurrent: int = 4,
+141	        api_key: str | None = None,
+142	        api_base: str | None = None,
+143	    ):
+144	        self.model = model
+145	        self.api_key = api_key
+146	        self.api_base = api_base
+147	        self.max_concurrent = max_concurrent
+148	        self.total_input_tokens = 0
+149	        self.total_output_tokens = 0
+150	        self.total_cost = 0.0
+151	        self._usage_lock = threading.Lock()
+152	        self._cache_lock = threading.Lock()
+153	        self._executor = ThreadPoolExecutor(max_workers=max_concurrent)
+154	        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+155	
+156	    def __exit__(self, *exc):
+157	        self._executor.shutdown(wait=True)
+158	        return False
+159	
+160	    def _normalized_model(self) -> str:
+161	        if self.api_base and not self.model.startswith(KNOWN_PROVIDER_PREFIXES):
+162	            return f"openai/{self.model}"
+163	        return self.model
+164	
+165	    def _cache_path(
+166	        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+167	    ) -> Path:
+168	        payload = {
+169	            "version": CACHE_VERSION,
+170	            "model": self._normalized_model(),
+171	            "api_base": self.api_base,
+172	            "system_prompt": system_prompt,
+173	            "prompt": prompt,
+174	            "kwargs": kwargs,
+175	        }
+176	        digest = hashlib.sha256(
+177	            json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+178	        ).hexdigest()
+179	        return CACHE_DIR / f"{digest}.json"
+180	
+181	    def _load_cache(self, path: Path) -> dict[str, Any] | None:
+182	        if not path.exists():
+183	            return None
+184	        try:
+185	            return json.loads(path.read_text())
+186	        except (OSError, json.JSONDecodeError):
+187	            return None
+188	
+189	    def _save_cache(self, path: Path, payload: dict[str, Any]) -> None:
+190	        tmp = path.with_suffix(".tmp")
+191	        try:
+192	            with self._cache_lock:
+193	                tmp.write_text(json.dumps(payload))
+194	                tmp.replace(path)
+195	        except OSError:
+196	            pass
+197	
+198	    @retry(
+199	        retry=retry_if_exception(_is_retryable),
+200	        wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+201	        stop=stop_after_attempt(6),
+202	        reraise=True,
+203	    )
+204	    def _call_completion(
+205	        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+206	    ) -> dict[str, Any]:
+207	        messages = []
+208	        if system_prompt:
+209	            messages.append({"role": "system", "content": system_prompt})
+210	        messages.append({"role": "user", "content": prompt})
+211	
+212	        call_kwargs = dict(kwargs)
+213	        call_kwargs["timeout"] = 600.0
+214	        if self.api_base:
+215	            call_kwargs["base_url"] = self.api_base
+216	            call_kwargs.setdefault("api_key", self.api_key or "local")
+217	        elif self.api_key is not None:
+218	            call_kwargs["api_key"] = self.api_key
+219	
+220	        model = self._normalized_model()
+221	        response = litellm_completion(model=model, messages=messages, **call_kwargs)
+222	        content = _extract_content(response)
+223	
+224	        usage = getattr(response, "usage", None)
+225	        input_tokens = getattr(usage, "prompt_tokens", None)
+226	        output_tokens = getattr(usage, "completion_tokens", None)
+227	        if input_tokens is None:
+228	            try:
+229	                input_tokens = token_counter(model=model, messages=messages)
+230	            except Exception:
+231	                input_tokens = 0
+232	        if output_tokens is None:
+233	            try:
+234	                output_tokens = token_counter(model=model, text=content)
+235	            except Exception:
+236	                output_tokens = 0
+237	
+238	        if self.api_base:
+239	            cost = 0.0
+240	        else:
+241	            try:
+242	                cost = float(completion_cost(completion_response=response) or 0.0)
+243	            except Exception:
+244	                cost = 0.0
+245	
+246	        return {
+247	            "content": content,
+248	            "input_tokens": int(input_tokens or 0),
+249	            "output_tokens": int(output_tokens or 0),
+250	            "cost": cost,
+251	        }
+252	
+253	    def _generate_one(
+254	        self, prompt: str, system_prompt: str | None, kwargs: dict[str, Any]
+255	    ) -> str:
+256	        cache_path = self._cache_path(prompt, system_prompt, kwargs)
+257	        cached = self._load_cache(cache_path)
+258	        if cached is not None:
+259	            return cached["content"]
+260	
+261	        result = self._call_completion(prompt, system_prompt, kwargs)
+262	        self._save_cache(cache_path, result)
+263	
+264	        with self._usage_lock:
+265	            self.total_input_tokens += result["input_tokens"]
+266	            self.total_output_tokens += result["output_tokens"]
+267	            self.total_cost += result["cost"]
+268	
+269	        return result["content"]

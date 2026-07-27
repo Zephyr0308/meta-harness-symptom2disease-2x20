@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== checkpoint record ==="; python -c "
+import json
+with open('similarity_retrieval/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')=='checkpoint':
+            print(list(d.keys()))
+            print(json.dumps({k:v for k,v in d.items() if k!='state'})[:400])
+            break
+"; echo "=== files present per system ==="; ls -la similarity_retrieval/qwen3-8b/; echo "=== memory.json check ==="; ls -la */qwen3-8b/memory.json 2>/dev/null
+
+description: Inspect checkpoint records and memory files
+
+--- output ---
+=== checkpoint record ===
+['type', 't', 'step', 'memory_state']
+{"type": "checkpoint", "t": 0.0, "step": 0, "memory_state": "{\n  \"examples\": [\n    {\n      \"input\": \"You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\\n\\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetig
+=== files present per system ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:29 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:04 ..
+-rw-r--r-- 1 fader 197609 208977 Jul 11 02:29 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:29 memory.json
+-rw-r--r-- 1 fader 197609    446 Jul 11 02:29 val.json
+=== memory.json check ===
+-rw-r--r-- 1 fader 197609 188478 Jul 11 03:08 contrastive_field_guide/qwen3-8b/memory.json
+-rw-r--r-- 1 fader 197609 184464 Jul 11 02:59 differential_retrieval/qwen3-8b/memory.json
+-rw-r--r-- 1 fader 197609 184403 Jul 11 02:19 fewshot_all/qwen3-8b/memory.json
+-rw-r--r-- 1 fader 197609      2 Jul 11 02:19 no_memory/qwen3-8b/memory.json
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:30 prototype_shortlist/qwen3-8b/memory.json
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:29 similarity_retrieval/qwen3-8b/memory.json

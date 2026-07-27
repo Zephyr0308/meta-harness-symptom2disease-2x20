@@ -1,0 +1,38 @@
+Bash
+
+command:
+cat >> /tmp/proto/c2c_loo.py << 'PYEOF'
+
+print("\n=== length-robust per-token margin gate ===")
+def gate_norm(i, A, ptm, min_abs=3.0):
+    nl=knn(i); cnt=Counter(nl); qt=CT[i]; supp=list(cnt)
+    if A not in supp or not qt: return A
+    sc={c:nb_loo(i,qt,c) for c in supp}
+    R=max(sc,key=sc.get)
+    if R==A: return A
+    adv=sc[R]-sc[A]
+    if cnt[R]>=cnt[A] and adv>=min_abs and (adv/len(qt))>=ptm:
+        return R
+    return A
+for ptm in [0.15,0.25,0.35,0.5]:
+    reg=fix=0
+    for i in range(n):
+        nl=knn(i); cnt=Counter(nl)
+        if labels[i] in cnt:
+            if gate_norm(i,labels[i],ptm)!=labels[i]: reg+=1
+            wrong=[l for l in nl if l!=labels[i]]
+            if wrong:
+                A=Counter(wrong).most_common(1)[0][0]
+                if gate_norm(i,A,ptm)==labels[i]: fix+=1
+    print(f"per_token_margin={ptm}: regressions={reg}  fixable={fix}  (of {cons} true-supported)")
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/c2c_loo.py 2>&1 | tail -6
+
+description: Test length-normalized per-token margin for zero-regression threshold
+
+--- output ---
+=== length-robust per-token margin gate ===
+per_token_margin=0.15: regressions=0  fixable=33  (of 178 true-supported)
+per_token_margin=0.25: regressions=0  fixable=3  (of 178 true-supported)
+per_token_margin=0.35: regressions=0  fixable=0  (of 178 true-supported)
+per_token_margin=0.5: regressions=0  fixable=0  (of 178 true-supported)

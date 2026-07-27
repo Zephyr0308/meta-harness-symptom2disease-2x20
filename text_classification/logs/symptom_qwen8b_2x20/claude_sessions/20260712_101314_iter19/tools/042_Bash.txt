@@ -1,0 +1,92 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto9.py << 'PYEOF'
+import sys, os, json, types, re
+from pathlib import Path
+from collections import Counter, defaultdict
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class D:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(D()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=np.array([norm(e["target"]) for e in s.examples])
+S=mat@mat.T; np.fill_diagonal(S,-1.0)
+
+# ---- confusion graph via LOO co-dominance ----
+conf=defaultdict(int)
+for i in range(N):
+    order=np.argsort(-S[i])[:K]; labs=[labels[j] for j in order]
+    own=labels[i]; pl's=Counter(labs); top=pl's.most_common(1)[0][0]
+    if top!=own: conf[frozenset((own,top))]+=1
+# build graph edges with threshold
+TH=2
+adj=defaultdict(set); classes=sorted(set(labels))
+for pair,c in conf.items():
+    if c>=TH and len(pair)==2:
+        a,b=tuple(pair); adj[a].add(b); adj[b].add(a)
+# connected components
+seen=set(); comps=[]
+for c in classes:
+    if c in seen: continue
+    stack=[c]; comp=set()
+    while stack:
+        x=stack.pop();
+        if x in seen: continue
+        seen.add(x); comp.add(x); stack+=list(adj[x]-seen)
+    comps.append(comp)
+print("confusion-cluster super-categories (co-dominance>=%d):"%TH)
+for comp in comps:
+    if len(comp)>1: print("  ", sorted(comp))
+singletons=[c for comp in comps for c in comp if len(comp)==1]
+print("  singletons:",len(singletons))
+supercat={}
+for gi,comp in enumerate(comps):
+    for c in comp: supercat[c]=gi
+
+# ---- off-manifold recall: reciprocal-NN vs coarse-category ----
+m=8
+off=[]; rec_ok=cat_ok=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]; labs=set(labels[j] for j in order); true=labels[i]
+    if true in labs: continue
+    off.append(i)
+    # reciprocal
+    rec=any((labels[x]==true and i in np.argsort(-S[x])[:m]) for x in range(N) if x!=i)
+    # coarse: is true's supercat represented among neighbourhood (some neighbour shares supercat) AND supercat non-singleton
+    nbcats=set(supercat[labels[j]] for j in order)
+    catbacked = supercat.get(true) in nbcats and sum(1 for c in classes if supercat.get(c)==supercat.get(true))>1
+    rec_ok+=rec; cat_ok+=catbacked
+    off.append if False else None
+print(f"\noff-manifold store cases: {len(off)}")
+print(f"  reciprocal-NN recovers true: {rec_ok}/{len(off)}")
+print(f"  coarse-category backs true : {cat_ok}/{len(off)}")
+# union / complementarity
+both=union=0
+for i in [x for x in off]:
+    order=np.argsort(-S[i])[:K]; true=labels[i]
+    rec=any((labels[x]==true and i in np.argsort(-S[x])[:m]) for x in range(N) if x!=i)
+    nbcats=set(supercat[labels[j]] for j in order)
+    cat= supercat.get(true) in nbcats and sum(1 for c in classes if supercat.get(c)==supercat.get(true))>1
+    both+=(rec and cat); union+=(rec or cat)
+print(f"  union recall: {union}/{len(off)}   both: {both}")
+PYEOF
+python _proto9.py 2>&1 | tail -30
+
+description: Prototype coarse-category confusion clusters and recall vs reciprocal-NN
+
+--- output ---
+  File "<LOCAL_REPO>\reference_examples\text_classification\_proto9.py", line 26
+    own=labels[i]; pl's=Counter(labs); top=pl's.most_common(1)[0][0]
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+SyntaxError: invalid syntax

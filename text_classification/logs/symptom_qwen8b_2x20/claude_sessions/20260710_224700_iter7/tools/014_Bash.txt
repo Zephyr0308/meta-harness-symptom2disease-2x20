@@ -1,0 +1,45 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"
+echo "=== val_epoch entry (full) ==="
+cat corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+for line in sys.stdin:
+    d=json.loads(line)
+    if d.get('type')=='val_epoch':
+        print(json.dumps(d,indent=2)[:2000])
+"
+echo ""
+echo "=== train_batch entry (full, first) ==="
+cat corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+for line in sys.stdin:
+    d=json.loads(line)
+    if d.get('type')=='train_batch':
+        print(json.dumps(d,indent=2)[:1500])
+        break
+"
+
+description: Dump val_epoch and train_batch entries
+
+--- output ---
+=== val_epoch entry (full) ===
+{
+  "type": "val_epoch",
+  "t": 0.43,
+  "epoch": 0,
+  "val_acc": 0.86,
+  "val_correct": 43,
+  "val_total": 50
+}
+
+=== train_batch entry (full, first) ===
+{
+  "type": "train_batch",
+  "t": 0.0,
+  "step": 0,
+  "epoch": 0,
+  "batch_size": 1,
+  "train_ms": 0
+}

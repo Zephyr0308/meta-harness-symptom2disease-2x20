@@ -1,0 +1,170 @@
+Edit: agents\cross_view_corroboration.py
+
+replace_all: False
+old_string:
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+new_string:
+    # --- TF-IDF vector space (word view = demos/gate; char view = corroboration) --
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _ctok(self, text: str) -> list[str]:
+        """Character n-grams over the whitespace-collapsed, lowercased text."""
+        s = WS_RE.sub(" ", text.lower())
+        grams: list[str] = []
+        for n in range(CHAR_NGRAM_LO, CHAR_NGRAM_HI + 1):
+            grams.extend(s[i : i + n] for i in range(len(s) - n + 1))
+        return grams
+
+    @staticmethod
+    def _common_affix(strs: list[str]) -> tuple[str, str]:
+        """Longest common prefix and suffix across all inputs = generic boilerplate."""
+        lo, hi = min(strs), max(strs)
+        i = 0
+        while i < len(lo) and lo[i] == hi[i]:
+            i += 1
+        pre = lo[:i]
+        rlo, rhi = lo[::-1], hi[::-1]
+        j = 0
+        while j < len(rlo) and rlo[j] == rhi[j]:
+            j += 1
+        return pre, (lo[len(lo) - j :] if j else "")
+
+    def _payload(self, text: str) -> str:
+        """Strip the generic task boilerplate, leaving the case-unique payload."""
+        p = text
+        if self._pre and p.startswith(self._pre):
+            p = p[len(self._pre) :]
+        if self._suf and p.endswith(self._suf):
+            p = p[: len(p) - len(self._suf)]
+        return p.strip() or text
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        n = len(texts)
+        # --- WORD view (full input): drives demonstrations, gate, and all flips ---
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        # --- CHAR view (payload char n-grams): corroboration channel only ---
+        self._pre, self._suf = self._common_affix(texts) if n > 1 else ("", "")
+        ctoks = [self._ctok(self._payload(t)) for t in texts]
+        cdf: Counter = Counter()
+        for t in ctoks:
+            for w in set(t):
+                cdf[w] += 1
+        self._char_idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in cdf.items()}
+        self._char_vocab = {w: i for i, w in enumerate(self._char_idf)}
+        cmat = np.zeros((n, len(self._char_vocab)), dtype=np.float32)
+        for r, t in enumerate(ctoks):
+            for w, c in Counter(t).items():
+                cmat[r, self._char_vocab[w]] = (1.0 + math.log(c)) * self._char_idf[w]
+            norm = np.linalg.norm(cmat[r])
+            if norm > 0:
+                cmat[r] /= norm
+        self._char_mat = cmat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _vectorize_char(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._char_vocab), dtype=np.float32)
+        for w, c in Counter(self._ctok(self._payload(text))).items():
+            j = self._char_vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._char_idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        # Word view: demonstrations + gate (byte-identical to the frontier).
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    def _char_labels(self, query: str) -> set[str]:
+        """Normalised labels present in the char-view top-`char_k` neighbourhood - the
+        independent second-opinion evidence used only for cross-view corroboration."""
+        if not self.examples or self._char_mat is None:
+            return set()
+        csims = self._char_mat @ self._vectorize_char(query)
+        order = np.argsort(-csims)[: self.char_k]
+        return {self._norm(self.examples[int(i)]["target"]) for i in order}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\cross_view_corroboration.py has been updated successfully. (file state is current in your context — no need to Read it back)

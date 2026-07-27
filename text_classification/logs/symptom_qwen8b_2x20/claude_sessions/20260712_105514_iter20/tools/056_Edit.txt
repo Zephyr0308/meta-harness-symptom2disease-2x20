@@ -1,0 +1,81 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+"""Reciprocal-NN Commit - rescue off-manifold answers with mutual nearest-neighbour graph corroboration.
+
+Builds on the reasoning-recovery / content-posterior / off-manifold / profile-commit /
+router frontier and keeps ALL of its confident-path behaviour byte-for-byte: the TF-IDF
+k-NN selection, the reliability gate that drops demonstrations on the low-signal tail, the
+standard demo prompt, the pairwise log-odds margin-flip, the content off-manifold veto, the
+Naive-Bayes posterior gate, and the reasoning-trace recovery on degraded branches. When the
+model returns a clean, retrieval-corroborated, on-manifold answer, this system behaves
+EXACTLY like the frontier. The generation is unchanged (same single LLM call).
+
+Novel mechanism vs the frontier: RECIPROCAL (MUTUAL) NEAREST-NEIGHBOUR CORROBORATION on the
+RETRIEVAL OFF-MANIFOLD branch. The frontier corroborates the model's committed answer with a
+ONE-DIRECTIONAL check - "does the answer's label appear among the query's own top-k
+neighbours?" - and vetoes any confident answer that fails it to the nearest precedent. But
+top-k membership is asymmetric and distorted by HUBNESS: a rare-class query can sit just
+outside the k nearest word neighbours yet still be a genuine mutual match of a stored case
+that considers the query one of ITS closest neighbours. Forward word k-NN misses these; a
+reciprocal (mutual-NN) test recovers them.
+
+This system precomputes, for every stored case x, the similarity of x's m-th nearest store
+neighbour (its local neighbourhood radius). A label L is RECIPROCALLY corroborated for a
+query q when some stored case x of label L would rank q within its own top-m (sim(q,x) >= x's
+radius) - i.e. q and x are mutual neighbours. On the off-manifold branch, before vetoing a
+confident answer A that the query's forward top-k fails to support, we KEEP A when it is
+reciprocally corroborated (a hubness-robust rare-class rescue). This runs after the
+reasoning-name keep and is disjoint from it; a rescued answer never enters the content-flip
+path.
+
+Leave-one-out over the store: reciprocal corroboration recovers the true label for 7 of the
+22 cases the forward word top-k misses, and is selective (median 2 labels backed / query).
+The mechanism is KEEP-ONLY on the confident path: it can only turn a would-be veto into a
+retention of the model's own answer, never override a corroborated answer, so it cannot
+regress on clean generations (the off-manifold veto branch is empty on the val set). No
+extra LLM calls. General: labels are matched by their learned surface forms, the graph is
+built from stored similarities, nothing dataset-specific.
+"""
+
+new_string:
+"""Content-Recovered Commit - disambiguate DEGRADED generations with a discriminative
+content classifier, only where the frontier's heuristic is ambiguous.
+
+Builds on the reasoning-recovery / reciprocal-NN / content-posterior / off-manifold /
+profile-commit / router frontier and keeps ALL of its confident-path behaviour byte-for-byte,
+INCLUDING the frontier's reciprocal-NN off-manifold rescue: the TF-IDF k-NN selection, the
+reliability gate, the standard demo prompt, the pairwise log-odds margin-flip, the content
+off-manifold veto, the Naive-Bayes posterior gate, the reciprocal off-manifold keep, and the
+reasoning-trace recovery. When the model returns a clean, retrieval-corroborated, on-manifold
+answer this system behaves EXACTLY like the frontier. The generation is unchanged.
+
+Novel mechanism vs the frontier: DISCRIMINATIVE RECOVERY of the DEGRADED-generation branches.
+When the model fails to emit a clean single-label answer, the frontier falls back to
+retrieval geometry - it resolves a multi-label HEDGE by nearest-neighbour ORDER and an
+UNUSABLE / off-vocabulary generation by the nearest-neighbour PLURALITY. Those geometry
+tie-breaks ignore what the query actually says. This system consults a one-vs-rest log-odds
+DISCRIMINATIVE classifier (score each class by the sum over the query's content tokens of
+log( P(token present | class) / P(token present | all other classes) ), mined from the
+stored inputs) to break exactly those ambiguities:
+
+  * HEDGE (model named several labels): commit the hedged candidate the discriminative
+    classifier ranks highest for the query, instead of whichever happens to be the nearest
+    neighbour.
+  * UNUSABLE generation: keep the frontier's reasoning-name recovery; then, ONLY when the
+    nearest-neighbour plurality is TIED (no unique winner), break the tie with the
+    discriminative classifier among the tied classes. A UNIQUE plurality winner is left
+    untouched - so a confidently-supported fallback is never overridden.
+
+The change is confined to branches that are empty (hedge) or non-firing (unique-plurality)
+on clean generations, so it cannot regress the val set (its one unusable-generation val case
+has a unique plurality winner and is preserved). It targets the noisier held-out distribution,
+where malformed / hedged generations are more frequent. Leave-one-out over the store: the
+discriminative classifier picks the true class 0.93 vs nearest-plurality 0.60, so it is a far
+better arbiter when a tie must be broken. No extra LLM calls; nothing dataset-specific.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

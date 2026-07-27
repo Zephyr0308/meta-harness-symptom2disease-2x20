@@ -1,0 +1,59 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== inner_loop.py (offline path) ===" && grep -n "offline\|learn_from_batch\|batch_results\|was_correct\|prediction\|predict(" inner_loop.py | head -50
+
+description: Inspect inner_loop offline learning path
+
+--- output ---
+=== inner_loop.py (offline path) ===
+1:"""Inner Loop: Online and offline training with memory systems."""
+56:    - dict: {"was_correct": bool, "metrics": {...}}
+59:        return raw["was_correct"], raw.get("metrics", {})
+63:def compute_micro_f1(predictions: list[dict]) -> float:
+64:    """Compute Micro-F1 from predictions with tp/fp/fn metrics.
+66:    Sums tp/fp/fn across all predictions that have them, computes global F1.
+71:    for p in predictions:
+88:    """Build result dict from predictions, including micro_f1/avg_f1 when available."""
+89:    correct = sum(1 for p in preds if p["was_correct"])
+95:    # Compute rich metrics if any prediction has them
+108:def _run_offline_loop(
+121:    """Run offline training: train with ground truth visible, then evaluate.
+123:    In offline mode:
+124:    1. Train phase: batch examples → learn_from_batch, multiple epochs
+145:            # Create batch_results with ground truth as "prediction"
+146:            batch_results = []
+150:                    "prediction": ex["target"],  # Ground truth visible
+152:                    "was_correct": True,
+158:                batch_results.append(r)
+161:            memory.learn_from_batch(batch_results)
+224:        pred, meta = memory.predict(ex["input"])
+259:                    "prediction": pred,
+261:                    "was_correct": ok,
+293:        memory: Memory system to train. Must have thread-safe predict() if batch_size > 1.
+295:        check_answer: Function (prediction, target, **kwargs) -> bool
+297:        max_workers: Max parallel workers for batch predictions
+301:        mode: "online" or "offline"
+303:            - offline: train with ground truth visible, can run multiple epochs
+304:        num_epochs: Number of epochs for offline mode (ignored in online mode)
+305:        val_examples: Validation examples for early stopping in offline mode
+306:        skip_train_eval: Skip final train eval in offline mode (val-only evolve runs)
+308:    if mode == "offline":
+309:        return _run_offline_loop(
+328:        pred, meta = memory.predict(ex["input"])
+348:        # Build batch_results for learn_from_batch
+349:        batch_results = []
+359:                "prediction": pred,
+361:                "was_correct": ok,
+370:            batch_results.append(result)
+390:                        "prediction": pred,
+392:                        "was_correct": ok,
+400:        memory.learn_from_batch(batch_results)
+408:                batch_size=len(batch_results),
+435:            "predictions": [],
+440:        pred, _ = memory.predict(ex["input"])
+449:            "prediction": pred,
+451:            "was_correct": ok,
+467:    correct = sum(1 for r in results if r["was_correct"])
+474:        "predictions": results,
+535:        choices=["online", "offline"],

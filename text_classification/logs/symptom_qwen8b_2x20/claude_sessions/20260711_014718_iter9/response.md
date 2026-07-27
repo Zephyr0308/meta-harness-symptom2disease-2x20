@@ -1,0 +1,48 @@
+I'll start by reading the key state files to understand what's been tried and the current frontier.Let me examine the reports directory, agent files, and the base interface files.Reports exist through iteration 7, but iteration 8 is in the summary without a report. Let me read the key agent files and an existing report for style.Let me examine the training logs and the remaining error cases for the frontier system, plus the exploration base and original base systems.Let me inspect the log structure and the actual validation errors for the frontier systems.The detailed val predictions aren't in the log — only `memory_state` checkpoints. Let me examine the memory.json (the 200 stored training examples) which is my prototyping substrate, plus the exploration base and original base.Let me read the exploration base (self_verification) and the simplest base (similarity_retrieval), plus iteration 6 report for style.I now have a thorough understanding of the evolution. Let me note the key findings before prototyping:
+
+**Winning lineage (all TF-IDF k-NN + flat demos + JSON commit prompt):** similarity(82) → guarded_commit(84) → corroboration_gated(86) → reliability_router(90) → pairwise_runoff(90, tied).
+
+**What consistently FAILED:** retrieval-scoring kernels (BM25, char-ngram, MMR, boilerplate-strip), prompt-architecture (shortlist, field-guide, consensus-priming, dual-hypothesis), voting/consensus overrides, and second-pass re-asking (pairwise tied, self-verify -2). Reports: "model >> retrieval statistic"; only wins came from **post-generation preservation + noise removal**.
+
+**Untouched axes:** memory curation/content (B), learn-time LLM usage (F) — every system just appends raw examples.
+
+Let me set up prototyping. First check the environment and LLM server.The LLM server is up. `uv` isn't on PATH — let me locate the Python environment.Package imports work with `PYTHONPATH=..`. LLM server is up. Let me set up prototyping. First, **Prototype 1: memory editing** — I'll validate a LOO harness against known stats (top-1 ≈0.70, recall@8 ≈0.89) then test editing variants.Important — **prototyping refuted candidate 1 (memory editing)**: every editing variant *reduced* LOO recall (0.89→0.78) and top-1 (0.70→0.65). The confusable classes are entangled in lexical space, so removing "noise" points strips real true-class exemplars. This confirms the reports' "retrieval-manipulation doesn't help" finding. I'll drop editing.
+
+Let me check whether **representation space** has any headroom at all before committing to the LLM-profile exploration.Another key finding: representation changes (content-words, char-ngrams) *do* improve LOO retrieval (recall 0.89→0.93, top1 0.70→0.765) — **but** history shows `subword_ngram` (better ranking, same demos) still regressed to 80, and `dense_symptom` (payload strip) to 80. So better neighbours ≠ better accuracy: the model is not retrieval-bottlenecked. Both my initial retrieval-based ideas are low-EV.
+
+Let me understand the offline training protocol — whether `learn_from_batch` sees the system's own predictions (enables a confusion-profiling mechanism).Critical insight from `inner_loop.py`: in **offline mode**, `learn_from_batch` only ever receives `prediction = ground_truth, was_correct = True` — the system **never sees its own errors** during training. So confusion-profiling from real predictions is impossible; learn-time can only use `(input, target)` pairs. Also, during evolve runs `skip_train_eval=True`, so `predict()` only runs on the 50 val examples (twice). Extra LLM calls per predict are affordable.
+
+The LLM server is live, so I can do **real LLM-based prototyping via LOO**. Let me check the LLM constructor interface.The LLM caches (deterministic, temp=0), so I can prototype cheaply against the live server. Let me build a **LOO prototype harness** testing the frontier router vs my two candidate mechanisms on held-out train examples (memory = first 160, probes = last 40).The LLM prototype is running against the live server. Let me wait for it to complete.The prototype completed. Let me read its output.The output file is empty — likely the `grep`/pipe swallowed it or the script hit an error. Let me kill the stuck monitor and re-run directly to a file with unbuffered output.Excellent — real signal from 40 held-out probes:
+- **Baseline router: 29/40 (72.5%)**
+- **A (tail-coverage medoids): 30/40 (75.0%)** — fixed a "common cold" tail case (base said bronchial asthma), broke nothing.
+- **B (knowledge-reconcile): 28/40 (70.0%)** — refuted: on the reliable path the demo answer D is reliably right and the knowledge answer K is off-manifold/wrong; the one switch was a loss. **Drop B.**
+
+**Candidate A (coverage on the tail) is validated.** Variant B confirmed the frontier's "trust the demo answer on the reliable path." Now let me prototype an exploration on a *different regime* — an unbiased coverage-panel **second opinion** on contested reliable cases (distinct from the refuted focused runoff / introspection).`_find_rival` is on pairwise, not the router. Let me inline it and re-run.**Both mechanisms validated on held-out probes:**
+- **Coverage-on-tail: +1** (fixed a "common cold" case, broke nothing).
+- **Coverage second-opinion on contested reliable cases: 11/12 vs base 10/12** — the one flip was a *win* (D=dengue sup1 → rival malaria sup7, unbiased panel independently confirmed malaria=correct). Conservative: flips only when an unbiased panel confirms the rival. Different regime + mechanism from pairwise_runoff's focused re-ask (which tied).
+
+Two coherent, novel, prototype-validated candidates on the frontier's two weakest regimes. Let me first write the missing **iteration 8 report** (Step 0), then implement.Now let me copy the frontier router as the base for both candidates.Now let me implement **candidate 1: `coverage_anchored_tail`**. First the docstring and class name:Now I'll make the edits to `coverage_anchored_tail.py`:Now rename the class and add coverage-panel state:Now add the medoid/coverage-panel builder and hook it into index building:Now modify the tail branch in `predict` to use the coverage panel:Update `set_state` to reset the coverage cache:Let me validate candidate 1 imports, then implement candidate 2.Candidate 1 imports cleanly. Now **candidate 2: `coverage_arbitrated_commit`** — docstring first:Now add the coverage builder and hook it into `_build_index` (same medoid logic):Now add the rival-finder and the second-opinion arbitration. First insert `_find_rival`:Update `set_state` to reset the coverage cache:Validate both imports, then run an end-to-end smoke test on real held-out inputs to confirm routing/arbitration fire correctly:Both systems work end-to-end and exactly as designed:
+- **`coverage_anchored_tail`**: 22-class coverage panel built; tail case (UTI) routed via `coverage` → correct. Reliable path byte-identical. State round-trips.
+- **`coverage_arbitrated_commit`**: arbitration fires correctly — the `coverage-flip` on the malaria case (rival independently confirmed by the unbiased panel) = **correct win**; other contested cases conservatively kept D; tail untouched (`no_demos`). 9/12 vs candidate-1's 8/12 (the malaria flip).
+
+Both pass self-critique: `learn_from_batch` is unchanged, but each `predict` adds a genuinely new mechanism (medoid coverage-panel grounding; independent cross-view agreement arbitration) — not parameter variants. Let me clean up prototypes and run final validation.Both validate and expose exactly one discoverable `MemorySystem` subclass. Now let me write `pending_eval.json`:Let me do a final self-critique re-read: verify no leftover base-class references and the key logic is intact in both files.All complete. The only "Router" strings are in descriptive docstrings (referring to the base system); all code identifiers use the new class names, and both mechanisms' logic is intact.
+
+## Summary — Iteration 9
+
+**Step 0:** Wrote the missing `reports/iteration_8.md` (pairwise_runoff tie / self_verification −2).
+
+**Step 1 — Analysis:** The winning lineage is TF-IDF k-NN + flat demos + JSON commit, refined by *post-generation preservation* (snap→corroborate) and *noise removal* (reliability router, the one big win, 86→90). History strongly shows retrieval-scoring, prompt-architecture, voting, and same-neighbourhood re-asking all tie-or-regress ("model >> retrieval statistic").
+
+**Step 2 — Prototyping (killed 2 ideas, kept 2):**
+- ❌ *Memory editing* (Wilson/agreement down-weighting): LOO recall dropped 0.89→0.78 — confusable classes are entangled; removing "noise" strips real signal.
+- ❌ *Knowledge-reconciliation on the reliable path*: 28/40 vs 29/40 — the demo answer is reliably better than the knowledge answer; the one switch lost.
+- ✅ *Coverage-on-tail*: 29→30/40, fixed a tail case, broke none.
+- ✅ *Unbiased coverage second-opinion on contested cases*: contested 10→11/12; the single flip was a win (dengue→malaria, independently confirmed).
+
+**Step 3 — Implemented 2 systems** (both built on `retrieval_reliability_router`, reliable path preserved, general, no dataset hints), validated imports + end-to-end smoke test + state round-trip.
+
+**Step 4:** Wrote `pending_eval.json` (iteration 9).
+
+Both candidates share a validated new tool — **unbiased class-balanced medoid coverage panels** — applied to the frontier's two weakest regimes via genuinely different mechanisms: (1) as primary grounding on the low-signal tail, (2) as an independent second-opinion arbiter that flips a contested answer only when two independent evidence structures agree.
+
+CANDIDATES: coverage_anchored_tail, coverage_arbitrated_commit

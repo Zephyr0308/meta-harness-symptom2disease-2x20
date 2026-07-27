@@ -1,0 +1,25 @@
+Bash
+
+command:
+export TCACHE="/c<LOCAL_USER>/.cache/text-classification/litellm"; python -c "
+import json, glob, os
+files=sorted(glob.glob(os.path.join(os.environ['TCACHE'],'*.json')))
+print('n files', len(files))
+d=json.load(open(files[0],encoding='utf-8'))
+print('KEYS:', list(d.keys()))
+c=d.get('content','')
+print('content len', len(c))
+print(c[:1000])
+"
+
+description: Read cache file via env var
+
+--- output ---
+n files 9561
+KEYS: ['content', 'input_tokens', 'output_tokens', 'cost']
+content len 743
+<think>
+
+</think>
+
+{"reasoning": "The patient's symptoms include intense heat, excessive sweating, vomiting, chills, severe skin itching, headache, and muscle aches. These symptoms closely match the descriptions provided under the 'malaria' candidate. Malaria is characterized by high fever, chills, sweating, headache, muscle aches, and sometimes nausea and vomiting. The presence of severe itching is also noted in some malaria cases, particularly in certain strains or as a secondary symptom. None of the other candidates, such as dengue or jaundice, consistently include all these symptoms, especially the combination of intense heat, sweating, and severe itching. The symptoms align most closely with malaria.", "final_answer": "malaria"}

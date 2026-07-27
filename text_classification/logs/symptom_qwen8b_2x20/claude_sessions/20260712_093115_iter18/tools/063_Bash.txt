@@ -1,0 +1,71 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+python - <<'PY'
+import json
+pending = {
+  "iteration": 18,
+  "candidates": [
+    {
+      "name": "global_content_fallback",
+      "file": "agents/global_content_fallback.py",
+      "hypothesis": ("The frontier resolves its degraded commit branches (off-manifold veto, hedge, "
+        "unusable generation) with retrieval-only heuristics capped at nearest-neighbour 0.70 / "
+        "plurality 0.65, while the SAME query's GLOBAL Bernoulli-NB content posterior scored over ALL "
+        "classes (not just the neighbourhood the frontier restricts to) picks the true class 0.805 "
+        "overall, 0.557 vs 0.30 on plurality-wrong cases, and holds it in its top-3 for 0.64 of "
+        "off-manifold cases (LOO over the 200-store); alternate retrievers (PRF, per-class-nearest, "
+        "char-ngram) recover <0.10 of off-manifold true classes. Replacing those retrieval-only "
+        "degraded-branch choices with the global content oracle - off-manifold RESCUE (keep a "
+        "confident uncorroborated answer if it is content top-3), a content-best supported veto/"
+        "fallback TARGET, and the unusable-tail fallback - improves commit accuracy on the noisier "
+        "held-out set while keeping generation byte-identical and every confident-path flip untouched "
+        "(degraded branches fire ~0 on clean val, so val cannot regress). Refuted if val < 96.0 "
+        "(reasoning_recovery_commit frontier)."),
+      "axis": "exploitation",
+      "base_system": "reasoning_recovery_commit (router + demos + margin/off-manifold/NB gates + reasoning recovery)",
+      "components": ["global-content-classifier","bernoulli-nb","all-class-scoring","off-manifold-rescue",
+        "content-best-fallback-target","degraded-branch-oracle","generation-unchanged","no-extra-llm"]
+    },
+    {
+      "name": "calibrated_content_override",
+      "file": "agents/calibrated_content_override.py",
+      "hypothesis": ("A GLOBAL DISCRIMINATIVE one-vs-rest log-odds content classifier is the single "
+        "strongest store signal (LOO top-1 0.83 vs generative-NB 0.805, k-NN plurality 0.65; it wins "
+        "0.62 vs 0.23 where the two content families disagree) and its top1-top2 margin normalised by "
+        "query content-token count is near-perfectly calibrated: margin>=0.11 -> 1.00 LOO accuracy "
+        "(top-30% of cases), and the override subset (margin>=0.12 AND winning class retrieval-"
+        "supported) is 1.00 accurate on 57/200 store cases. Letting this classifier OVERRIDE the "
+        "model's confident on-manifold answer - only in that ~1.0-precision regime, toward a "
+        "retrieval-supported class, running LAST after every proven gate declines - corrects confident "
+        "model errors the frontier's local support-ordered generative gates miss, betting the "
+        "calibrated regime transfers off the store. First system where CALIBRATION (not support "
+        "ordering) licenses overriding the model; generation byte-identical, no extra LLM calls. "
+        "Refuted if val < 96.0 (frontier)."),
+      "axis": "exploration",
+      "base_system": "reasoning_recovery_commit (adds a 3rd commit gate after profile-flip + posterior-flip)",
+      "components": ["discriminative-classifier","one-vs-rest-logodds","nbsvm-style","confidence-calibration",
+        "normalized-margin-gate","selective-prediction","calibrated-override","all-class-scoring","generation-unchanged"]
+    }
+  ]
+}
+path = r"logs/symptom_qwen8b_2x20/pending_eval.json"
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(pending, f, indent=2)
+# verify round-trip
+back = json.load(open(path, encoding="utf-8"))
+assert back["iteration"] == 18 and len(back["candidates"]) == 2
+print("pending_eval.json written and validated:")
+print(" iteration:", back["iteration"])
+for c in back["candidates"]:
+    print(f"  - {c['name']} [{c['axis']}] file={c['file']}")
+PY
+
+description: Write and validate pending_eval.json
+
+--- output ---
+pending_eval.json written and validated:
+ iteration: 18
+  - global_content_fallback [exploitation] file=agents/global_content_fallback.py
+  - calibrated_content_override [exploration] file=agents/calibrated_content_override.py

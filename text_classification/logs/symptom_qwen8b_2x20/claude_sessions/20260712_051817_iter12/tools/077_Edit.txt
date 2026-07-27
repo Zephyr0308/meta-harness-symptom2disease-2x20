@@ -1,0 +1,67 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+            # --- discriminative-vocabulary commit gate (the new mechanism) -----
+            # Only when the frontier produced a genuine on-manifold model answer
+            # ("model"); leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+        else:
+
+new_string:
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        # Distil the keyword library once, on the first prediction (the store is
+        # complete by then in offline mode). Cheap: <= max_pairs LLM calls total.
+        if self._keywords_built_n != len(self.examples) and self.examples:
+            self._build_keywords()
+        neighbors, sims = self._retrieve(input)
+        gate_info: dict[str, Any] | None = None
+        kw_info: dict[str, Any] | None = None
+        if self._is_reliable(neighbors, sims):
+            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(neighbors), input=input
+            )
+            response = self.call_llm(prompt)
+            raw = extract_json_field(response, "final_answer")
+            final, mode = self._resolve(raw, neighbors)
+            route = "demos"
+            # --- discriminative-vocabulary commit gate (the frontier's log-odds gate)
+            # Only when the frontier produced a genuine on-manifold model answer
+            # ("model"); leave hedge/veto/fallback repairs to the trusted commit layer.
+            if mode == "model":
+                flipped, gate_info = self._profile_gate(final, neighbors, input)
+                if gate_info is not None:
+                    final = flipped
+                    mode = "profile-flip"
+                else:
+                    # --- distilled-keyword commit gate (the new mechanism) ---------
+                    # Additive: only fires where the log-odds gate did NOT, and only
+                    # toward a store-corroborated rival of a mined confusable pair.
+                    flipped, kw_info = self._keyword_gate(final, neighbors, input)
+                    if kw_info is not None:
+                        final = flipped
+                        mode = "keyword-flip"
+        else:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,98 @@
+Bash
+
+command:
+cat > /tmp/proto_mech.py << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+
+d=json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json"))
+ex=d['examples']; texts=[e['input'] for e in ex]; labs=[e['target'] for e in ex]; N=len(ex)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+def build(texts):
+    toks=[tok(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w: math.log((n+1)/(df[w]+1))+1.0 for w in df}; vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nm=np.linalg.norm(mat[r]);  mat[r]/= (nm if nm>0 else 1)
+    return mat
+mat=build(texts); S=mat@mat.T; np.fill_diagonal(S,-1e9)
+
+# --- CANDIDATE 1 proxy: shortlist recall (can a stage-1 narrow to a small set that contains truth?) ---
+print("=== SHORTLIST RECALL (upper bound for two-stage) ===")
+for m in [2,3,4,5]:
+    # distinct classes among top-8 nearest, ranked by summed similarity, take top-m classes
+    hit_vote=0; hit_distinct=0
+    for i in range(N):
+        order=np.argsort(-S[i])[:8]
+        score=defaultdict(float)
+        for j in order: score[labs[j]]+=max(0.0,float(S[i][j]))
+        topm=[c for c,_ in sorted(score.items(),key=lambda x:-x[1])[:m]]
+        if labs[i] in topm: hit_vote+=1
+        # distinct classes in a wider pool of 15
+        order2=np.argsort(-S[i])[:15]
+        distinct=[]
+        for j in order2:
+            if labs[j] not in distinct: distinct.append(labs[j])
+        if labs[i] in distinct[:m]: hit_distinct+=1
+    print(f"  top-{m} classes: vote-recall={hit_vote/N:.3f}  distinct@pool15-recall={hit_distinct/N:.3f}")
+
+# --- CANDIDATE 2 proxy: ensemble of diverse retrieval views ---
+print("\n=== ENSEMBLE VIEWS: does union of views raise class-coverage recall? ===")
+def view_topk(i,k): return list(np.argsort(-S[i])[:k])
+def view_classcover(i, per_class=1, pool=30):
+    # 1 best exemplar per class over top-`pool` neighbors, then nearest-first
+    order=np.argsort(-S[i])[:pool]; seen={}; out=[]
+    for j in order:
+        l=labs[j]
+        if seen.get(l,0)<per_class:
+            out.append(j); seen[l]=seen.get(l,0)+1
+    return out[:10]
+def knn_pred(idxs,i):
+    score=defaultdict(float)
+    for j in idxs: score[labs[j]]+=max(0.0,float(S[i][j]))
+    return max(score,key=score.get)
+single=0; ens_recall=0; ens_vote=0
+for i in range(N):
+    v1=view_topk(i,8); v2=view_classcover(i); v3=view_topk(i,4)
+    # single view (frontier proxy)
+    if knn_pred(v1,i)==labs[i]: single+=1
+    # union recall
+    shown=set(labs[j] for v in (v1,v2,v3) for j in v)
+    if labs[i] in shown: ens_recall+=1
+    # majority vote across views (proxy for LLM self-consistency)
+    votes=Counter(knn_pred(v,i) for v in (v1,v2,v3))
+    if votes.most_common(1)[0][0]==labs[i]: ens_vote+=1
+print(f"  single-view KNN acc      = {single/N:.3f}")
+print(f"  3-view UNION class-recall= {ens_recall/N:.3f}   (vs top8 recall 0.89)")
+print(f"  3-view KNN-vote acc      = {ens_vote/N:.3f}")
+
+print("\n=== class-cover view: distinct classes shown & recall ===")
+rec=0; ncls=[]
+for i in range(N):
+    v=view_classcover(i); shown=[labs[j] for j in v]; ncls.append(len(set(shown)))
+    if labs[i] in shown: rec+=1
+print(f"  class-cover recall={rec/N:.3f}  avg distinct classes shown={np.mean(ncls):.1f}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python /tmp/proto_mech.py
+
+description: Prototype shortlist recall and ensemble-view coverage
+
+--- output ---
+=== SHORTLIST RECALL (upper bound for two-stage) ===
+  top-2 classes: vote-recall=0.775  distinct@pool15-recall=0.795
+  top-3 classes: vote-recall=0.810  distinct@pool15-recall=0.840
+  top-4 classes: vote-recall=0.860  distinct@pool15-recall=0.860
+  top-5 classes: vote-recall=0.875  distinct@pool15-recall=0.880
+
+=== ENSEMBLE VIEWS: does union of views raise class-coverage recall? ===
+  single-view KNN acc      = 0.645
+  3-view UNION class-recall= 0.945   (vs top8 recall 0.89)
+  3-view KNN-vote acc      = 0.700
+
+=== class-cover view: distinct classes shown & recall ===
+  class-cover recall=0.945  avg distinct classes shown=9.9

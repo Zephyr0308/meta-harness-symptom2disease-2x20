@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; cat guarded_commit_retrieval/qwen3-8b/log.jsonl | python -c "
+import sys,json
+lines=[json.loads(l) for l in sys.stdin]
+tb=[d for d in lines if d.get('type')=='train_batch']
+ve=[d for d in lines if d.get('type')=='val_epoch']
+print('train_batch KEYS:', list(tb[0].keys()))
+print('train_batch[0]:', json.dumps(tb[0], indent=1)[:1500])
+print()
+print('val_epoch KEYS:', list(ve[0].keys()))
+"
+
+description: Inspect train_batch and val_epoch structure
+
+--- output ---
+train_batch KEYS: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+train_batch[0]: {
+ "type": "train_batch",
+ "t": 0.0,
+ "step": 0,
+ "epoch": 0,
+ "batch_size": 1,
+ "train_ms": 0
+}
+
+val_epoch KEYS: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']

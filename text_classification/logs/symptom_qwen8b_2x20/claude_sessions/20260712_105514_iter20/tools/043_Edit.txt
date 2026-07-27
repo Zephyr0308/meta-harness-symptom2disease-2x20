@@ -1,0 +1,67 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+class ReciprocalNNCommit(MemorySystem):
+    """Router frontier + reasoning recovery + reciprocal (mutual-NN) off-manifold rescue."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        nb_alpha: float = 1.0,
+        nb_min_abs: float = 3.0,
+        nb_per_token_margin: float = 0.15,
+        recip_m: int = 8,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reciprocal-NN rescue (the new mechanism). recip_m = the neighbourhood size that
+        # defines each stored case's local radius: a label is reciprocally corroborated for
+        # a query when a stored case of that label would rank the query within its own top-m.
+        # 8 mirrors k; chosen on the store's leave-one-out graph (7/22 off-manifold recovery,
+        # median 2 labels backed / query). Larger m loosens the mutual-neighbour test.
+        self.recip_m = recip_m
+        # m-th neighbour similarity per stored case (the local radius), rebuilt with _mat.
+        self._nn_thresh: np.ndarray | None = None
+
+new_string:
+class DiscriminativeRescueCommit(MemorySystem):
+    """Router frontier + reasoning recovery + discriminative log-odds off-manifold rescue."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        nb_alpha: float = 1.0,
+        nb_min_abs: float = 3.0,
+        nb_per_token_margin: float = 0.15,
+        disc_top: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Discriminative-rescue (the new mechanism). disc_top = keep a confident
+        # off-manifold answer A when the one-vs-rest log-odds classifier ranks A among its
+        # top `disc_top` classes for the query. 2 chosen on the store's leave-one-out
+        # off-manifold audit (18/22 recovery at ~1.2 wrong classes backed / case; top-1
+        # gives 15/22 at ~0.3 wrong). Larger disc_top loosens the class-supervised keep.
+        self.disc_top = disc_top
+        # Total per-token document frequency across ALL classes (the denominator of the
+        # one-vs-rest log-odds), rebuilt with the per-class profiles in _ensure_profiles.
+        self._tot_df: Counter = Counter()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

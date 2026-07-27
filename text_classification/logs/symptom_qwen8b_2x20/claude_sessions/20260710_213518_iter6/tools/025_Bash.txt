@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -rn "expert medical diagnostician\|DIAGNOSIS\|Possible diagnoses\|Patient Symptoms" data/symptom_diagnosis/*.py loaders.py 2>/dev/null | head; echo "=== search whole repo for template ==="; grep -rln "expert medical diagnostician" --include=*.py . | head
+
+description: Find where the symptom prompt template lives
+
+--- output ---
+=== search whole repo for template ===
+./data/loaders.py

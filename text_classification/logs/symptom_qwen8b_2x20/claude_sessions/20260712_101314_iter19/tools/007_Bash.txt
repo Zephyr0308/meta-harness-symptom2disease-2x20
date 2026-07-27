@@ -1,0 +1,37 @@
+Bash
+
+command:
+echo "=== REPORTS ===" && ls -la logs/symptom_qwen8b_2x20/reports/ 2>/dev/null && echo "=== RUN DIR ===" && ls logs/symptom_qwen8b_2x20/
+
+description: List reports and run directory
+
+--- output ---
+=== REPORTS ===
+total 76
+drwxr-xr-x 1 fader 197609    0 Jul 12 17:30 .
+drwxr-xr-x 1 fader 197609    0 Jul 12 17:33 ..
+-rw-r--r-- 1 fader 197609 1447 Jul 11 02:52 iteration_1.md
+-rw-r--r-- 1 fader 197609 1993 Jul 11 10:58 iteration_10.md
+-rw-r--r-- 1 fader 197609 1928 Jul 12 13:07 iteration_11.md
+-rw-r--r-- 1 fader 197609 1691 Jul 12 13:51 iteration_12.md
+-rw-r--r-- 1 fader 197609 1738 Jul 12 15:19 iteration_13.md
+-rw-r--r-- 1 fader 197609 1891 Jul 12 15:37 iteration_14.md
+-rw-r--r-- 1 fader 197609 1932 Jul 12 16:18 iteration_15.md
+-rw-r--r-- 1 fader 197609 2056 Jul 12 16:43 iteration_16.md
+-rw-r--r-- 1 fader 197609 1921 Jul 12 17:30 iteration_17.md
+-rw-r--r-- 1 fader 197609 1616 Jul 11 03:16 iteration_2.md
+-rw-r--r-- 1 fader 197609 1611 Jul 11 04:26 iteration_3.md
+-rw-r--r-- 1 fader 197609 1674 Jul 11 04:57 iteration_4.md
+-rw-r--r-- 1 fader 197609 1558 Jul 11 05:33 iteration_5.md
+-rw-r--r-- 1 fader 197609 1743 Jul 11 08:26 iteration_6.md
+-rw-r--r-- 1 fader 197609 1958 Jul 11 08:55 iteration_7.md
+-rw-r--r-- 1 fader 197609 1764 Jul 11 09:41 iteration_8.md
+-rw-r--r-- 1 fader 197609 1850 Jul 11 09:58 iteration_9.md
+=== RUN DIR ===
+Symptom2Disease
+claude_probe
+claude_sessions
+evolution_summary.jsonl
+frontier_val.json
+reports
+summary.json

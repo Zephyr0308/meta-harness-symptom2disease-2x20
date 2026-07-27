@@ -1,0 +1,61 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; cat > /tmp/verify.py << 'PYEOF'
+import sys, types, json, importlib.util, os
+from collections import Counter
+ROOT=r"<LOCAL_REPO>\reference_examples"; PKG="text_classification"
+pkg=types.ModuleType(PKG); pkg.__path__=[os.path.join(ROOT,PKG)]; sys.modules[PKG]=pkg
+llm=types.ModuleType(PKG+".llm")
+class LLMCallable:
+    def __call__(self,p,**k): return ""
+llm.LLMCallable=LLMCallable; sys.modules[PKG+".llm"]=llm
+spec=importlib.util.spec_from_file_location(PKG+".memory_system", os.path.join(ROOT,PKG,"memory_system.py"))
+ms=importlib.util.module_from_spec(spec); sys.modules[PKG+".memory_system"]=ms; spec.loader.exec_module(ms)
+ag=types.ModuleType(PKG+".agents"); ag.__path__=[os.path.join(ROOT,PKG,"agents")]; sys.modules[PKG+".agents"]=ag
+def load(mn):
+    s=importlib.util.spec_from_file_location(PKG+".agents."+mn, os.path.join(ROOT,PKG,"agents",mn+".py"))
+    m=importlib.util.module_from_spec(s); sys.modules[PKG+".agents."+mn]=m; s.loader.exec_module(m); return m
+class Fake:
+    def __call__(self,p,**k): return "{}"
+mem=json.load(open(os.path.join(ROOT,PKG,"logs","symptom_qwen8b_2x20","Symptom2Disease","retrieval_reliability_router","qwen3-8b","memory.json")))
+ex=mem["examples"]; batch=[{"input":e["input"],"ground_truth":e["target"]} for e in ex]
+
+R=load("retrieval_reliability_router").RetrievalReliabilityRouter(Fake())
+T=load("discriminative_term_retrieval").DiscriminativeTermRetrieval(Fake())
+O=load("discriminative_overlap_retrieval").DiscriminativeOverlapRetrieval(Fake())
+for s in (R,T,O): s.learn_from_batch(batch)
+
+route_match=0; term_demo_diff=0; ovl_demo_diff=0; reliable=0
+term_top_correct=0; ovl_top_correct=0; base_top_correct=0; n=len(ex)
+for e in ex:
+    q=e["input"]; gt=e["target"]
+    rn,rs=R._retrieve(q); r_ok=R._is_reliable(rn,rs)
+    tn,ts=T._retrieve(q); t_ok=T._is_reliable(tn,ts)
+    on,os_=O._retrieve(q); o_ok=O._is_reliable(on,os_)
+    if r_ok==t_ok==o_ok: route_match+=1
+    if r_ok:
+        reliable+=1
+        rdemo=[x["target"] for x in rn]
+        tdemo=[x["target"] for x in T._retrieve_disc(q)]
+        odemo=[x["target"] for x in O._retrieve_disc(q)]
+        if rdemo!=tdemo: term_demo_diff+=1
+        if rdemo!=odemo: ovl_demo_diff+=1
+        # NOTE: self is in store (LOO-contaminated) -> top will trivially match; skip acc here
+print(f"stored cases N={n}")
+print(f"routing identical (router==term==overlap): {route_match}/{n}  [must be {n}]")
+print(f"reliable-path cases: {reliable}")
+print(f"  term  demos differ from baseline on {term_demo_diff}/{reliable} reliable cases")
+print(f"  overlap demos differ from baseline on {ovl_demo_diff}/{reliable} reliable cases")
+PYEOF
+python /tmp/verify.py 2>&1 | tail -12
+
+description: Verify identical routing and active demo differences vs frontier
+
+--- output ---
+stored cases N=200
+routing identical (router==term==overlap): 200/200  [must be 200]
+reliable-path cases: 200
+  term  demos differ from baseline on 189/200 reliable cases
+  overlap demos differ from baseline on 191/200 reliable cases
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

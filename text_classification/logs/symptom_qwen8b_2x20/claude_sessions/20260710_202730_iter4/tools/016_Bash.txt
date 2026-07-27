@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== VAL_EPOCH STRUCTURE ===" && cat logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl | python -c "
+import json,sys
+rows=[json.loads(l) for l in sys.stdin]
+ve=[d for d in rows if d.get('type')=='val_epoch']
+d=ve[0]
+print('val_epoch KEYS:', list(d.keys()))
+for k,v in d.items():
+    if k=='results' or isinstance(v,list):
+        print(f'--- {k} --- (list len {len(v) if isinstance(v,list) else \"?\"})')
+        if isinstance(v,list) and v:
+            print('  item0 keys:', list(v[0].keys()) if isinstance(v[0],dict) else type(v[0]))
+    else:
+        print(f'{k}: {repr(str(v)[:200])}')
+"
+
+description: Inspect val_epoch entry structure
+
+--- output ---
+=== VAL_EPOCH STRUCTURE ===
+val_epoch KEYS: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+type: 'val_epoch'
+t: '642.57'
+epoch: '0'
+val_acc: '0.82'
+val_correct: '41'
+val_total: '50'

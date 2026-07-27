@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+echo "=== constants: MCE_DATA_PATH, tasks ==="
+grep -nE "MCE_DATA_PATH|Symptom2Disease|MCE_TASKS" data/constants.py | head
+echo "=== inner_loop: llm callable / system prompt / temperature ==="
+grep -nE "system_prompt|temperature|def .*llm|LLMClient|generate|kwargs|\.predict\(" inner_loop.py | head -40
+
+description: Read evaluator, constants, and inner_loop LLM setup
+
+--- output ---
+=== constants: MCE_DATA_PATH, tasks ===
+5:MCE_TASKS = ["FiNER", "USPTO", "Symptom2Disease", "LawBench", "AEGIS"]
+6:MCE_DATA_PATH = str(Path(__file__).resolve().parent)
+10:    "Symptom2Disease": {"train": 200, "val": 50, "test": 212},
+236:ALL_TASKS = MCE_TASKS + TRANSFER_TASKS
+=== inner_loop: llm callable / system prompt / temperature ===
+43:def _get_eval_kwargs(ex: dict[str, Any]) -> dict[str, Any]:
+44:    """Extract evaluation kwargs from example, handling raw_input -> input_nums mapping."""
+45:    kwargs = {k: v for k, v in ex.items() if k not in ("input", "target")}
+47:        kwargs["input_nums"] = ex["raw_input"]
+48:    return kwargs
+224:        pred, meta = memory.predict(ex["input"])
+226:        raw = check_answer(pred, ex["target"], **_get_eval_kwargs(ex))
+295:        check_answer: Function (prediction, target, **kwargs) -> bool
+328:        pred, meta = memory.predict(ex["input"])
+353:            raw = check_answer(pred, tgt, **_get_eval_kwargs(ex))
+440:        pred, _ = memory.predict(ex["input"])
+446:        raw = check_answer(pred, ex["target"], **_get_eval_kwargs(ex))
+479:def load_memory_system(path: str, llm) -> MemorySystem:
+485:    - 'no_memory' (searches built-in and generated agents)
+554:        "--temperature",
+557:        help="LLM temperature (overrides model default)",
+664:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)

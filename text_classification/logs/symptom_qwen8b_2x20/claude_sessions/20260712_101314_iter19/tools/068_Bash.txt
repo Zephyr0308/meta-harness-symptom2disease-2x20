@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat >> _validate.py << 'PYEOF'
+
+print("\n=== mechanism-active sanity: backing-set sizes on val queries ===")
+mod1=importlib.import_module("text_classification.agents.reciprocal_nn_commit")
+s1=mod1.ReciprocalNNCommit(Rr()); s1.set_state(state)
+mod2=importlib.import_module("text_classification.agents.crossview_consensus_commit")
+s2=mod2.CrossViewConsensusCommit(Rr()); s2.set_state(state)
+import numpy as np
+r_sizes=[len(s1._reciprocal_backs(ex["input"])) for ex in val]
+c_sizes=[len(s2._consensus_backs(ex["input"])) for ex in val]
+print(f"reciprocal backs: mean={np.mean(r_sizes):.2f} nonempty={sum(1 for x in r_sizes if x>0)}/50 range=[{min(r_sizes)},{max(r_sizes)}]")
+print(f"consensus  backs: mean={np.mean(c_sizes):.2f} nonempty={sum(1 for x in c_sizes if x>0)}/50 range=[{min(c_sizes)},{max(c_sizes)}]")
+# affix learned?
+print("crossview learned affix lens: prefix=%d suffix=%d"%(len(s2._affix[0]),len(s2._affix[1])))
+print("crossview payload sample:", repr(s2._payload(val[0]["input"])[:80]))
+PYEOF
+python _validate.py 2>&1 | tail -6
+
+description: Confirm rescue backing functions compute non-trivial sets
+
+--- output ---
+=== mechanism-active sanity: backing-set sizes on val queries ===
+reciprocal backs: mean=4.80 nonempty=50/50 range=[1,15]
+consensus  backs: mean=3.56 nonempty=50/50 range=[1,11]
+crossview learned affix lens: prefix=639 suffix=52
+crossview payload sample: 'I have been having a lot of pain in my back and neck. I have also been coughing '

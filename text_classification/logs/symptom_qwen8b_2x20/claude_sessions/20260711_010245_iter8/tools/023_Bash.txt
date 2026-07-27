@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n -i "symptom\|diagnosis\|def .*eval\|exact\|normali\|class.*Eval" data/evaluators.py | head -40
+
+description: Find symptom evaluator logic
+
+--- output ---
+58:def eval_finer(prediction: str, target: str) -> bool:
+62:def eval_uspto(prediction: str, target: str) -> dict:
+79:def eval_symptom2disease(prediction: str, target: str) -> bool:
+81:    match = re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]", text, re.I | re.S)
+86:            r"(?:diagnosis|final diagnosis|conclusion)[:：]\s*([^\n]+)", text, re.I
+91:    def normalize(value: str) -> str:
+96:    return normalize(text) == normalize(target)
+99:def eval_lawbench(prediction: str, target: str) -> dict:
+132:def eval_aegis(prediction: str, target: str) -> bool:
+143:def eval_classification(prediction: str, target: str) -> bool:
+144:    def normalize(text: str) -> str:
+150:    return normalize(prediction) == normalize(target)
+153:def get_evaluator(task: str) -> Callable:
+158:        def _eval_uspto(pred: str, target: str, **kwargs) -> dict:
+166:    if task == "Symptom2Disease":
+167:        return lambda pred, target, **kwargs: eval_symptom2disease(pred, target)
+170:        def _eval_lawbench(pred: str, target: str, **kwargs) -> dict:

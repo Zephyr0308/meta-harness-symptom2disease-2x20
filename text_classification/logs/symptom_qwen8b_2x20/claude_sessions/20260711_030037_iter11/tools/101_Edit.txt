@@ -1,0 +1,22 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+    def _mine_confusable_pairs(self) -> list[tuple[str, str]]:
+        """Leave-one-out over the store: pairs of classes that repeatedly CO-DOMINATE a
+        case's own k-NN neighbourhood are treated as look-alikes (data-driven, general)."""
+        self._ensure_index()
+        if self._mat is None:
+            return []
+
+new_string:
+    def _mine_confusable_pairs(self) -> list[tuple[str, str]]:
+        """Leave-one-out over the store: pairs of classes that repeatedly CO-DOMINATE a
+        case's own k-NN neighbourhood are treated as look-alikes (data-driven, general).
+        Assumes the TF-IDF index is already built (caller ensures it outside the lock)."""
+        if self._mat is None:
+            return []
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

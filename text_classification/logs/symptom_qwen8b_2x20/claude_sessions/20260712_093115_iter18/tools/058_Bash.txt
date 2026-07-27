@@ -1,0 +1,74 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+sed -n '47,90p' benchmark.py
+echo "=== inner_loop load (505-522) ==="
+sed -n '505,522p' inner_loop.py
+
+description: Inspect discovery and loader details
+
+--- output ---
+def discover_all_memory_systems() -> list[tuple[str, str]]:
+    """Auto-discover all memory system .py files on disk."""
+    base = Path(__file__).parent
+    systems = []
+    for f in sorted((base / "agents").glob("*.py")):
+        name = f.stem
+        if name in _SKIP_MEMORY_FILES:
+            continue
+        systems.append((name, f"agents/{name}.py"))
+    return systems
+
+
+def get_dataset_sizes(dataset: str) -> tuple[int, int, int]:
+    """Return (num_train, num_val, num_test) for a dataset, applying overrides."""
+    o = _DS_OVERRIDES.get(dataset, {})
+    return (
+        o.get("num_train", _DS_DEFAULTS["num_train"]),
+        o.get("num_val", _DS_DEFAULTS["num_val"]),
+        o.get("num_test", _DS_DEFAULTS["num_test"]),
+    )
+
+
+def _sanitize_filename(desc: str) -> str:
+    return re.sub(r"[^\w\-.]", "_", desc)
+
+
+def _print_failure(desc: str, log_path: Path) -> None:
+    print(f"\nFAILED: {desc}")
+    print(f"Log: {log_path}")
+    try:
+        lines = log_path.read_text().strip().split("\n")
+    except OSError:
+        return
+    for line in lines[-8:]:
+        print(f"  {line[:120]}")
+
+
+async def _run_with_retries(
+    cmd: list[str],
+    log_path: Path,
+    max_retries: int = 2,
+    timeout: float = 7200,
+) -> bool:
+    run_cmd, run_env = _prepare_subprocess(cmd)
+=== inner_loop load (505-522) ===
+    import importlib
+    import inspect
+
+    # Handle short names (without directory)
+    if "/" not in path and not path.endswith(".py"):
+        try:
+            return load_memory_system(f"agents/{path}.py", llm)
+        except (ModuleNotFoundError, ValueError):
+            raise ValueError(f"Memory system '{path}' not found in agents") from None
+
+    module_path = path.replace("/", ".").replace(".py", "")
+    module = importlib.import_module(f".{module_path}", package="text_classification")
+
+    for _, obj in inspect.getmembers(module, inspect.isclass):
+        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+            return obj(llm=llm)
+
+    raise ValueError(f"No MemorySystem subclass found in {path}")

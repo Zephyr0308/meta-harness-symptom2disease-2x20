@@ -1,0 +1,9 @@
+Bash
+
+command:
+find /c<LOCAL_USER>/AppData/Local -maxdepth 3 -iname "uv.exe" 2>/dev/null | head; find /c<LOCAL_USER>/AppData/Roaming -maxdepth 3 -iname "uv.exe" 2>/dev/null | head; find /c/ProgramData -maxdepth 4 -iname "uv.exe" 2>/dev/null | head; echo "=== scoop/winget shims ==="; ls "<LOCAL_USER>\scoop\shims" 2>/dev/null | grep -i uv; find /c<LOCAL_USER> -maxdepth 3 -name "pyvenv.cfg" 2>/dev/null | head
+
+
+--- output ---
+=== scoop/winget shims ===
+/c<LOCAL_USER>/hf-cuda/pyvenv.cfg

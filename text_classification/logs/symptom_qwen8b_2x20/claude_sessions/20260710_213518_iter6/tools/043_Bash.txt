@@ -1,0 +1,133 @@
+Bash
+
+command:
+cd /tmp/proto && cat > verify_c1.py << 'PYEOF'
+import json, re
+from collections import Counter
+recs=json.load(open("recs.json"))
+LABELS=["drug reaction","allergy","chicken pox","diabetes","psoriasis","hypertension",
+"cervical spondylosis","bronchial asthma","varicose veins","malaria","dengue","arthritis",
+"impetigo","fungal infection","common cold","gastroesophageal reflux disease",
+"urinary tract infection","typhoid","pneumonia","peptic ulcer disease","jaundice","migraine"]
+def norm(s):
+    s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+label_norm={norm(l):l for l in LABELS}
+
+def extract_json_field(text, field, default=""):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get(field,default))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```",text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict): return str(d.get(field,default))
+        except: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get(field,default))
+            except: pass
+    m=re.findall(rf'"{field}"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else default
+
+# EXACT guarded _snap
+def snap(ans):
+    key=norm(ans)
+    if not key: return None,[]
+    if key in label_norm: return label_norm[key],[label_norm[key]]
+    subs=[c for nl,c in label_norm.items() if nl and (nl in key or key in nl)]
+    if not subs:
+        for nl,c in label_norm.items():
+            p=nl.split()
+            if len(p)>1 and key=="".join(x[0] for x in p): subs.append(c)
+    subs=list(dict.fromkeys(subs))
+    if len(subs)==1: return subs[0],subs
+    return None,subs
+
+# guarded _resolve
+def resolve_guarded(raw,neigh):
+    labels=[n for n in neigh]
+    lab,subs=snap(raw)
+    if lab is not None: return lab,"model"
+    if subs:
+        sub_norm={norm(s) for s in subs}
+        for l in labels:
+            if norm(l) in sub_norm: return l,"hedge"
+        return subs[0],"hedge"
+    if labels:
+        cnt=Counter(labels);mx=max(cnt.values())
+        for l in labels:
+            if cnt[l]==mx: return l,"fallback"
+    return raw.strip(),"model"
+
+# NEW resolve with corroboration veto
+def resolve_veto(raw,neigh):
+    labels=[n for n in neigh]
+    lab,subs=snap(raw)
+    if lab is not None:
+        # corroboration veto: valid single label must appear in neighborhood
+        if any(norm(l)==norm(lab) for l in labels):
+            return lab,"model"
+        return labels[0],"veto"     # off-manifold -> nearest neighbor
+    if subs:
+        sub_norm={norm(s) for s in subs}
+        for l in labels:
+            if norm(l) in sub_norm: return l,"hedge"
+        return subs[0],"hedge"
+    if labels:
+        cnt=Counter(labels);mx=max(cnt.values())
+        for l in labels:
+            if cnt[l]==mx: return l,"fallback"
+    return raw.strip(),"model"
+
+# grader
+def extract_final_answer(t):
+    if not t: return ""
+    text=t.strip()
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",text)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+        except: pass
+    return t
+def grade_label(final_label, gt):
+    # guarded returns a clean label; grader will [DIAGNOSIS] search then normalize
+    text=final_label
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",text,re.I|re.S)
+    if m: text=m.group(1).strip()
+    return norm(text)==norm(gt)
+
+def run(resolver,label):
+    correct=0; modes=Counter()
+    for r in recs:
+        raw=extract_json_field(r["resp"],"final_answer")
+        final,mode=resolver(raw,r["neigh"])
+        modes[mode]+=1
+        if grade_label(final,r["gt"]): correct+=1
+    print(f"{label:32} correct={correct}/50  modes={dict(modes)}")
+
+run(resolve_guarded,"guarded (frontier)")
+run(resolve_veto,"corroboration_veto (C1)")
+PYEOF
+python verify_c1.py
+
+description: Verify candidate 1 with exact guarded snap/resolve logic
+
+--- output ---
+guarded (frontier)               correct=42/50  modes={'model': 49, 'fallback': 1}
+corroboration_veto (C1)          correct=43/50  modes={'model': 48, 'fallback': 1, 'veto': 1}

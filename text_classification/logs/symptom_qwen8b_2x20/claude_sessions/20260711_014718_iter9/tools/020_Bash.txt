@@ -1,0 +1,33 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== pyproject ==="; sed -n '1,60p' pyproject.toml; echo "=== is there a text_classification dir? ==="; ls -d text_classification 2>/dev/null; find . -maxdepth 2 -name "__init__.py" | head; echo "=== check installed in venv ==="; ../../s2d20venv/Scripts/python.exe -c "import text_classification, os; print(os.path.dirname(text_classification.__file__))" 2>&1 | tail -2
+
+description: Inspect pyproject and package layout
+
+--- output ---
+=== pyproject ===
+[project]
+name = "text-classification"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets",
+    "litellm<1.82.7",
+    "openai-harmony",
+    "tenacity>=8",
+    "tqdm",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+exclude = ["agents"]
+=== is there a text_classification dir? ===
+./agents/__init__.py
+./data/__init__.py
+./__init__.py
+=== check installed in venv ===
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'text_classification'

@@ -1,0 +1,83 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '820,895p' benchmark.py
+
+
+--- output ---
+    metric = "test" if args.test else "val"
+
+    if args.frontier:
+        print_frontier(logs_dir, results_dir, model_filter=args.model, metric=metric)
+        if metric == "test":
+            print_results(
+                load_results(results_dir, "test.json"),
+                metric_label="test",
+                pareto_only=args.pareto,
+            )
+        else:
+            print_results(
+                load_results(logs_dir, "val.json"),
+                metric_label="val",
+                pareto_only=args.pareto,
+            )
+        return
+
+    if args.results or args.pareto:
+        if args.test:
+            print_results(
+                load_results(results_dir, "test.json"),
+                metric_label="test",
+                pareto_only=args.pareto,
+            )
+        else:
+            results = load_results(logs_dir, "val.json")
+            print_results(results, metric_label="val", pareto_only=args.pareto)
+            if not args.pareto:
+                update_summary(logs_dir)
+        return
+
+    # Auto-discover all memory systems on disk
+    memory_systems = discover_all_memory_systems()
+
+    if args.memory:
+        name = Path(args.memory).stem
+        memory_systems = [(n, p) for n, p in memory_systems if n == name]
+        if not memory_systems:
+            print(f"Error: '{args.memory}' not found on disk.")
+            return
+
+    datasets = DATASETS
+    if args.dataset:
+        datasets = [
+            d for d in DATASETS if d == args.dataset or d.endswith(f"/{args.dataset}")
+        ]
+        if not datasets:
+            print(f"Error: '{args.dataset}' not found. Available: {DATASETS}")
+            return
+
+    # Run from project root
+    os.chdir(Path(__file__).parent.parent.parent)
+
+    if args.test:
+        runs, num_pending, num_done = build_test_runs(
+            logs_dir,
+            results_dir,
+            memory_systems,
+            datasets,
+            MODELS,
+            args.mode,
+            args.num_epochs,
+            args.temperature,
+        )
+    else:
+        runs, num_pending, num_done = build_val_runs(
+            logs_dir,
+            memory_systems,
+            datasets,
+            MODELS,
+            args.mode,
+            args.num_epochs,
+            args.temperature,
+        )
+    n_total = num_pending + num_done

@@ -1,0 +1,37 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_4.md
+
+
+--- output ---
+1	# Iteration 4 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter4: similarity_retrieval
+4	82.0% (word TF-IDF cosine k-NN, k=8, flat nearest-first, full-text demos).
+5	
+6	## What changed
+7	- `guarded_commit_retrieval` (exploit, output-arbitration): retrieval + prompt kept
+8	  byte-identical to the frontier; added a post-generation commitment layer - snap the
+9	  answer to the learned label set; hedge -> nearest label in retrieval; runaway/empty
+10	  -> nearest-first neighbour plurality. Never overrides a valid single-label answer.
+11	- `dense_symptom_retrieval` (explore, representation): detect shared boilerplate as
+12	  the longest common prefix/suffix and strip it from BOTH the retrieval vectors AND
+13	  the demonstrations; flat nearest-first.
+14	
+15	## Results
+16	- guarded_commit_retrieval: **84.0%** (+2) -> NEW FRONTIER (42/50, ctx 7286).
+17	- dense_symptom_retrieval: **80.0%** (-2 vs frontier; ctx 1882).
+18	
+19	## Why
+20	- Guarded recovered otherwise-unusable generations (truncated <think>, hedges,
+21	  off-vocab phrasings) with no risk to valid answers, so it can only gain - but the
+22	  gain is a single example (42 vs 41), i.e. near the 2-pt/example noise floor.
+23	- Dense regressed: stripping boilerplate from the DEMONSTRATIONS broke the winning
+24	  full-text nearest-first format the model exploits; the (genuine) retrieval-vector
+25	  gain from payload isolation was outweighed by the demo change. Big ctx savings only.
+26	
+27	## Takeaway
+28	- Output headroom is now small (LOO: model beats neighbour plurality 12-4 on
+29	  disagreements, so do not override valid answers). Representation is the live lever,
+30	  but strip boilerplate for VECTORS ONLY and keep full-text demos. Retrieval SCORING
+31	  is untried: LOO shows nearest-neighbour label acc 0.70->0.76 for BM25 and subword
+32	  char n-grams over payloads (recall@8 0.89->0.905/0.915). Target that next.
+33	

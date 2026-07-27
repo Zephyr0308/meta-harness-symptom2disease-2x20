@@ -1,0 +1,46 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/reports/iteration_12.md" << 'EOF'
+# Iteration 12 report
+
+Dataset: Symptom2Disease (22-class). Frontier entering iter12: symptom_profile_commit
+94.0% (router + pairwise log-odds margin-flip content gate). Only ~3 val errors remained.
+
+## What changed
+- `content_offmanifold_commit` (exploit): a CONTENT OFF-MANIFOLD VETO added on top of the
+  margin-flip. After the pairwise gate declines to move an on-manifold model answer A,
+  defer A->supported rival R when A has ZERO of its A-vs-R distinctive terms in the query
+  while R has >=1 and support(R) >= support(A). The content-space analogue of the existing
+  retrieval off-manifold veto; deterministic, generation byte-identical.
+- `distilled_keyword_commit` (explore): LLM distils STRUCTURED discriminative keyword sets
+  per store-mined confusable pair (LOO co-dominance), applied in a deterministic commit
+  gate (not the prompt), isolating whether contrastive_pair_lessons' loss was the prompt.
+
+## Results
+- content_offmanifold_commit: **96.0%** (new frontier, +2 over 94.0).
+- distilled_keyword_commit: **94.0%** (-2 vs new frontier; ties the old frontier).
+
+## Why
+- The off-manifold veto recovered the one clean reliable-path loss where the model's class
+  had no lexical grounding while a comparably-supported rival did: 47->48/50, 0 breaks, 0
+  correct-answer fires. Another zero-regression, store-grounded commit repair.
+- distilled_keyword tied: moving distilled knowledge to the COMMIT layer avoided the
+  prompt-perturbation that sank contrastive_pair_lessons (-4), but the LLM keyword sets
+  added no fixes beyond the store's own log-odds profiles (redundant signal), and one
+  flip broke a case -> net -2.
+
+## Takeaway
+- The deterministic, store-grounded commit/repair stack keeps compounding
+  (guarded->corroboration->router->margin-flip->off-manifold-veto); each is an additive,
+  near-zero-regression targeted repair.
+- LLM-distilled knowledge stays net-neutral/negative even in the commit layer: the store's
+  own doc-frequency log-odds already captures the discriminative signal. Keep the model's
+  generation byte-identical and mine repairs from the store, not the LLM.
+EOF
+echo "iteration_12.md written ($(wc -l < '<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/reports/iteration_12.md') lines)"
+
+description: Write missing iteration 12 post-eval report
+
+--- output ---
+iteration_12.md written (35 lines)

@@ -1,0 +1,37 @@
+Read: agents\multiview_rescue_commit.py
+
+offset: 1
+limit: 31
+
+--- output ---
+1	"""Cross-View Corroboration - a second, independent retrieval view corroborates commitment.
+2	
+3	Builds on the reasoning-recovery / content-posterior / off-manifold / router frontier and
+4	keeps the GENERATION byte-for-byte: demonstrations are still the word-TF-IDF k nearest
+5	cases in nearest-first order, the reliability gate and its routing are unchanged, and the
+6	demo prompt is identical - so the model's single call and its output are exactly as on the
+7	frontier and the confident path cannot regress. All content-flip gates (pairwise log-odds
+8	margin-flip, off-manifold veto, Naive-Bayes posterior) also stay UNCHANGED and continue to
+9	use the word neighbourhood, so every proven flip is preserved.
+10	
+11	Novel mechanism vs the frontier: a SECOND, STRUCTURALLY INDEPENDENT retrieval view -
+12	character 3-5-gram TF-IDF over the boilerplate-stripped payload - is consulted purely as a
+13	CORROBORATION channel, and the two views must AGREE (query-by-committee over retrieval
+14	structures) before the commit layer overrides the model:
+15	
+16	  * CROSS-VIEW RESCUE: the frontier's off-manifold veto overrides a confident answer A that
+17	    NO word-neighbour supports, deferring to the nearest precedent. But the word view is a
+18	    single noisy retriever; when the independent char view DOES back A, A is corroborated
+19	    by a second structure and is KEPT, instead of overriding a correct rare-class pick the
+20	    word view simply failed to surface. (Leave-one-out over the 200-case store: the char
+21	    view holds the true class for 8 cases the word top-8 misses, vs 3 the other way.)
+22	  * CONSENSUS VETO TARGET: when A genuinely is off-manifold in BOTH views and a veto/
+23	    fallback is unavoidable, the target prefers a class the two views AGREE on (a
+24	    cross-view consensus precedent) over the word view's nearest label alone.
+25	
+26	Every override still requires the model's answer to be uncorroborated; the change only ADDS
+27	a second chance to corroborate it and makes the unavoidable fallbacks more grounded. Flips
+28	toward a rival are untouched. No extra LLM calls; the char view is built from the store.
+29	Why it is principled and general: char n-grams over the generically-detected payload are a
+30	standard fuzzy-lexical retriever, disjoint from whole-word cosine; nothing is dataset-specific.
+31	"""

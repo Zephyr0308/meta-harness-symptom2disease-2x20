@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+for sysname in ['similarity_retrieval','retrieval_ensemble_vote']:
+    p=f'logs/symptom_qwen8b_2x20/Symptom2Disease/{sysname}/qwen3-8b/memory.json'
+    try: data=json.load(open(p))
+    except Exception as e: print(sysname,'ERR',e); continue
+    exs=data.get('examples',data)
+    e0=exs[0]
+    print(f'=== {sysname}: {len(exs)} examples; keys={list(e0.keys())}')
+    print('  input len:', len(e0['input']), ' target:', repr(e0['target']))
+    print('  input tail:', repr(e0['input'][-120:]))
+"
+
+description: Verify stored example keys and whether raw_question is present
+
+--- output ---
+=== similarity_retrieval: 200 examples; keys=['input', 'target']
+  input len: 833  target: 'typhoid'
+  input tail: 'rd time staying hydrated. I also have a mild fever and stomach pain.\n\nPlease provide your reasoning and final diagnosis.'
+=== retrieval_ensemble_vote: 200 examples; keys=['input', 'target']
+  input len: 833  target: 'typhoid'
+  input tail: 'rd time staying hydrated. I also have a mild fever and stomach pain.\n\nPlease provide your reasoning and final diagnosis.'

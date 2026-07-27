@@ -1,0 +1,101 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        char_labels: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches, and
+        `char_labels` (the independent char view's neighbourhood) is consulted ONLY to
+        corroborate an otherwise off-manifold answer.
+        """
+        labels = [n["target"] for n in neighbors]
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            nlab = self._norm(lab)
+            # Corroboration gate: a confident single-label answer is committed if the word
+            # neighbourhood supports it (incl. minority answers - model beats majority vote).
+            if any(self._norm(l) == nlab for l in labels):
+                return lab, "model"
+            # CROSS-VIEW RESCUE (new): the word view does not back A, but the independent
+            # char-payload view DOES -> A is corroborated by a second retrieval structure,
+            # so keep it rather than override a correct rare-class pick the word view missed.
+            if nlab in char_labels:
+                return lab, "cross-view"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {nlab}:
+                return lab, "kept-offmanifold"
+            if labels:
+                # CONSENSUS VETO TARGET (new): when a fallback is unavoidable, prefer the
+                # nearest word precedent the char view ALSO backs (cross-view consensus).
+                for l in labels:  # nearest-first
+                    if self._norm(l) in char_labels:
+                        return l, "veto"
+                return labels[0], "veto"
+            return lab, "model"
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        char_labels: set[str],
+        cen_labels: set[str],
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) is consulted ONLY on the degraded branches, and the PANEL of
+        independent corroborators (`char_labels` = char-view neighbourhood, `cen_labels` =
+        top class prototypes) is consulted ONLY to corroborate an otherwise off-manifold
+        answer and to pick a multi-view-consensus fallback target.
+        """
+        labels = [n["target"] for n in neighbors]
+        panel = char_labels | cen_labels  # backed by >=1 independent structure
+        lab, subs = self._snap(raw_answer)
+        if lab is not None:
+            nlab = self._norm(lab)
+            # Corroboration gate: a confident single-label answer is committed if the word
+            # neighbourhood supports it (incl. minority answers - model beats majority vote).
+            if any(self._norm(l) == nlab for l in labels):
+                return lab, "model"
+            # PANEL RESCUE (new): the word view does not back A, but an independent
+            # structure (char-payload retriever OR class-prototype geometry) DOES -> A is
+            # corroborated by a second structure, so keep it rather than override a correct
+            # rare-class pick the noisy word view simply failed to surface.
+            if nlab in panel:
+                return lab, "panel-rescue"
+            # RETRIEVAL OFF-MANIFOLD. Frontier defers to the nearest precedent. RECOVERY:
+            # if the reasoning names THIS label and no other, the model is unambiguous -
+            # keep its confident answer rather than override a correct rare-class pick the
+            # small store simply failed to retrieve.
+            if mentioned == {nlab}:
+                return lab, "kept-offmanifold"
+            if labels:
+                # CONSENSUS TARGET (new): when a fallback is unavoidable, prefer the nearest
+                # word precedent that >=2 of the three structures agree on (word support is
+                # implied for every neighbour label, so require it to be in BOTH the char
+                # and prototype sets), then one backed by EITHER, then the nearest label.
+                for l in labels:  # nearest-first; strongest consensus first
+                    if self._norm(l) in char_labels and self._norm(l) in cen_labels:
+                        return l, "veto"
+                for l in labels:
+                    if self._norm(l) in panel:
+                        return l, "veto"
+                return labels[0], "veto"
+            return lab, "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

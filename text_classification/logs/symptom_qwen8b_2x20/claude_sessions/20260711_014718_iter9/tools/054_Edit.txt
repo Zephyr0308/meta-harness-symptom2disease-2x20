@@ -1,0 +1,48 @@
+Edit: agents\coverage_arbitrated_commit.py
+
+replace_all: False
+old_string:
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+new_string:
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+        self._build_coverage()
+
+    def _build_coverage(self) -> None:
+        """Build the class-balanced coverage panel: one intra-class MEDOID example per
+        learned class (the case with the highest summed cosine similarity to its own
+        class-mates - the most canonical/representative case), in first-seen label
+        order. This is the independent second-opinion evidence source."""
+        if self._mat is None or not self.examples:
+            self._coverage = ""
+            return
+        by_class: dict[str, list[int]] = {}
+        order: list[str] = []
+        for i, e in enumerate(self.examples):
+            nl = self._norm(e["target"])
+            if nl not in by_class:
+                by_class[nl] = []
+                order.append(nl)
+            by_class[nl].append(i)
+        medoids: list[dict[str, str]] = []
+        for nl in order:
+            idxs = by_class[nl]
+            if len(idxs) == 1:
+                medoids.append(self.examples[idxs[0]])
+                continue
+            sub = self._mat[idxs]  # normalised rows -> dot product == cosine
+            scores = (sub @ sub.T).sum(axis=1)
+            medoids.append(self.examples[idxs[int(np.argmax(scores))]])
+        self._coverage = self._format(medoids)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_arbitrated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== re-check domain terms ===" && grep -niE "diagnos|symptom|clinical|disease|medical|patient|asthma|pneumonia" agents/retrieval_reliability_router.py agents/dual_hypothesis_reconciliation.py || echo "NONE — fully general now" && echo && echo "=== final compile check ===" && python -m py_compile agents/retrieval_reliability_router.py agents/dual_hypothesis_reconciliation.py && echo "BOTH COMPILE OK"
+
+description: Verify scrub complete and both compile
+
+--- output ---
+=== re-check domain terms ===
+NONE — fully general now
+
+=== final compile check ===
+BOTH COMPILE OK

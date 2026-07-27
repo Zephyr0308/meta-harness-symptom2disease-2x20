@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== entry types ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+from collections import Counter
+types=Counter()
+for line in sys.stdin:
+    line=line.strip()
+    if not line: continue
+    d=json.loads(line)
+    types[d.get('type')]+=1
+print(types)
+"; echo ""; echo "=== sample eval/predict entry ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+for line in sys.stdin:
+    line=line.strip()
+    if not line: continue
+    d=json.loads(line)
+    if d.get('type') and d.get('type')!='run_start' and 'eval' in str(d.get('type')).lower() or d.get('type') in ('val_result','prediction','eval_example'):
+        print(json.dumps(d,indent=2)[:1500]); break
+"
+
+description: Examine log entry types and a sample eval entry
+
+--- output ---
+=== entry types ===
+Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})
+
+=== sample eval/predict entry ===

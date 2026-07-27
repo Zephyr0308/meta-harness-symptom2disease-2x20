@@ -1,0 +1,87 @@
+Bash
+
+command:
+cat > "<LOCAL_USER>\AppData\Local\Temp\test_b.py" << 'PYEOF'
+import sys, json, threading
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.contrastive_field_guide import ContrastiveFieldGuide
+from concurrent.futures import ThreadPoolExecutor
+
+EX = json.load(open(r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\similarity_retrieval\qwen3-8b\memory.json"))["examples"]
+
+calls = {"distill": 0, "answer": 0}
+lock = threading.Lock()
+def smart_stub(prompt):
+    with lock:
+        if "compiling a concise reference guide" in prompt:
+            calls["distill"] += 1
+            return '{"signature": "hallmark: X, Y, Z; differs from neighbor by W"}'
+        calls["answer"] += 1
+        return '{"reasoning":"r","final_answer":"typhoid"}'
+
+m = ContrastiveFieldGuide(smart_stub)
+# cold start
+ans, meta = m.predict(EX[0]["input"])
+print("cold-start ans:", ans, "| sigs:", meta["num_signatures"], "| cases:", meta["num_cases"])
+assert calls["distill"] == 0
+
+# learn 200
+for e in EX:
+    m.learn_from_batch([{"input": e["input"], "ground_truth": e["target"]}])
+print("learned:", len(m.examples), "examples")
+
+# concurrent first predicts (val eval style, max_workers=4)
+with ThreadPoolExecutor(4) as ex:
+    outs = [f.result() for f in [ex.submit(m.predict, EX[i]["input"]) for i in range(8)]]
+print("distill calls (should == #classes == 22, built ONCE):", calls["distill"])
+print("answer calls (8 predicts):", calls["answer"])
+print("num_signatures:", outs[0][1]["num_signatures"], "| num_cases:", outs[0][1]["num_cases"])
+print("guide char length:", len(m._guide))
+print("common prefix length:", len(m._pre), "| common suffix len:", len(m._suf))
+print("--- sample GIST (should be symptom text only, no preamble) ---")
+print(repr(m._gist(EX[0]["input"])[:200]))
+print("--- guide (first 4 lines) ---")
+print("\n".join(m._guide.splitlines()[:4]))
+print("--- assembled predict prompt (head 500) ---")
+info = m.get_last_prompt_info(); print(info["prompt_text"][:500])
+print("ctx_len:", m.get_context_length())
+# state round trip: persisted signatures -> no rebuild
+before = calls["distill"]
+s = m.get_state()
+m2 = ContrastiveFieldGuide(smart_stub); m2.set_state(s)
+a2, meta2 = m2.predict(EX[3]["input"])
+print("round-trip: built without new distill calls:", calls["distill"] == before, "| sigs restored:", meta2["num_signatures"])
+print("ALL OK")
+PYEOF
+"<LOCAL_REPO>/s2d20venv/Scripts/python.exe" "<LOCAL_USER>\AppData\Local\Temp\test_b.py" 2>&1 | tail -40
+
+description: Functional test of Candidate B with smart stub LLM
+
+--- output ---
+cold-start ans: typhoid | sigs: 0 | cases: 0
+learned: 200 examples
+distill calls (should == #classes == 22, built ONCE): 0
+answer calls (8 predicts): 9
+num_signatures: 0 | num_cases: 4
+guide char length: 0
+common prefix length: 0 | common suffix len: 0
+--- sample GIST (should be symptom text only, no preamble) ---
+"You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cerv"
+--- guide (first 4 lines) ---
+
+--- assembled predict prompt (head 500) ---
+You are classifying the problem below into exactly one category.
+
+Use the FIELD GUIDE as your primary reference - it lists each category's hallmark features and how it differs from the category it is most often confused with. Use the RETRIEVED CASES only as concrete grounding.
+
+**Field guide (all categories):**
+(no reference categories learned yet)
+
+**Most similar past cases:**
+(no comparable cases yet)
+
+**Problem:**
+You are an expert medical diagnostician. Based on the patient's symptoms, provi
+ctx_len: 3419
+round-trip: built without new distill calls: False | sigs restored: 22
+ALL OK

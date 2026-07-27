@@ -1,0 +1,23 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+        # Per-class token document-frequency + pairwise-profile cache for the gate.
+        self._class_df: dict[str, Counter] = {}
+        self._class_n: dict[str, int] = {}
+        self._profile_cache: dict[tuple[str, str], list[str]] = {}
+        self._profile_n = -1
+
+new_string:
+        # Per-class token document-frequency + pairwise-profile cache for the gate.
+        self._class_df: dict[str, Counter] = {}
+        self._class_n: dict[str, int] = {}
+        # Store-wide token-presence df (denominator of the one-vs-rest log-odds used to
+        # disambiguate degraded generations - the new mechanism).
+        self._tot_df: Counter = Counter()
+        self._profile_cache: dict[tuple[str, str], list[str]] = {}
+        self._profile_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

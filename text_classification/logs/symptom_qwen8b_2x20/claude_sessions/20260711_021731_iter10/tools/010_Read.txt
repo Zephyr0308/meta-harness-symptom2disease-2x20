@@ -1,0 +1,35 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_6.md
+
+
+--- output ---
+1	# Iteration 6 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter6: guarded_commit_retrieval
+4	84.0% (TF-IDF k-NN, k=8, flat nearest-first full-text demos + guarded output layer).
+5	
+6	## What changed
+7	- `corroboration_gated_commit` (exploit, output-arbitration): on top of guarded commit,
+8	  add a corroboration gate - keep the model's single-label answer only if it appears
+9	  among the k retrieved neighbours; an "off-manifold" answer (zero neighbourhood support)
+10	  defers to the nearest precedent. Corroborated minority answers are kept.
+11	- `consensus_primed_commit` (explore, prompt-architecture): inject an explicit tally of
+12	  neighbour labels + a confusable-tie callout as decision support to weigh.
+13	
+14	## Results
+15	- corroboration_gated_commit: **86.0%** (+2) -> NEW FRONTIER (43/50, ctx 7286).
+16	- consensus_primed_commit: **80.0%** (-6).
+17	
+18	## Why
+19	- Corroboration gate recovered off-manifold answers at no risk to corroborated ones
+20	  (offline: every correct answer is corroborated), so it can only gain: +1 example.
+21	- Consensus priming regressed: surfacing the tally pulls the model toward retrieval
+22	  consensus, but the model BEATS plurality on disagreements, so the prior is net-harmful;
+23	  the summary also adds prompt noise. Second confirmation that consensus/voting is a dead end.
+24	
+25	## Takeaway
+26	- Output-arbitration headroom is essentially exhausted (corroboration was the last safe
+27	  off-manifold fix). Do NOT surface consensus/plurality. Cache-reconstruction of the 7
+28	  residual errors: 3 are recall failures where retrieval MISLEADS the model (true class
+29	  absent, demos drag it wrong), 4 are noisy confusable pairs. Next lever: conditional
+30	  memory USE - drop demonstrations when retrieval is unreliable - not more arbitration.
+31	

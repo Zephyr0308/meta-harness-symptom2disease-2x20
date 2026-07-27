@@ -1,0 +1,30 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && f=logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl; python -c "
+import json
+for line in open('$f',encoding='utf-8'):
+    d=json.loads(line)
+    if d.get('type')=='val_epoch':
+        print('val_epoch keys:',list(d.keys()))
+        for k,v in d.items():
+            if k not in ('results','predictions','details','examples'):
+                print(' ',k,'=',v)
+        # find the list of per-example results
+        for k in ('results','predictions','details','examples'):
+            if k in d:
+                print('LIST FIELD:',k,'len',len(d[k]))
+                print('first item keys:',list(d[k][0].keys()))
+                break
+"
+
+description: Inspect val_epoch record structure
+
+--- output ---
+val_epoch keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+  type = val_epoch
+  t = 0.3
+  epoch = 0
+  val_acc = 0.96
+  val_correct = 48
+  val_total = 50

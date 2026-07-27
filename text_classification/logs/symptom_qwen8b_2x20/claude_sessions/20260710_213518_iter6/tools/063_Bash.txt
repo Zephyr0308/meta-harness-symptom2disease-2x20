@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "from text_classification.agents.consensus_primed_commit import *; print('IMPORT OK', ConsensusPrimedCommit.__name__)" 2>&1 | tail -5
+
+description: Validate candidate 2 import
+
+--- output ---
+IMPORT OK ConsensusPrimedCommit
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

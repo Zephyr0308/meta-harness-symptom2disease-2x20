@@ -1,0 +1,69 @@
+Bash
+
+command:
+cat >> "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py" << "PYEOF"
+
+    def _format_flat(self, idxs: list[int]) -> str:
+        parts, total = [], 0
+        for i in idxs:
+            ex = self.examples[i]
+            question = ex.get("raw_question", ex["input"])
+            part = f"Q: {question}\nA: {ex['target']}"
+            if total + len(part) > MAX_CHARS:
+                break
+            parts.append(part)
+            total += len(part) + 2
+        return "\n\n".join(parts)
+
+    def _format_panel(self, class_to_idxs: dict[str, list[int]]) -> str:
+        """Focused, class-labelled panel for the (few) shortlisted candidates."""
+        blocks, total = [], 0
+        for lab, idxs in class_to_idxs.items():
+            lines = [f"### Candidate: {lab}"]
+            for i in idxs:
+                ex = self.examples[i]
+                question = ex.get("raw_question", ex["input"])
+                lines.append(f"Q: {question}\nA: {lab}")
+            block = "\n".join(lines)
+            if total + len(block) > MAX_CHARS:
+                break
+            blocks.append(block)
+            total += len(block) + 2
+        return "\n\n".join(blocks)
+
+    def _vote_classes(self, sims: np.ndarray) -> list[str]:
+        order = np.argsort(-sims)[: self.vote_pool]
+        score: dict[str, float] = defaultdict(float)
+        for i in order:
+            score[self.examples[int(i)]["target"]] += max(0.0, float(sims[int(i)]))
+        return [c for c, _ in sorted(score.items(), key=lambda x: -x[1])]
+
+    def _build_shortlist(self, raw: str, sims: np.ndarray) -> list[str]:
+        proposed: list[str] = []
+        for piece in raw.split(","):
+            lab = self._match_label(piece)
+            if lab and lab not in proposed:
+                proposed.append(lab)
+        for lab in self._vote_classes(sims):
+            if lab not in proposed:
+                proposed.append(lab)
+            if len(proposed) >= self.shortlist:
+                break
+        return proposed[: self.shortlist]
+
+    def _focused(self, shortlist: list[str], sims: np.ndarray) -> dict[str, list[int]]:
+        by_class: dict[str, list[int]] = {}
+        for lab in shortlist:
+            cand = [i for i, e in enumerate(self.examples) if e["target"] == lab]
+            cand.sort(key=lambda i: -float(sims[i]))
+            if cand:
+                by_class[lab] = cand[: self.per_class]
+        return by_class
+PYEOF
+echo "chunk3 exit=$?"; wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"
+
+description: Append chunk 3 of hierarchical_shortlist
+
+--- output ---
+chunk3 exit=0
+226 <LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py

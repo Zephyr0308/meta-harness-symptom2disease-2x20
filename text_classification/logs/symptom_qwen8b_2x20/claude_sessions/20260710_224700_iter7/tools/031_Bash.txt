@@ -1,0 +1,23 @@
+Bash
+
+command:
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+"$VENV" -c "import numpy, litellm; print('deps ok')" 2>&1 | tail -2
+echo "=== run recon ==="
+"$VENV" /tmp/iter7/recon.py 2>&1 | grep -vE "Warning|warn|Deprecat" | head -80
+
+description: Run reconstruction with project venv
+
+--- output ---
+deps ok
+=== run recon ===
+val=50 train=200
+loaded 200 memory examples
+cache hits=50 misses=0
+reconstructed acc = 86.0% (43/50)
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\iter7\recon.py", line 62, in <module>
+    json.dump(records, open("/tmp/iter7/recon_records.json","w"), indent=1)
+                       ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/iter7/recon_records.json'

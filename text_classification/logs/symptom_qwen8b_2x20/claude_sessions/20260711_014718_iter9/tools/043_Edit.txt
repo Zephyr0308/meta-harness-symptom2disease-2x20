@@ -1,0 +1,69 @@
+Edit: agents\coverage_anchored_tail.py
+
+replace_all: False
+old_string:
+"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+
+Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+layer) for the case where retrieval is reliable.
+
+Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+system in this line always feeds the k nearest cases to the model. But retrieval is
+not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+scatter of unrelated classes (no class recurs, and even the single closest case is a
+weak match). In that regime the demonstrations do not carry a reliable signal - they
+actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+
+So this router splits prediction into two modes driven purely by retrieval geometry:
+  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+    model answer from the task description and its own domain knowledge, then snap the
+    answer to the learned label set. The unreliable neighbours are NOT used to
+    corroborate or override, precisely because they are untrustworthy here.
+
+Why it is principled and general: the gate uses only two scale-free retrieval
+statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+similarity (match strength). It fires only on the low-signal tail (a minority of
+queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+thresholds encode the general notion of "retrieval found nothing convincing".
+"""
+
+new_string:
+"""Coverage-Anchored Tail - unbiased class-coverage grounding on the low-signal tail.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte
+on the RELIABLE path: TF-IDF k-NN selection, the reliability gate, the standard demo
+prompt, and the snap/corroboration/hedge/fallback commit layer. The reliable-path
+generation is completely unchanged, so it cannot regress there.
+
+Novel mechanism vs the frontier: WHAT the model conditions on in the UNRELIABLE tail
+regime. The router proved that on the low-signal tail (a flat, weak neighbourhood) the
+local demonstrations MISLEAD the model toward whichever off-topic class is nearest, so
+it drops them and answers from knowledge alone. But "no evidence" leaves the model
+without any grounding for what each option actually looks like. This system replaces
+the demo-free tail prompt with a CLASS-BALANCED COVERAGE PANEL: exactly one canonical
+example (the intra-class medoid - the case most similar to its own class-mates) per
+learned class, in first-seen order, shown through the byte-identical commit prompt.
+
+Why this is different and principled: the panel is UNBIASED - it contains every class
+exactly once, so it cannot drag the model toward a locally-over-represented wrong class
+the way the misleading nearest-neighbour scatter does. Instead it gives the model a
+reference card of what each diagnosis canonically looks like, to match the query
+against across the whole option space. It uses REAL retrieved cases (not centroids or
+LLM summaries) formatted exactly like the frontier's demonstrations, so the prompt is
+unchanged - only the example SET differs. It fires only on the tail the router already
+isolates; the answer is snapped to the label set but NOT corroborated/overridden by the
+untrusted local neighbours (the panel deliberately makes every class equally present).
+
+Fully general: the medoid selection, the coverage panel and the label set all come from
+ground-truth retrieval geometry; nothing dataset-specific is hardcoded.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_anchored_tail.py has been updated successfully. (file state is current in your context — no need to Read it back)

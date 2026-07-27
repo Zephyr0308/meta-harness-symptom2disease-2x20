@@ -1,0 +1,24 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -m py_compile agents/discriminative_term_retrieval.py agents/discriminative_overlap_retrieval.py && echo "SYNTAX OK"; cd "<LOCAL_REPO>\reference_examples"; python /tmp/validate.py 2>&1 | tail -20
+
+description: Syntax-check and functionally validate both candidates
+
+--- output ---
+SYNTAX OK
+
+===== discriminative_term_retrieval.DiscriminativeTermRetrieval =====
+  cold-start predict -> 'malaria' route=no_demos (must not crash)
+  warm predict -> 'gastroesophageal reflux disease' route=demos nret=8 top_sim=0.7338
+  state round-trip predict -> 'gastroesophageal reflux disease' (match=True)
+  ctx_len=6804 llm_calls=2
+  OK
+
+===== discriminative_overlap_retrieval.DiscriminativeOverlapRetrieval =====
+  cold-start predict -> 'malaria' route=no_demos (must not crash)
+  warm predict -> 'gastroesophageal reflux disease' route=demos nret=8 top_sim=0.7338
+  state round-trip predict -> 'gastroesophageal reflux disease' (match=True)
+  ctx_len=6804 llm_calls=2
+  OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

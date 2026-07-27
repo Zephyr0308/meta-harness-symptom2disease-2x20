@@ -1,0 +1,29 @@
+Edit: agents\multiview_rescue_commit.py
+
+replace_all: False
+old_string:
+    def _cen_labels(self, query: str) -> set[str]:
+        """Normalised labels of the query's top-`cen_topn` class prototypes - the second
+        independent corroborator (dense class-geometry). High precision: the query looks
+        most like these class centroids overall."""
+        if self._cen_mat is None or not self._cen_labels:
+            return set()
+        sims = self._cen_mat @ self._pvectorize(query)
+        order = np.argsort(-sims)[: self.cen_topn]
+        return {self._cen_labels[int(i)] for i in order}
+
+new_string:
+    def _prototype_labels(self, query: str) -> set[str]:
+        """Normalised labels of the query's top-`cen_topn` class prototypes - the second
+        independent corroborator (dense class-geometry). High precision: the query looks
+        most like these class centroids overall. (Method name is distinct from the
+        `_cen_labels` row-ordering attribute to avoid shadowing.)"""
+        if self._cen_mat is None or not self._cen_labels:
+            return set()
+        sims = self._cen_mat @ self._pvectorize(query)
+        order = np.argsort(-sims)[: self.cen_topn]
+        return {self._cen_labels[int(i)] for i in order}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\multiview_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

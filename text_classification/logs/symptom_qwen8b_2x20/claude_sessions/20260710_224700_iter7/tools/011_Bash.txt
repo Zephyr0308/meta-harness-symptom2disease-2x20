@@ -1,0 +1,111 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"
+for s in corroboration_gated_commit similarity_retrieval guarded_commit_retrieval consensus_primed_commit; do
+  echo "=== $s ==="
+  ls -la "$s/qwen3-8b/" 2>/dev/null
+  echo "--- val.json ---"
+  cat "$s/qwen3-8b/val.json" 2>/dev/null | head -c 400
+  echo ""
+done
+
+description: List files and val.json for top systems
+
+--- output ---
+=== corroboration_gated_commit ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 05:35 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 05:35 ..
+-rw-r--r-- 1 fader 197609 208970 Jul 11 05:35 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 05:35 memory.json
+-rw-r--r-- 1 fader 197609    437 Jul 11 05:35 val.json
+--- val.json ---
+{
+  "accuracy": 0.86,
+  "correct": 43,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/corroboration_gated_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T05:35:46.093197",
+  "runtime_seconds": 0.48,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_to
+=== similarity_retrieval ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:29 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:04 ..
+-rw-r--r-- 1 fader 197609 208977 Jul 11 02:29 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:29 memory.json
+-rw-r--r-- 1 fader 197609    446 Jul 11 02:29 val.json
+--- val.json ---
+{
+  "accuracy": 0.82,
+  "correct": 41,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/similarity_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T02:29:57.203420",
+  "runtime_seconds": 642.62,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 98850,
+  "llm_output_to
+=== guarded_commit_retrieval ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 04:27 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 04:27 ..
+-rw-r--r-- 1 fader 197609 208968 Jul 11 04:27 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 04:27 memory.json
+-rw-r--r-- 1 fader 197609    435 Jul 11 04:27 val.json
+--- val.json ---
+{
+  "accuracy": 0.84,
+  "correct": 42,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/guarded_commit_retrieval.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T04:27:53.957882",
+  "runtime_seconds": 0.37,
+  "memory_context_chars": 7286,
+  "llm_calls": 100,
+  "llm_input_tokens": 0,
+  "llm_output_toke
+=== consensus_primed_commit ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 06:15 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 05:35 ..
+-rw-r--r-- 1 fader 197609 208980 Jul 11 06:15 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 06:15 memory.json
+-rw-r--r-- 1 fader 197609    446 Jul 11 06:15 val.json
+--- val.json ---
+{
+  "accuracy": 0.8,
+  "correct": 40,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/consensus_primed_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T06:15:08.803629",
+  "runtime_seconds": 123.31,
+  "memory_context_chars": 7767,
+  "llm_calls": 100,
+  "llm_input_tokens": 54597,
+  "llm_output_

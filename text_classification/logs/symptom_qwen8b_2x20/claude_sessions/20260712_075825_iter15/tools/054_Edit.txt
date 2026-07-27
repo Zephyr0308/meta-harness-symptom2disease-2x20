@@ -1,0 +1,23 @@
+Edit: agents\cross_view_corroboration.py
+
+replace_all: False
+old_string:
+            "profile_gate": gate_info,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+        }
+
+    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+
+new_string:
+            "profile_gate": gate_info,
+            "top_sim": round(sims[0], 4) if sims else None,
+            "num_retrieved": len(neighbors),
+            "cross_view": mode in ("cross-view", "veto") and bool(char_labels),
+        }
+
+    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\cross_view_corroboration.py has been updated successfully. (file state is current in your context — no need to Read it back)

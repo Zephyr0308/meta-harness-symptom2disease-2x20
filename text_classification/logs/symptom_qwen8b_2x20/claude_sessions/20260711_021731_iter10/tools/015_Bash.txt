@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== train_batch entry example ==="; cat logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+n=0
+for line in sys.stdin:
+    line=line.strip()
+    if not line: continue
+    d=json.loads(line)
+    if d.get('type')=='train_batch':
+        n+=1
+        if n==3:
+            print(json.dumps(d,indent=2)[:2000]); break
+"
+
+description: Examine a train_batch log entry
+
+--- output ---
+=== train_batch entry example ===
+{
+  "type": "train_batch",
+  "t": 0.02,
+  "step": 2,
+  "epoch": 0,
+  "batch_size": 1,
+  "train_ms": 0
+}

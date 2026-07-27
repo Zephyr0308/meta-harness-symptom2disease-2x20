@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -i "s/pl's/plc/g" _proto9.py && sed -i "s/    off.append if False else None//g" _proto9.py && python _proto9.py 2>&1 | tail -30
+
+description: Fix variable name and rerun proto9
+
+--- output ---
+confusion-cluster super-categories (co-dominance>=2):
+   [np.str_('allergy'), np.str_('chicken pox'), np.str_('common cold'), np.str_('dengue'), np.str_('diabetes'), np.str_('drug reaction'), np.str_('gastroesophageal reflux disease'), np.str_('hypertension'), np.str_('malaria'), np.str_('migraine'), np.str_('peptic ulcer disease'), np.str_('pneumonia'), np.str_('typhoid')]
+   [np.str_('impetigo'), np.str_('psoriasis')]
+  singletons: 7
+
+off-manifold store cases: 22
+  reciprocal-NN recovers true: 7/22
+  coarse-category backs true : 21/22
+  union recall: 21/22   both: 7

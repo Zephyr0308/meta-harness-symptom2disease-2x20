@@ -1,0 +1,38 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_7.md
+
+
+--- output ---
+1	# Iteration 7 report
+2	
+3	Dataset: Symptom2Disease (22-class). Frontier entering iter7: corroboration_gated_commit
+4	86.0% (TF-IDF k-NN, k=8, flat nearest-first full-text demos + snap/corroboration commit).
+5	
+6	## What changed
+7	- `retrieval_reliability_router` (exploit, conditional-memory-use): per-query gate on
+8	  retrieval geometry - if the neighbourhood is BOTH flat (top label <=2/8) AND weakly
+9	  matched (top cosine <0.62), DROP the demos and answer from the task + model knowledge
+10	  (snap only, no corroboration); otherwise keep the frontier demo + commit path.
+11	- `dual_hypothesis_reconciliation` (explore, prompt-architecture): one generation emits
+12	  a case_hypothesis + knowledge_hypothesis and reconciles them (default to case), with
+13	  the off-manifold veto removed so knowledge overrides survive.
+14	
+15	## Results
+16	- retrieval_reliability_router: **90.0%** (+4) -> NEW FRONTIER (45/50, ctx 6030).
+17	- dual_hypothesis_reconciliation: **82.0%** (-8).
+18	
+19	## Why
+20	- Routing won big: on the low-signal tail the k demos are an unrelated scatter that
+21	  drags the model toward whichever off-topic class is nearest; removing them lets the
+22	  model use its (strong) domain knowledge. Noise REMOVAL, not more evidence, is the lever.
+23	- Dual-hypothesis regressed hard: forcing a two-slot reconciliation is a prompt-arch
+24	  change (model does worse off the plain commit prompt) AND dropping the veto let
+25	  knowledge overrides go off-manifold. Third confirmation that prompt-architecture /
+26	  source-reconciliation changes hurt this model.
+27	
+28	## Takeaway
+29	- The ONLY productive lever is the post-generation decision layer that PRESERVES the
+30	  winning generation (snap -> corroborate -> route). Retrieval-scoring, prompt-arch and
+31	  consensus/override changes have all regressed (model >> any retrieval statistic).
+32	- Next: gate threshold retuning is banned parameter-tuning; push instead on WHAT the
+33	  model is asked to decide (e.g. focused binary re-decisions) without altering the prompt.
+34	

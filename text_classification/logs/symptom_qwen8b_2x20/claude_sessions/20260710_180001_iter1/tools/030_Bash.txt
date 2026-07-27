@@ -1,0 +1,75 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/proto_centroid.py << 'PYEOF'
+import json, re, math
+from collections import Counter, defaultdict
+import numpy as np
+
+def load(split):
+    rows=[]
+    with open(f"data/symptom_diagnosis/{split}.jsonl", encoding="utf-8") as f:
+        for line in f:
+            d=json.loads(line); rows.append((d["question"], d["answer"]))
+    return rows
+train=load("train")[:200]; val=load("val")[:50]
+
+TOK=re.compile(r"[a-z]+")
+def toks(s): return TOK.findall(s.lower())
+df=Counter(); train_toks=[toks(q) for q,_ in train]
+for t in train_toks:
+    for w in set(t): df[w]+=1
+N=len(train)
+idf={w: math.log((N+1)/(c+1))+1 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+def vec(tokens):
+    tf=Counter(tokens); v=np.zeros(len(vocab))
+    for w,c in tf.items():
+        if w in vocab: v[vocab[w]]=(1+math.log(c))*idf[w]
+    n=np.linalg.norm(v); return v/n if n>0 else v
+train_vecs=[vec(t) for t in train_toks]
+labels=[a for _,a in train]
+
+# Build class centroids (mean of member vectors, renormalized)
+byclass=defaultdict(list)
+for v,l in zip(train_vecs,labels): byclass[l].append(v)
+classes=sorted(byclass)
+cent={l: (np.mean(byclass[l],axis=0)) for l in classes}
+for l in cent:
+    n=np.linalg.norm(cent[l]); cent[l]=cent[l]/n if n>0 else cent[l]
+cent_mat=np.array([cent[l] for l in classes])
+
+def shortlist(q,K):
+    qv=vec(toks(q)); sims=cent_mat@qv
+    idx=np.argsort(-sims)[:K]
+    return [classes[i] for i in idx]
+
+# Recall@K: is true label in the top-K centroid-ranked classes?
+for K in [3,5,7,10]:
+    rec=sum(1 for q,g in val if g in shortlist(q,K))/len(val)
+    top1=sum(1 for q,g in val if shortlist(q,1)[0]==g)/len(val)
+    print(f"centroid shortlist K={K}: recall@K={rec:.2%}  (centroid top1={top1:.2%})")
+print("total classes:",len(classes))
+
+# Compare: also try instance-kNN recall (union of labels in top-K instances)
+train_mat=np.array(train_vecs)
+def knn_labels(q,K):
+    qv=vec(toks(q)); sims=train_mat@qv; idx=np.argsort(-sims)[:K]
+    return list(dict.fromkeys(labels[i] for i in idx))
+for K in [5,10,15]:
+    rec=sum(1 for q,g in val if g in knn_labels(q,K))/len(val)
+    print(f"instance-kNN union K={K}: label-recall={rec:.2%} (avg distinct labels={np.mean([len(knn_labels(q,K)) for q,_ in val]):.1f})")
+PYEOF
+python /tmp/proto_centroid.py 2>&1 | head -30
+
+description: Prototype centroid shortlist recall and compare to kNN
+
+--- output ---
+centroid shortlist K=3: recall@K=90.00%  (centroid top1=78.00%)
+centroid shortlist K=5: recall@K=90.00%  (centroid top1=78.00%)
+centroid shortlist K=7: recall@K=94.00%  (centroid top1=78.00%)
+centroid shortlist K=10: recall@K=98.00%  (centroid top1=78.00%)
+total classes: 22
+instance-kNN union K=5: label-recall=90.00% (avg distinct labels=2.9)
+instance-kNN union K=10: label-recall=92.00% (avg distinct labels=5.1)
+instance-kNN union K=15: label-recall=96.00% (avg distinct labels=7.0)

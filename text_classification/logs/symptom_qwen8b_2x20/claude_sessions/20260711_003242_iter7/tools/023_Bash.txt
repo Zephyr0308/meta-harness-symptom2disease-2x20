@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data/symptom_diagnosis ===" && ls -la data/symptom_diagnosis/ && echo "=== data root ===" && ls data/ && echo "=== how datasets load ===" && find . -path ./.git -prune -o -name "*.py" -print 2>/dev/null | xargs grep -l "symptom_diagnosis\|Symptom2Disease\|num_val" 2>/dev/null | grep -v agents | head
+
+description: Inspect symptom_diagnosis data directory
+
+--- output ---
+=== data/symptom_diagnosis ===
+total 104
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 ..
+-rw-r--r-- 1 fader 197609 41230 Jul  9 14:25 test.jsonl
+-rw-r--r-- 1 fader 197609 38778 Jul  9 14:25 train.jsonl
+-rw-r--r-- 1 fader 197609  9796 Jul  9 14:25 val.jsonl
+=== data root ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+=== how datasets load ===
+./benchmark.py
+./data/api.py
+./data/constants.py
+./data/evaluators.py
+./data/loaders.py
+./inner_loop.py
+./tests/test_data.py
+./trace_symptom2disease_flow.py

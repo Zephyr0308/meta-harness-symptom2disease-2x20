@@ -1,0 +1,124 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+
+Where the few-shot baseline samples demonstrations randomly (or by recency), this
+system retrieves, for each individual query, the labeled examples whose *text* is
+most similar to the current input and shows only those as demonstrations. Relevance
+is scored with a lightweight in-memory TF-IDF vector space (cosine similarity, no
+external models). Concentrating the in-context signal on the closest solved cases
+gives the model sharper, query-specific evidence instead of a generic sample.
+
+Novel mechanism vs base: the SELECTION ALGORITHM. The base ranks by recency/random
+seed; this ranks by nearest-neighbour cosine similarity to the query.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+new_string:
+"""Contrastive Field-Guide Memory - LLM-distilled discriminative signatures.
+
+Raw few-shot demonstrations force the model to re-derive, on every query, what makes
+each category distinct. This system instead uses the LLM at LEARNING time to distil a
+compact "field guide": for every category it writes a one-line signature naming that
+category's hallmark features AND how it differs from the category it is most often
+confused with (found generically via TF-IDF centroid similarity - no dataset
+knowledge). At inference the model sees the full field guide (every category, so
+recall is never capped) plus a few nearest raw cases for grounding, and reasons over
+the distilled discriminative rules rather than over redundant raw text.
+
+Novel mechanism vs base: the LEARNING STRATEGY (LLM-distilled contrastive signatures
+instead of raw example storage) and the MEMORY CONTENT (natural-language rules keyed
+by category, built once, lazily, on the first prediction).
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter, defaultdict
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+PROMPT_TEMPLATE = """You are classifying the problem below into exactly one category.
+
+Use the FIELD GUIDE as your primary reference - it lists each category's hallmark \
+features and how it differs from the category it is most often confused with. Use the \
+RETRIEVED CASES only as concrete grounding.
+
+**Field guide (all categories):**
+{guide}
+
+**Most similar past cases:**
+{cases}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Match the problem's specific details to the single best field-guide entry.
+- When categories look alike, rely on the distinguishing features noted in the guide.
+- Think briefly, then commit to one answer.
+- "final_answer" must be the exact category name, nothing else.
+
+{{"reasoning": "[which features decide it]", "final_answer": "[your answer]"}}"""
+
+DISTILL_PROMPT = """You are compiling a concise reference guide for a classification task.
+
+Category to summarise: "{label}"
+Most easily confused with: "{neighbor}"
+
+Sample cases of "{label}":
+{pos}
+
+Sample cases of the look-alike "{neighbor}":
+{neg}
+
+Write ONE line (at most 30 words) stating the hallmark features that identify \
+"{label}" and the key features that distinguish it from "{neighbor}". Keep it general \
+enough to apply to new cases.
+
+Respond in JSON: {{"signature": "[one line]"}}"""
+
+MAX_CHARS = 30000
+DISTILL_EX_CHARS = 280  # per-example truncation inside a distillation prompt
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

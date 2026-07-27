@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python << 'PYEOF'
+import json, os
+p = r"logs/symptom_qwen8b_2x20/pending_eval.json"
+d = json.load(open(p))
+print("iteration:", d["iteration"], "| candidates:", len(d["candidates"]))
+for c in d["candidates"]:
+    exists = os.path.exists(c["file"])
+    print(f"  - {c['name']:32} axis={c['axis']:12} base={c['base_system']} file_exists={exists}")
+    print(f"      components: {c['components']}")
+assert len(d["candidates"])==2
+assert all(os.path.exists(c["file"]) for c in d["candidates"])
+print("\nPENDING_EVAL OK")
+PYEOF
+
+description: Verify pending_eval.json parses and files exist
+
+--- output ---
+iteration: 7 | candidates: 2
+  - retrieval_reliability_router     axis=exploitation base=corroboration_gated_commit file_exists=True
+      components: ['retrieval-reliability-gate', 'conditional-demonstration-use', 'demo-vs-nodemo-routing', 'consensus-plus-similarity-signal', 'knowledge-only-fallback', 'label-snap', 'corroboration-commit-on-reliable']
+  - dual_hypothesis_reconciliation   axis=exploration  base=corroboration_gated_commit file_exists=True
+      components: ['prompt-architecture', 'dual-hypothesis', 'case-vs-knowledge-reconciliation', 'single-call', 'default-to-retrieval', 'off-manifold-allowed', 'guarded-commit']
+
+PENDING_EVAL OK

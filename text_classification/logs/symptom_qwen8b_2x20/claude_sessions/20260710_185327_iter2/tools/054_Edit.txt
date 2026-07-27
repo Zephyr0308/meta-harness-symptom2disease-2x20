@@ -1,0 +1,58 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+    def get_context_length(self) -> int:
+        return len(self._format(self.examples[: self.k]))
+
+    def get_state(self) -> str:
+        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._mat = None
+        self._index_n = -1
+
+new_string:
+    def get_context_length(self) -> int:
+        if not self._built or not self.examples:
+            return len(self._guide)
+        self._ensure_index()
+        cases = [self.examples[i] for i in range(min(self.num_cases, len(self.examples)))]
+        return len(self._guide) + len(self._format(cases))
+
+    def get_state(self) -> str:
+        return json.dumps(
+            {
+                "examples": self.examples,
+                "num_cases": self.num_cases,
+                "max_distill": self.max_distill,
+                "signatures": self._sigs,
+            },
+            indent=2,
+        )
+
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.num_cases = data.get("num_cases", self.num_cases)
+        self.max_distill = data.get("max_distill", self.max_distill)
+        self._sigs = data.get("signatures", {}) or {}
+        self._mat = None
+        self._index_n = -1
+        # If signatures were persisted, restore the guide and skip the rebuild.
+        if self._sigs:
+            self._compute_common_affixes()
+            self._guide = "\n".join(
+                f"- {lab}: {self._sigs[lab]}" for lab in sorted(self._sigs)
+            )
+            self._built = True
+        else:
+            self._built = False
+            self._guide = ""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

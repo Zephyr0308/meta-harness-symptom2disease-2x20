@@ -1,0 +1,48 @@
+Edit: agents\dual_hypothesis_reconciliation.py
+
+replace_all: False
+old_string:
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors), input=input
+        )
+        response = self.call_llm(prompt)
+        raw = extract_json_field(response, "final_answer")
+        final, mode = self._resolve(raw, neighbors)
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "resolution": mode,
+            "num_retrieved": len(neighbors),
+        }
+
+new_string:
+    # --- MemorySystem API ----------------------------------------------------
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        neighbors = self._retrieve(input)
+        prompt = PROMPT_TEMPLATE.format(
+            examples_section=self._format(neighbors), input=input
+        )
+        response = self.call_llm(prompt)
+        raw = extract_json_field(response, "final_answer")
+        case_h = extract_json_field(response, "case_hypothesis")
+        know_h = extract_json_field(response, "knowledge_hypothesis")
+        # Fallback: if the model emitted no usable final_answer, fall back to its
+        # case hypothesis (the safer, retrieval-grounded signal) before committing.
+        if not raw.strip() and case_h.strip():
+            raw = case_h
+        final, mode = self._resolve(raw, neighbors)
+        return final, {
+            "full_response": response,
+            "raw_answer": raw,
+            "case_hypothesis": case_h,
+            "knowledge_hypothesis": know_h,
+            "resolution": mode,
+            "num_retrieved": len(neighbors),
+        }
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dual_hypothesis_reconciliation.py has been updated successfully. (file state is current in your context — no need to Read it back)

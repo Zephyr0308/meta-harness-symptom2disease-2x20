@@ -1,0 +1,102 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto3.py << 'PYEOF'
+import sys, os, json, hashlib, types, re, math
+from pathlib import Path
+from collections import Counter
+import numpy as np
+PARENT=str(Path.cwd().parent); sys.path.insert(0,PARENT)
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+from text_classification.memory_system import extract_json_field
+import importlib
+mod=importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys=mod.ReasoningRecoveryCommit
+class Dummy:
+    def __call__(self,p): return "{}"
+mem="logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+s=Sys(Dummy()); s.set_state(Path(mem).read_text(encoding="utf-8")); s._ensure_index()
+def norm(x): x=str(x).lower().strip(); x=re.sub(r"\s+"," ",x); return re.sub(r"[.!?]+$","",x)
+N=len(s.examples); mat=s._mat; K=8
+labels=[norm(e["target"]) for e in s.examples]
+# full sim matrix
+S=mat@mat.T
+np.fill_diagonal(S,-1)  # exclude self
+# LOO: for each example, its K nearest (excluding self)
+loo_noisy=[]; loo_consistent=0
+for i in range(N):
+    order=np.argsort(-S[i])[:K]
+    nl=[labels[j] for j in order]
+    cnt=Counter(nl); own=labels[i]
+    own_sup=cnt.get(own,0)
+    top_lab,top_sup=cnt.most_common(1)[0]
+    topsim=float(S[i][order[0]])
+    # noisy criterion: own label absent from neighbourhood AND a different label strongly dominates
+    if own_sup==0 and top_sup>=4:
+        loo_noisy.append((i,own,top_lab,top_sup,own_sup,topsim))
+    if own_sup>=1: loo_consistent+=1
+print(f"store N={N}, LOO own-label-present-in-top{K}: {loo_consistent}/{N}")
+print(f"LOO 'noisy' (own absent & rival>=4): {len(loo_noisy)}")
+for i,own,tl,ts,os_,tsim in loo_noisy:
+    q=s.examples[i].get('raw_question',s.examples[i]['input'])[:90]
+    print(f"  #{i} own={own:20s} nbhd_top={tl}({ts}) topsim={tsim:.3f} :: {q}")
+
+# --- do flagged-noisy indices appear in any val query top-8? ---
+def load_val():
+    rows=[json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+    out=[]
+    for ex in rows:
+        prompt=f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input":prompt,"target":ex["answer"],"raw_question":ex["question"]})
+    return out
+val=load_val()
+noisy_idx=set(i for i,*_ in loo_noisy)
+appears=0; appear_detail=[]
+for vi,ex in enumerate(val):
+    q=s._vectorize(ex["input"]); sims=mat@q; order=np.argsort(-sims)[:K]
+    hit=[j for j in order if int(j) in noisy_idx]
+    if hit: appears+=1; appear_detail.append((vi,ex["target"],[int(j) for j in hit]))
+print(f"\nval queries whose top-{K} demos include a flagged-noisy store example: {appears}/50")
+for vi,t,h in appear_detail: print("  val#",vi,"true=",t,"noisy demos idx",h)
+PYEOF
+python _proto3.py 2>&1 | tail -40
+
+description: LOO store consistency and noisy-example impact on val demos
+
+--- output ---
+store N=200, LOO own-label-present-in-top8: 178/200
+LOO 'noisy' (own absent & rival>=4): 6
+  #40 own=dengue               nbhd_top=malaria(4) topsim=0.534 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+  #108 own=allergy              nbhd_top=common cold(4) topsim=0.645 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+  #129 own=drug reaction        nbhd_top=hypertension(4) topsim=0.498 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+  #137 own=typhoid              nbhd_top=malaria(5) topsim=0.644 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+  #186 own=psoriasis            nbhd_top=impetigo(4) topsim=0.508 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+  #192 own=drug reaction        nbhd_top=hypertension(6) topsim=0.558 :: You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagno
+
+val queries whose top-8 demos include a flagged-noisy store example: 9/50
+  val# 3 true= drug reaction noisy demos idx [137]
+  val# 6 true= typhoid noisy demos idx [137]
+  val# 11 true= migraine noisy demos idx [108]
+  val# 13 true= common cold noisy demos idx [108]
+  val# 25 true= bronchial asthma noisy demos idx [137]
+  val# 32 true= migraine noisy demos idx [192]
+  val# 36 true= dengue noisy demos idx [137]
+  val# 38 true= urinary tract infection noisy demos idx [108]
+  val# 39 true= peptic ulcer disease noisy demos idx [137]

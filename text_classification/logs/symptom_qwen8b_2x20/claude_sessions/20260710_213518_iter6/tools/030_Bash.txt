@@ -1,0 +1,147 @@
+Bash [ERROR]
+
+command:
+mkdir -p /tmp/proto && cat > /tmp/proto/recon.py << 'PYEOF'
+import json, glob, os, re, math, hashlib
+from collections import Counter
+import numpy as np
+
+CACHE = "/c<LOCAL_USER>/.cache/text-classification/litellm"
+BASE = "/c<LOCAL_USER>/Desktop/111/reference_examples/text_classification"
+MEM = f"{BASE}/logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json"
+VAL = f"{BASE}/data/symptom_diagnosis/val.jsonl"
+
+TEMPLATE = """You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{q}
+
+Please provide your reasoning and final diagnosis."""
+
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+
+examples = json.load(open(MEM,encoding='utf-8'))["examples"]
+texts=[e["input"] for e in examples]
+toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+n=len(toks)
+idf={w: math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((n,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items():
+        mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(mat[r])
+    if nm>0: mat[r]/=nm
+
+def vec(text):
+    v=np.zeros(len(vocab),dtype=np.float32)
+    for w,c in Counter(tok(text)).items():
+        j=vocab.get(w)
+        if j is not None: v[j]=(1.0+math.log(c))*idf[w]
+    nm=np.linalg.norm(v)
+    return v/nm if nm>0 else v
+
+def retrieve(q,k=8):
+    sims=mat@vec(q)
+    order=np.argsort(-sims)[:k]
+    return [examples[int(i)] for i in order], sims
+
+def fmt(neigh):
+    parts,total=[],0
+    for ex in neigh:
+        question=ex.get("raw_question",ex["input"])
+        part=f"Q: {question}\nA: {ex['target']}"
+        if total+len(part)>30000: break
+        parts.append(part); total+=len(part)+2
+    return "\n\n".join(parts)
+
+def cache_path(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    dig=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+    return os.path.join(CACHE,f"{dig}.json")
+
+def extract_final(text):
+    try:
+        data=json.loads(text)
+        if isinstance(data,dict): return str(data.get("final_answer",""))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```",text):
+        try:
+            data=json.loads(m.group(1))
+            if isinstance(data,dict): return str(data.get("final_answer",""))
+        except: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+= 1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                data=json.loads(cand)
+                if isinstance(data,dict): return str(data.get("final_answer",""))
+            except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else ""
+
+val=[json.loads(l) for l in open(VAL,encoding='utf-8')]
+hits=0; miss=0; recs=[]
+for v in val:
+    inp=TEMPLATE.format(q=v["question"])
+    neigh,sims=retrieve(inp,8)
+    prompt=PROMPT_TEMPLATE.format(examples_section=fmt(neigh),input=inp)
+    cp=cache_path(prompt)
+    if os.path.exists(cp):
+        hits+=1
+        content=json.load(open(cp,encoding='utf-8'))["content"]
+        recs.append({"gt":v["answer"],"resp":content,"neigh":[x["target"] for x in neigh],
+                     "q":v["question"]})
+    else:
+        miss+=1
+print(f"CACHE HITS: {hits}/{len(val)}  miss={miss}")
+json.dump(recs, open("/tmp/proto/recs.json","w"))
+PYEOF
+python /tmp/proto/recon.py
+
+description: Reconstruct val prompts and check cache hit rate
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto\recon.py", line 45, in <module>
+    examples = json.load(open(MEM,encoding='utf-8'))["examples"]
+                         ~~~~^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/c<LOCAL_USER>/Desktop/111/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json'

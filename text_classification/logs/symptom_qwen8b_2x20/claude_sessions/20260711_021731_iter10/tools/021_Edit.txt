@@ -1,0 +1,15 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_9.md
+
+replace_all: False
+old_string:
+- Independent coverage arbiter regressed: the medoid panel is a WEAKER evidence structure than
+  the local neighbourhood, so its "independent confirmation" flips some correct A->R. A second
+  view only helps if it is at least as reliable as the first; the coverage panel is not.
+
+new_string:
+- Independent coverage arbiter regressed: the medoid panel is a WEAKER evidence structure than
+  the local neighbourhood, so its "independent confirmation" flips some correct A->R.
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_9.md has been updated successfully. (file state is current in your context — no need to Read it back)

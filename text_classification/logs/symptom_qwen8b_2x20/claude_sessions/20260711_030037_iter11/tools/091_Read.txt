@@ -1,0 +1,83 @@
+Read: agents\contrastive_pair_lessons.py
+
+offset: 1
+limit: 77
+
+--- output ---
+1	"""Retrieval-Reliability Router - use demonstrations only when retrieval is trustworthy.
+2	
+3	Builds on the corroboration-gated commit frontier (identical TF-IDF k-NN selection,
+4	byte-identical demo prompt, and the same snap/corroboration/hedge/fallback commit
+5	layer) for the case where retrieval is reliable.
+6	
+7	Novel mechanism vs the frontier: a RETRIEVAL-RELIABILITY GATE that decides, per
+8	query, WHETHER to condition on the retrieved demonstrations at all. Every prior
+9	system in this line always feeds the k nearest cases to the model. But retrieval is
+10	not always trustworthy: for some queries the neighbourhood is a flat, low-similarity
+11	scatter of unrelated classes (no class recurs, and even the single closest case is a
+12	weak match). In that regime the demonstrations do not carry a reliable signal - they
+13	actively MISLEAD the model toward whichever off-topic classes happened to be nearest.
+14	
+15	So this router splits prediction into two modes driven purely by retrieval geometry:
+16	  * RELIABLE neighbourhood (some class recurs OR a close match exists) -> the frontier
+17	    path: demonstrations as strong evidence + the corroboration-gated commit layer.
+18	  * UNRELIABLE neighbourhood (no class appears more than a small fraction of the time
+19	    AND the top similarity is weak) -> drop the demonstrations entirely and let the
+20	    model answer from the task description and its own domain knowledge, then snap the
+21	    answer to the learned label set. The unreliable neighbours are NOT used to
+22	    corroborate or override, precisely because they are untrustworthy here.
+23	
+24	Why it is principled and general: the gate uses only two scale-free retrieval
+25	statistics - the top neighbour-label frequency (consensus) and the maximum cosine
+26	similarity (match strength). It fires only on the low-signal tail (a minority of
+27	queries), so confident, consensual neighbourhoods are untouched. Nothing about any
+28	dataset is hardcoded; the label set comes from ground-truth retrieval and the two
+29	thresholds encode the general notion of "retrieval found nothing convincing".
+30	"""
+31	
+32	import json
+33	import math
+34	import re
+35	import threading
+36	from collections import Counter
+37	from typing import Any
+38	
+39	import numpy as np
+40	
+41	from ..llm import LLMCallable
+42	from ..memory_system import MemorySystem, extract_json_field
+43	
+44	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+45	solved cases retrieved from past experience - the closest matches appear first. \
+46	Use them as evidence.
+47	
+48	{examples_section}
+49	
+50	**Problem:**
+51	{input}
+52	
+53	**Instructions:**
+54	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+55	- Think briefly, then commit to one answer.
+56	- "final_answer" must be a concise answer only (no explanation, no extra words).
+57	
+58	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+59	
+60	# Demonstration-free prompt used when retrieval is deemed unreliable. Kept
+61	# byte-identical to the standard no-memory baseline so the model reasons purely from
+62	# the task description (which already carries the option set) and its own knowledge.
+63	NO_DEMO_TEMPLATE = """Answer the following question.
+64	
+65	{input}
+66	
+67	**Answer in this exact JSON format:**
+68	{{
+69	  "reasoning": "[Your chain of thought / reasoning process]",
+70	  "final_answer": "[Your concise final answer here]"
+71	}}
+72	"""
+73	
+74	MAX_CHARS = 30000
+75	TOKEN_RE = re.compile(r"[a-z0-9]+")
+76	
+77	

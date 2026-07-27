@@ -1,0 +1,30 @@
+Edit: logs\symptom_qwen8b_2x20\pending_eval.json
+
+replace_all: False
+old_string: {}
+new_string:
+{
+  "iteration": 11,
+  "candidates": [
+    {
+      "name": "symptom_profile_commit",
+      "file": "agents/symptom_profile_commit.py",
+      "hypothesis": "The residual errors are NOT label-count failures (geometric arbitration is exhausted: on model-vs-plurality disagreements the model wins 8-4 and no label-count rule separates its wins from losses) but content failures - the model commits class A whose hallmark vocabulary the query lacks while a supported rival B's distinctive vocabulary the query clearly matches. Adding a deterministic content gate after the router's on-manifold commit - flip A->B iff B has neighbourhood support>=2 and the query contains >=2 more of B's store-derived distinctive terms (log-odds over stored inputs) than A's while matching <=1 of A's - recovers these. Offline cache reconstruction of the frontier val run: fires on 2 contested cases, both correct flips (pneumonia->bronchial asthma), 0 broken, 45->47/50; no extra LLM calls so the effect is deterministic. Refuted if val <= 90.0 (retrieval_reliability_router / pairwise_runoff_commit).",
+      "axis": "exploitation",
+      "base_system": "retrieval_reliability_router",
+      "components": ["content-based-commit", "discriminative-vocabulary", "log-odds-profiles", "confusable-pair-flip", "rival-corroborated-target", "deterministic-no-llm", "guarded-commit", "router-frontier"]
+    },
+    {
+      "name": "contrastive_pair_lessons",
+      "file": "agents/contrastive_pair_lessons.py",
+      "hypothesis": "The model applies a generic prior instead of the store's local labelling convention on look-alike classes. A new learning strategy - distil once at learn time a small library of LLM-authored contrastive discriminators for the class pairs the store itself confuses (mined by leave-one-out neighbourhood CO-DOMINANCE, general/data-driven), each grounded in a few confirmed cases of both classes - and inject the relevant 'Key distinction' note into the reliable-path prompt when exactly those two classes dominate the neighbourhood, teaches the model that convention. Raw demonstrations and the full snap/corroboration/hedge/fallback commit layer are unchanged (unlike contrastive_field_guide which replaced demos, and consensus_primed which injected a label tally), so the answer stays on-manifold. Prototype: mines 8 pairs incl. {asthma,pneumonia} and {chicken pox,dengue}; injection fires on ~8/50 val cases; +8 one-time learn-time LLM calls. Refuted if val <= 90.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "retrieval_reliability_router",
+      "components": ["learn-time-distillation", "llm-lessons", "confusable-pair-mining", "loo-cooccurrence", "contrastive-discriminator", "targeted-prompt-injection", "exemplar-grounded", "router-frontier"]
+    }
+  ]
+}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json has been updated successfully. (file state is current in your context — no need to Read it back)

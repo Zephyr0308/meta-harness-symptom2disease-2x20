@@ -1,0 +1,21 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\6b0733f0-8c9d-451d-b2a3-07cee24dacb7\tasks\bkfdgi268.output"
+until grep -q "FRONTIER:" "$OUT" 2>/dev/null; do sleep 5; done
+echo "=== DONE ==="; grep -vE "Warning|warn|Deprecat|LiteLLM|litellm|cost|HTTP|Give Feedback|LiteLLM:" "$OUT" | tail -40
+
+description: Wait for prototype completion then show results
+timeout: 420000
+
+--- output ---
+=== DONE ===
+
+FRONTIER: 43/50   C1(self-verify): 39/50   C2(contrastive): 40/50
+
+triggered on 14 cases:
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\iter7\proto2pass.py", line 99, in <module>
+    print(f"{'i':>3} {'GT':<20} {'model':<18} {'plur':<18} {'front\u2713':>6} {'C1':<16}{'C2':<16}")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'gbk' codec can't encode character '\u2713' in position 68: illegal multibyte sequence

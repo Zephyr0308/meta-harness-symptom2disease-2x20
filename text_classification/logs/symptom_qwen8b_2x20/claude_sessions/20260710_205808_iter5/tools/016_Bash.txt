@@ -1,0 +1,62 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python -c "
+import json
+d=json.loads(open('logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json',encoding='utf-8').read())
+print('top keys:', list(d.keys()))
+ex=d['examples']
+print('num examples:', len(ex))
+print('example[0] keys:', list(ex[0].keys()))
+print('--- INPUT[0] (first 600 chars) ---')
+print(ex[0]['input'][:600])
+print('--- target[0]:', repr(ex[0]['target']))
+print('--- raw_question present?:', 'raw_question' in ex[0])
+from collections import Counter
+labels=Counter(e['target'] for e in ex)
+print('num labels:', len(labels))
+for l,c in labels.most_common():
+    print(f'  {c:2d}  {l}')
+"
+
+description: Inspect memory data structure and label distribution
+
+--- output ---
+top keys: ['examples', 'k']
+num examples: 200
+example[0] keys: ['input', 'target']
+--- INPUT[0] (first 600 chars) ---
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diab
+--- target[0]: 'typhoid'
+--- raw_question present?: False
+num labels: 22
+  10  dengue
+  10  impetigo
+  10  chicken pox
+  10  diabetes
+  10  arthritis
+  10  allergy
+   9  typhoid
+   9  psoriasis
+   9  fungal infection
+   9  common cold
+   9  cervical spondylosis
+   9  hypertension
+   9  bronchial asthma
+   9  varicose veins
+   9  malaria
+   9  drug reaction
+   9  peptic ulcer disease
+   9  pneumonia
+   9  urinary tract infection
+   9  gastroesophageal reflux disease
+   7  migraine
+   7  jaundice

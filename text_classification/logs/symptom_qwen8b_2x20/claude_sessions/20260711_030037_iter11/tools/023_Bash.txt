@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && grep -n "LLM(\|make_local_llm\|max_tokens\|_llm =\|llm =" benchmark.py inner_loop.py | head; echo "=== context around LLM( in benchmark ==="; grep -n "LLM(" benchmark.py
+
+
+--- output ---
+inner_loop.py:664:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+=== context around LLM( in benchmark ===

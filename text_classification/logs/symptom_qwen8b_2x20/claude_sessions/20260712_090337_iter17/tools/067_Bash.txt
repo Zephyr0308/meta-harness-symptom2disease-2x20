@@ -1,0 +1,44 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; python - << 'PYEOF'
+import json
+path="<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/pending_eval.json"
+data={
+  "iteration": 17,
+  "candidates": [
+    {
+      "name": "centroid_prototype_commit",
+      "file": "agents/centroid_prototype_commit.py",
+      "hypothesis": "A dense per-class centroid (Rocchio/NCC) prototype in the boilerplate-stripped payload TF-IDF space is a structurally new commit-layer evidence source, disjoint from the frontier's raw label counts and sparse token-presence gates (pairwise log-odds, NB). LOO over the 200-case store shows it picks the true class AMONG the k-NN-supported classes at 0.759 vs plurality 0.648 / nearest 0.698. Using prototype affinity (a) as the TARGET wherever the frontier falls back to nearest/plurality (retrieval off-manifold veto, hedge tie-break, unusable-generation fallback) and (b) as a conservative ATYPICALITY FLIP of a confident on-manifold answer A only when A is geometrically far from its own prototype and a supported rival dominates (0 LOO regressions at margin=0.15, floor_frac=0.6, fires after the sparse gates decline) improves commit accuracy on the noisier test distribution. Generation is byte-identical to the frontier (retrieved demo block verified identical on 29/29 sampled queries; no extra LLM calls). Refuted if val < 96.0 (reasoning_recovery_commit frontier).",
+      "axis": "exploitation",
+      "base_system": "reasoning_recovery_commit",
+      "components": ["class-centroid","rocchio-ncc","dense-prototype-classifier","payload-space","prototype-target-selection","atypicality-flip","commit-layer","generation-unchanged","no-extra-llm"]
+    },
+    {
+      "name": "multiview_rescue_commit",
+      "file": "agents/multiview_rescue_commit.py",
+      "hypothesis": "Extending single-view (char) corroboration to a PANEL of two structurally independent corroborators - char 3-5-gram payload retriever + dense class-centroid prototype (top-2 affinity) - recovers more correct off-manifold rare-class answers than one view. LOO over the 200-case store: the union of the two views holds the true class for 10 of the 22 cases the word top-8 misses (char alone 8), and the centroid channel is high-precision (it backs only ~0.23 wrong off-manifold classes/query vs char's ~0.92). Keeping a confident answer A when EITHER independent structure backs it, plus a >=2-of-3-views (word/char/centroid) consensus fallback target, is KEEP-only on the confident path: generation is byte-identical, the corroboration of the model's own answer is never tightened, and no proven flip is touched - so it cannot regress val and lifts test-set recall on rare/atypically-phrased classes. Refuted if val < 96.0 (frontier).",
+      "axis": "exploration",
+      "base_system": "cross_view_corroboration",
+      "components": ["multi-view-panel","independent-corroboration","char-ngram-payload","class-centroid-view","query-by-committee","off-manifold-rescue","consensus-target","keep-only","generation-unchanged"]
+    }
+  ]
+}
+with open(path,"w",encoding="utf-8") as f:
+    json.dump(data,f,indent=2)
+print("wrote",path)
+print(json.dumps(json.load(open(path,encoding="utf-8")),indent=2)[:400])
+PYEOF
+
+description: Write pending_eval.json for iteration 17
+
+--- output ---
+wrote <LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/pending_eval.json
+{
+  "iteration": 17,
+  "candidates": [
+    {
+      "name": "centroid_prototype_commit",
+      "file": "agents/centroid_prototype_commit.py",
+      "hypothesis": "A dense per-class centroid (Rocchio/NCC) prototype in the boilerplate-stripped payload TF-IDF space is a structurally new commit-layer evidence source, disjoint from the frontier's raw label counts and sparse token-presence gates (pairwis

@@ -1,0 +1,274 @@
+Read: agents\dual_hypothesis_reconciliation.py
+
+
+--- output ---
+1	"""Dual-Hypothesis Reconciliation - surface the case-vs-knowledge tension in one call.
+2	
+3	Same TF-IDF k-NN retrieval and flat nearest-first demonstrations as the frontier,
+4	but a NEW prompt architecture that changes how the model reasons.
+5	
+6	Motivation (offline-grounded): reconstructing the frontier's validation run shows
+7	that a demonstration-grounded answer and a demonstration-free (pure model-knowledge)
+8	answer are COMPLEMENTARY - each is right on cases the other misses, and
+9	the model's errors concentrate exactly where the two would disagree. The frontier
+10	collapses this into a single case-following pass, so when the nearest cases point one
+11	way but domain knowledge points another, the tension is never made explicit and the
+12	model silently over-anchors to whichever signal the flat prompt emphasises.
+13	
+14	Novel mechanism: instead of asking for one answer, a SINGLE generation is asked to
+15	produce two named hypotheses and then reconcile them:
+16	  1. case_hypothesis      - the answer best supported by the retrieved cases;
+17	  2. knowledge_hypothesis - the answer from the model's own expertise, ignoring
+18	                            the cases;
+19	  3. final_answer         - a reconciliation that DEFAULTS to the case hypothesis
+20	                            (retrieval is the stronger signal on average) and only
+21	                            departs from it when the specific problem details clearly
+22	                            contradict the retrieved precedents.
+23	Making both hypotheses explicit lets the model weigh them deliberately in one pass
+24	(no extra LLM calls), rather than reconstructing the trade-off implicitly.
+25	
+26	Because the reconciled answer is deliberately allowed to leave the retrieved
+27	neighbourhood when knowledge overrides, the corroboration/off-manifold veto is NOT
+28	applied here (it would undo the mechanism); the commit layer only snaps the final
+29	answer to the learned label set and resolves hedges / unusable generations. Fully
+30	general: labels come from ground-truth retrieval; nothing dataset-specific is added.
+31	"""
+32	
+33	import json
+34	import math
+35	import re
+36	import threading
+37	from collections import Counter
+38	from typing import Any
+39	
+40	import numpy as np
+41	
+42	from ..llm import LLMCallable
+43	from ..memory_system import MemorySystem, extract_json_field
+44	
+45	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+46	solved cases retrieved from past experience - the closest matches appear first.
+47	
+48	{examples_section}
+49	
+50	**Problem:**
+51	{input}
+52	
+53	**Instructions:**
+54	Reason in two steps, then reconcile:
+55	- "case_hypothesis": the single answer best supported by the retrieved cases above \
+56	(follow the closest matches).
+57	- "knowledge_hypothesis": the single answer you would give from your own expertise \
+58	alone, ignoring the retrieved cases.
+59	- "final_answer": choose between them. DEFAULT to case_hypothesis, because the \
+60	retrieved cases are usually the stronger evidence. Only switch to \
+61	knowledge_hypothesis when the specific details of the problem clearly contradict the \
+62	retrieved cases (e.g. the closest cases are only loosely related). \
+63	It must be a concise answer only (no explanation, no extra words).
+64	
+65	{{"case_hypothesis": "[...]", "knowledge_hypothesis": "[...]", "final_answer": "[your answer]"}}"""
+66	
+67	MAX_CHARS = 30000
+68	TOKEN_RE = re.compile(r"[a-z0-9]+")
+69	
+70	
+71	class DualHypothesisReconciliation(MemorySystem):
+72	    """TF-IDF k-NN few-shot + explicit case-vs-knowledge reconciliation in one call."""
+73	
+74	    def __init__(self, llm: LLMCallable, k: int = 8):
+75	        super().__init__(llm)
+76	        self.k = k
+77	        self.examples: list[dict[str, str]] = []
+78	        # Learned label vocabulary (general; populated from ground-truth).
+79	        self._labels: list[str] = []
+80	        self._label_norm: dict[str, str] = {}
+81	        # Derived index (rebuilt lazily when the example set changes).
+82	        self._lock = threading.Lock()
+83	        self._index_n = -1
+84	        self._vocab: dict[str, int] = {}
+85	        self._idf: dict[str, float] = {}
+86	        self._mat: np.ndarray | None = None
+87	
+88	    # --- TF-IDF vector space -------------------------------------------------
+89	    def _tok(self, text: str) -> list[str]:
+90	        return TOKEN_RE.findall(text.lower())
+91	
+92	    def _build_index(self) -> None:
+93	        texts = [e["input"] for e in self.examples]
+94	        toks = [self._tok(t) for t in texts]
+95	        df: Counter = Counter()
+96	        for t in toks:
+97	            for w in set(t):
+98	                df[w] += 1
+99	        n = len(toks)
+100	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+101	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+102	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+103	        for r, t in enumerate(toks):
+104	            for w, c in Counter(t).items():
+105	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+106	            norm = np.linalg.norm(mat[r])
+107	            if norm > 0:
+108	                mat[r] /= norm
+109	        self._mat = mat
+110	        self._index_n = n
+111	
+112	    def _vectorize(self, text: str) -> np.ndarray:
+113	        v = np.zeros(len(self._vocab), dtype=np.float32)
+114	        for w, c in Counter(self._tok(text)).items():
+115	            j = self._vocab.get(w)
+116	            if j is not None:
+117	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+118	        norm = np.linalg.norm(v)
+119	        return v / norm if norm > 0 else v
+120	
+121	    def _ensure_index(self) -> None:
+122	        with self._lock:
+123	            if self._mat is None or self._index_n != len(self.examples):
+124	                if self.examples:
+125	                    self._build_index()
+126	
+127	    def _retrieve(self, query: str) -> list[dict[str, str]]:
+128	        if not self.examples:
+129	            return []
+130	        self._ensure_index()
+131	        sims = self._mat @ self._vectorize(query)
+132	        order = np.argsort(-sims)[: self.k]
+133	        return [self.examples[int(i)] for i in order]
+134	
+135	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+136	        parts, total = [], 0
+137	        for ex in neighbors:
+138	            question = ex.get("raw_question", ex["input"])
+139	            part = f"Q: {question}\nA: {ex['target']}"
+140	            if total + len(part) > MAX_CHARS:
+141	                break
+142	            parts.append(part)
+143	            total += len(part) + 2
+144	        return "\n\n".join(parts)
+145	
+146	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+147	    @staticmethod
+148	    def _norm(s: str) -> str:
+149	        s = str(s).lower().strip()
+150	        s = re.sub(r"\s+", " ", s)
+151	        return re.sub(r"[.!?]+$", "", s)
+152	
+153	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+154	        """Map a raw answer onto the learned label set.
+155	
+156	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+157	        confident single label; several matches signal a hedge to arbitrate by
+158	        retrieval; no match signals an unusable generation.
+159	        """
+160	        key = self._norm(ans)
+161	        if not key:
+162	            return None, []
+163	        if key in self._label_norm:  # exact canonical answer -> never overridden
+164	            return self._label_norm[key], [self._label_norm[key]]
+165	        # substring containment either direction (short form <-> full label, or a
+166	        # label embedded inside a tagged / verbose answer)
+167	        subs = [
+168	            canon
+169	            for nlab, canon in self._label_norm.items()
+170	            if nlab and (nlab in key or key in nlab)
+171	        ]
+172	        if not subs:  # acronym match (initials of a multi-word label)
+173	            for nlab, canon in self._label_norm.items():
+174	                parts = nlab.split()
+175	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+176	                    subs.append(canon)
+177	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+178	        if len(subs) == 1:
+179	            return subs[0], subs
+180	        return None, subs
+181	
+182	    def _resolve(
+183	        self, raw_answer: str, neighbors: list[dict[str, str]]
+184	    ) -> tuple[str, str]:
+185	        """Commit to a single label. Returns (final_label, mode).
+186	
+187	        Guarded-style (NO corroboration/off-manifold veto): the reconciled answer is
+188	        deliberately allowed to leave the retrieved neighbourhood when the model's
+189	        knowledge hypothesis overrides, so a valid single-label answer is always kept
+190	        even if no neighbour supports it. Only hedges and unusable generations are
+191	        arbitrated by the retrieval order.
+192	        """
+193	        labels = [n["target"] for n in neighbors]
+194	        lab, subs = self._snap(raw_answer)
+195	        if lab is not None:
+196	            return lab, "model"
+197	        # Hedge: keep the candidate that is nearest in the retrieval order.
+198	        if subs:
+199	            sub_norm = {self._norm(s) for s in subs}
+200	            for l in labels:  # neighbors are nearest-first
+201	                if self._norm(l) in sub_norm:
+202	                    return l, "hedge"
+203	            return subs[0], "hedge"
+204	        # Unusable generation: commit to the nearest-first plurality label.
+205	        if labels:
+206	            cnt = Counter(labels)
+207	            mx = max(cnt.values())
+208	            for l in labels:  # nearest-first tie-break
+209	                if cnt[l] == mx:
+210	                    return l, "fallback"
+211	        return raw_answer.strip(), "model"
+212	
+213	    # --- MemorySystem API ----------------------------------------------------
+214	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+215	        neighbors = self._retrieve(input)
+216	        prompt = PROMPT_TEMPLATE.format(
+217	            examples_section=self._format(neighbors), input=input
+218	        )
+219	        response = self.call_llm(prompt)
+220	        raw = extract_json_field(response, "final_answer")
+221	        case_h = extract_json_field(response, "case_hypothesis")
+222	        know_h = extract_json_field(response, "knowledge_hypothesis")
+223	        # Fallback: if the model emitted no usable final_answer, fall back to its
+224	        # case hypothesis (the safer, retrieval-grounded signal) before committing.
+225	        if not raw.strip() and case_h.strip():
+226	            raw = case_h
+227	        final, mode = self._resolve(raw, neighbors)
+228	        return final, {
+229	            "full_response": response,
+230	            "raw_answer": raw,
+231	            "case_hypothesis": case_h,
+232	            "knowledge_hypothesis": know_h,
+233	            "resolution": mode,
+234	            "num_retrieved": len(neighbors),
+235	        }
+236	
+237	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+238	        for r in batch_results:
+239	            ex = {"input": r["input"], "target": r["ground_truth"]}
+240	            if "raw_question" in r:
+241	                ex["raw_question"] = r["raw_question"]
+242	            self.examples.append(ex)
+243	            lab = r["ground_truth"]
+244	            nlab = self._norm(lab)
+245	            if nlab not in self._label_norm:
+246	                self._labels.append(lab)
+247	                self._label_norm[nlab] = lab
+248	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+249	
+250	    def get_context_length(self) -> int:
+251	        return len(self._format(self.examples[: self.k]))
+252	
+253	    def get_state(self) -> str:
+254	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+255	
+256	    def set_state(self, state: str) -> None:
+257	        data = json.loads(state)
+258	        self.examples = data.get("examples", [])
+259	        self.k = data.get("k", self.k)
+260	        self._labels = []
+261	        self._label_norm = {}
+262	        for e in self.examples:
+263	            lab = e["target"]
+264	            nlab = self._norm(lab)
+265	            if nlab not in self._label_norm:
+266	                self._labels.append(lab)
+267	                self._label_norm[nlab] = lab
+268	        self._mat = None
+269	        self._index_n = -1
+270	

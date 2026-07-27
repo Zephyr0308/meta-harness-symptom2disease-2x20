@@ -1,0 +1,11 @@
+Bash
+
+command:
+cp "<LOCAL_REPO>\reference_examples\text_classification\agents\similarity_retrieval.py" "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"
+cp "<LOCAL_REPO>\reference_examples\text_classification\agents\similarity_retrieval.py" "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py"
+echo "copied base files"
+
+description: Copy frontier base for both candidates
+
+--- output ---
+copied base files

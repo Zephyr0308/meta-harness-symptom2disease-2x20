@@ -1,0 +1,135 @@
+Bash
+
+command:
+cd /tmp/proto && cat > compare.py << 'PYEOF'
+import json, re
+from collections import Counter
+recs=json.load(open("recs.json"))
+
+def extract_final_answer(t):
+    if not t: return ""
+    text=t.strip()
+    if text.startswith("```"):
+        lines=text.splitlines();payload=[];inj=False
+        for line in lines:
+            s=line.strip()
+            if s.startswith("```json"): inj=True;continue
+            if s.startswith("```") and inj: break
+            if inj: payload.append(line)
+        if payload: text="\n".join(payload)
+        elif "```" in text:
+            parts=text.split("```")
+            if len(parts)>=3:
+                text=parts[1]
+                if text.startswith("json"): text=text[4:].strip()
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",text)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and "final_answer" in d: return str(d["final_answer"])
+        except: pass
+    return t
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+def model_label(t):
+    text=extract_final_answer(t)
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",text,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    m=re.search(r"(?:diagnosis|final diagnosis|conclusion)[:：]\s*([^\n]+)",text,re.I)
+    if m: return norm(m.group(1).strip())
+    return norm(text)
+
+def evalp(decide,label=""):
+    final=0;gain=0;loss=0;fire=0;fire_on_correct=0
+    for r in recs:
+        ml=model_label(r["resp"]); gt=norm(r["gt"])
+        neigh=[norm(x) for x in r["neigh"]]; sims=r["sims"]
+        base_ok = ml==gt
+        nl,fired=decide(ml,neigh,sims)
+        if fired: fire+=1
+        if fired and base_ok: fire_on_correct+=1
+        ok=nl==gt
+        if ok: final+=1
+        if ok and not base_ok: gain+=1
+        if base_ok and not ok: loss+=1
+    print(f"{label:46} final={final}/50 (+{final-41}) gain={gain} loss={loss} fired={fire} fired_on_correct={fire_on_correct}")
+    return final
+
+# --- Candidate 1 family: presence veto ---
+def presence_top1(ml,neigh,sims):
+    if Counter(neigh).get(ml,0)==0: return neigh[0],True
+    return ml,False
+def presence_wtop(ml,neigh,sims):
+    # defer to similarity-weighted argmax label
+    if Counter(neigh).get(ml,0)==0:
+        mass={}
+        for l,s in zip(neigh,sims): mass[l]=mass.get(l,0)+s
+        return max(mass,key=mass.get),True
+    return ml,False
+
+print("=== CANDIDATE 1 family: corroboration veto (fires only when model label absent) ===")
+evalp(presence_top1,"C1a model-absent -> top1 (nearest)")
+evalp(presence_wtop,"C1b model-absent -> sim-weighted argmax")
+
+# --- Candidate 2 family: similarity-weighted arbitration (continuous mass gate) ---
+def weighted_arbiter(tau):
+    def d(ml,neigh,sims):
+        total=sum(sims) or 1e-9
+        mass={}
+        for l,s in zip(neigh,sims): mass[l]=mass.get(l,0)+s
+        ml_frac=mass.get(ml,0)/total
+        best=max(mass,key=mass.get)
+        if ml_frac<tau and best!=ml:
+            return best,True
+        return ml,False
+    return d
+print("\n=== CANDIDATE 2 family: similarity-mass arbiter (accept model iff mass-frac>=tau) ===")
+for tau in [0.10,0.15,0.20,0.25,0.30]:
+    evalp(weighted_arbiter(tau),f"C2 tau={tau}")
+
+# --- Hybrid: presence veto + rank1-rescue when model is minority & top1 differs
+def hybrid(ml,neigh,sims):
+    cnt=Counter(neigh)
+    if cnt.get(ml,0)==0: return neigh[0],True   # absent -> nearest
+    return ml,False
+print("\n=== reference ===")
+evalp(hybrid,"C1a (repeat)")
+
+# exposure: how many baseline-correct have model label with mass-frac < X
+print("\n=== exposure diagnostics on 41 baseline-correct cases ===")
+import statistics
+absent_correct=0; low_mass=[]
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"]); neigh=[norm(x) for x in r["neigh"]]; sims=r["sims"]
+    if ml!=gt: continue
+    if Counter(neigh).get(ml,0)==0: absent_correct+=1
+    total=sum(sims) or 1e-9; mass=sum(s for l,s in zip(neigh,sims) if l==ml)/total
+    low_mass.append(mass)
+print(f"correct cases where model label ABSENT from neigh: {absent_correct} (these would be broken by C1a)")
+print(f"correct-case model-label mass-frac: min={min(low_mass):.3f} p10={sorted(low_mass)[len(low_mass)//10]:.3f} median={statistics.median(low_mass):.3f}")
+PYEOF
+python compare.py
+
+description: Compare presence-veto and similarity-mass arbiter with exposure diagnostics
+
+--- output ---
+=== CANDIDATE 1 family: corroboration veto (fires only when model label absent) ===
+C1a model-absent -> top1 (nearest)             final=43/50 (+2) gain=2 loss=0 fired=2 fired_on_correct=0
+C1b model-absent -> sim-weighted argmax        final=42/50 (+1) gain=1 loss=0 fired=2 fired_on_correct=0
+
+=== CANDIDATE 2 family: similarity-mass arbiter (accept model iff mass-frac>=tau) ===
+C2 tau=0.1                                     final=42/50 (+1) gain=1 loss=0 fired=2 fired_on_correct=0
+C2 tau=0.15                                    final=37/50 (+-4) gain=1 loss=5 fired=9 fired_on_correct=5
+C2 tau=0.2                                     final=37/50 (+-4) gain=1 loss=5 fired=9 fired_on_correct=5
+C2 tau=0.25                                    final=33/50 (+-8) gain=1 loss=9 fired=13 fired_on_correct=9
+C2 tau=0.3                                     final=32/50 (+-9) gain=2 loss=11 fired=16 fired_on_correct=11
+
+=== reference ===
+C1a (repeat)                                   final=43/50 (+2) gain=2 loss=0 fired=2 fired_on_correct=0
+
+=== exposure diagnostics on 41 baseline-correct cases ===
+correct cases where model label ABSENT from neigh: 0 (these would be broken by C1a)
+correct-case model-label mass-frac: min=0.121 p10=0.130 median=0.407

@@ -1,0 +1,15 @@
+Edit: logs\symptom_qwen8b_2x20\reports\iteration_4.md
+
+replace_all: False
+old_string:
+- Guarded recovered otherwise-unusable generations (truncated <think>, hedges,
+  off-vocab phrasings) with no risk to valid answers, so it can only gain - but the
+  gain is a single example (42 vs 41), i.e. near the 2-pt/example noise floor.
+
+new_string:
+- Guarded recovered unusable generations (truncated <think>, hedges, off-vocab) at no
+  risk to valid answers, so it can only gain - but the gain is one example (42 vs 41).
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\reports\iteration_4.md has been updated successfully. (file state is current in your context — no need to Read it back)

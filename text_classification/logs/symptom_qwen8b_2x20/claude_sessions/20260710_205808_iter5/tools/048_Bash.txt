@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== pending_eval.json valid? ==="; python -c "import json;d=json.load(open('logs/symptom_qwen8b_2x20/pending_eval.json',encoding='utf-8'));print('iteration',d['iteration'],'| candidates:',[c['name'] for c in d['candidates']],'| axes:',[c['axis'] for c in d['candidates']]);assert len(d['candidates'])==2"; echo "=== py_compile (after docstring edit) ==="; python -m py_compile agents/bm25_commit_retrieval.py agents/subword_ngram_retrieval.py && echo "SYNTAX OK"; echo "=== iteration_4.md line count (<=30 target) ==="; wc -l logs/symptom_qwen8b_2x20/reports/iteration_4.md
+
+description: Validate JSON, recompile agents, check report length
+
+--- output ---
+=== pending_eval.json valid? ===
+iteration 5 | candidates: ['bm25_commit_retrieval', 'subword_ngram_retrieval'] | axes: ['exploitation', 'exploration']
+=== py_compile (after docstring edit) ===
+SYNTAX OK
+=== iteration_4.md line count (<=30 target) ===
+32 logs/symptom_qwen8b_2x20/reports/iteration_4.md

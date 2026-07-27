@@ -1,0 +1,8 @@
+Bash [ERROR]
+
+command: ls "<LOCAL_REPO>\reference_examples\text_classification\agents\" 
+description: List agents directory
+
+--- output ---
+Exit code 2
+/usr/bin/bash: eval: line 1: unexpected EOF while looking for matching `"'

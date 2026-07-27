@@ -1,0 +1,136 @@
+Read: agents\soft_consensus_commit.py
+
+offset: 380
+limit: 130
+
+--- output ---
+380	        ~0 and are excluded. Requires >=2 x-cases contain the term (not a singleton)."""
+381	        key = (x, y)
+382	        cached = self._profile_cache.get(key)
+383	        if cached is not None:
+384	            return cached
+385	        dfx = self._class_df.get(x, Counter())
+386	        dfy = self._class_df.get(y, Counter())
+387	        nx = self._class_n.get(x, 0)
+388	        ny = self._class_n.get(y, 0)
+389	        scored: list[tuple[float, str]] = []
+390	        for w, cx in dfx.items():
+391	            if cx < 2:
+392	                continue
+393	            px = (cx + 0.5) / (nx + 1)
+394	            py = (dfy.get(w, 0) + 0.5) / (ny + 1)
+395	            lo = math.log(px / py)
+396	            if lo > 0.5:  # clearly favours x over y
+397	                scored.append((lo, w))
+398	        scored.sort(reverse=True)
+399	        prof = [w for _, w in scored[: self.profile_topn]]
+400	        self._profile_cache[key] = prof
+401	        return prof
+402	
+403	    def _profile_gate(
+404	        self, answer: str, neighbors: list[dict[str, str]], query: str
+405	    ) -> tuple[str, dict[str, Any] | None]:
+406	        """Adjudicate the committed on-manifold answer A against every supported rival.
+407	
+408	        Two independent, conservative reasons can override A, and both defer to a class
+409	        the neighbourhood already supports (so the answer never leaves the label set):
+410	
+411	          * MARGIN-FLIP (unchanged from the frontier): the query contains clearly more
+412	            of a rival R's distinctive terms than A's (hits_R - hits_A >= gate_margin)
+413	            while barely matching A's (hits_A <= gate_cap_a).
+414	          * CONTENT OFF-MANIFOLD VETO (new): A has ZERO of its A-vs-R distinctive terms
+415	            in the query while R has >= 1 - A has no lexical grounding here. A guard
+416	            (support(R) >= support(A)) means retrieval must also not favour A over R, so
+417	            the two evidence structures agree before A is dropped.
+418	
+419	        Among all rivals that trigger either condition, defer to the one with the
+420	        greatest content dominance (hits_R - hits_A), then greatest support, nearest
+421	        first. Otherwise the model's answer stands.
+422	        """
+423	        if not neighbors:
+424	            return answer, None
+425	        self._ensure_profiles()
+426	        a = self._norm(answer)
+427	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+428	        sup_a = cnt.get(a, 0)
+429	        qt = self._content_tokens(query)
+430	        best_rival = None
+431	        best_key: tuple[int, int] | None = None
+432	        best_hits: tuple[int, int] = (0, 0)
+433	        seen: set[str] = set()
+434	        for n in neighbors:  # nearest-first
+435	            r = self._norm(n["target"])
+436	            if r == a or r in seen:
+437	                continue
+438	            seen.add(r)
+439	            rival_sup = cnt[r]
+440	            if rival_sup < self.gate_min_support:
+441	                continue
+442	            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+443	            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+444	            margin_flip = hits_a <= self.gate_cap_a and (hits_b - hits_a) >= self.gate_margin
+445	            # content off-manifold veto: A lexically absent, R present, retrieval agrees
+446	            veto = hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a
+447	            if not (margin_flip or veto):
+448	                continue
+449	            key = (hits_b - hits_a, rival_sup)
+450	            if best_rival is None or key > best_key:
+451	                best_rival = r
+452	                best_key = key
+453	                best_hits = (hits_a, hits_b)
+454	        if best_rival is None:
+455	            return answer, None
+456	        flipped = self._label_norm.get(best_rival, best_rival)
+457	        return flipped, {
+458	            "from": answer,
+459	            "to": flipped,
+460	            "rival_support": cnt[best_rival],
+461	            "answer_support": sup_a,
+462	            "hits_a": best_hits[0],
+463	            "hits_b": best_hits[1],
+464	        }
+465	
+466	    # --- holistic Naive-Bayes content posterior gate (the new mechanism) -----
+467	    def _nb_loglik(self, qt: set[str], lab: str) -> float:
+468	        """Bernoulli-NB log-likelihood of the query's content-token SET under class
+469	        `lab` (normalised label): sum over present query tokens of
+470	        log P(term present | class), where P is the store doc-frequency of that term in
+471	        the class, Laplace-smoothed. Boilerplate present in every class of the store has
+472	        P~=1 (log~=0) and so cancels in any between-class comparison."""
+473	        nc = self._class_n.get(lab, 0)
+474	        if nc <= 0:
+475	            return -1e18
+476	        dfc = self._class_df.get(lab, {})
+477	        a = self.nb_alpha
+478	        denom = nc + 2.0 * a
+479	        return sum(math.log((dfc.get(w, 0) + a) / denom) for w in qt)
+480	
+481	    def _posterior_gate(
+482	        self, answer: str, neighbors: list[dict[str, str]], query: str
+483	    ) -> tuple[str, dict[str, Any] | None]:
+484	        """Score every neighbourhood-supported class by the full-content NB posterior
+485	        and flip the committed on-manifold answer A to the posterior-best class R only
+486	        when retrieval also backs R and R's log-likelihood advantage over A clears an
+487	        absolute floor AND a per-content-token margin. R is always supported, so the
+488	        answer stays on the label manifold; the double margin keeps it zero-regression.
+489	        """
+490	        if not neighbors:
+491	            return answer, None
+492	        self._ensure_profiles()
+493	        a = self._norm(answer)
+494	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+495	        if a not in cnt:  # only adjudicate genuine on-manifold answers
+496	            return answer, None
+497	        qt = self._content_tokens(query)
+498	        if not qt:
+499	            return answer, None
+500	        sup_a = cnt[a]
+501	        scores = {r: self._nb_loglik(qt, r) for r in cnt}  # over supported classes
+502	        r = max(scores, key=lambda c: scores[c])
+503	        if r == a:
+504	            return answer, None
+505	        adv = scores[r] - scores[a]
+506	        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+507	            flipped = self._label_norm.get(r, r)
+508	            return flipped, {
+509	                "from": answer,

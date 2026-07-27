@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+grep -rnE "MemorySystem|inspect|getmembers|import_module|__subclasses__|issubclass|discover|load_memory|snake|CamelCase" benchmark.py inner_loop.py meta_harness.py 2>/dev/null | grep -viE "^\s*#" | head -40
+
+description: Find agent class discovery logic
+
+--- output ---
+benchmark.py:47:def discover_all_memory_systems() -> list[tuple[str, str]]:
+benchmark.py:48:    """Auto-discover all memory system .py files on disk."""
+benchmark.py:852:    # Auto-discover all memory systems on disk
+benchmark.py:853:    memory_systems = discover_all_memory_systems()
+inner_loop.py:12:from .memory_system import MemorySystem
+inner_loop.py:109:    memory: MemorySystem,
+inner_loop.py:283:    memory: MemorySystem,
+inner_loop.py:430:    memory: MemorySystem,
+inner_loop.py:497:def load_memory_system(path: str, llm) -> MemorySystem:
+inner_loop.py:506:    import inspect
+inner_loop.py:511:            return load_memory_system(f"agents/{path}.py", llm)
+inner_loop.py:516:    module = importlib.import_module(f".{module_path}", package="text_classification")
+inner_loop.py:518:    for _, obj in inspect.getmembers(module, inspect.isclass):
+inner_loop.py:519:        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+inner_loop.py:522:    raise ValueError(f"No MemorySystem subclass found in {path}")
+inner_loop.py:683:    memory = load_memory_system(path=args.memory, llm=llm)
+inner_loop.py:708:    if args.load_memory:
+inner_loop.py:710:        state = Path(args.load_memory).read_text()
+inner_loop.py:712:        print(f"Loaded memory state from {args.load_memory}", flush=True)

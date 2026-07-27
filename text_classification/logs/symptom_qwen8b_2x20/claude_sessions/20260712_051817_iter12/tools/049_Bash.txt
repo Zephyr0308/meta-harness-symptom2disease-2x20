@@ -1,0 +1,131 @@
+Bash
+
+command:
+cat > /tmp/analyze2.py << 'PYEOF'
+import json, sys, math
+sys.path.insert(0,"<LOCAL_REPO>/reference_examples")
+from collections import Counter
+from text_classification.agents.symptom_profile_commit import SymptomProfileCommit
+
+BASE="<LOCAL_REPO>/reference_examples/text_classification"
+MEM=BASE+"/logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/memory.json"
+d=json.load(open("/tmp/val_recon.json"))
+items={it["q"]:it for it in d["items"]}; recon=d["recon"]
+sysm=SymptomProfileCommit(lambda p:'{}'); sysm.set_state(open(MEM).read()); sysm._ensure_profiles()
+N=sysm._norm
+def snap(raw):
+    lab,subs=sysm._snap(raw); return lab if lab else (subs[0] if subs else raw.strip())
+
+# global per-class distinctive vocab (class-vs-rest log-odds) for a real content classifier
+def global_profile(cls, topn=12):
+    dfc=sysm._class_df.get(cls,Counter()); nc=sysm._class_n.get(cls,0)
+    # rest
+    restdf=Counter(); restn=0
+    for c,cnt in sysm._class_df.items():
+        if c==cls: continue
+        restdf+=cnt; restn+=sysm._class_n.get(c,0)
+    scored=[]
+    for w,cx in dfc.items():
+        if cx<2: continue
+        px=(cx+0.5)/(nc+1); py=(restdf.get(w,0)+0.5)/(restn+1)
+        lo=math.log(px/py)
+        if lo>0.5: scored.append((lo,w))
+    scored.sort(reverse=True)
+    return dict((w,lo) for lo,w in scored[:topn])
+
+profiles={c:global_profile(c) for c in sysm._class_df}
+
+def content_score(cls, qtokens):
+    p=profiles.get(cls,{}); return sum(1 for w in p if w in qtokens), sum(p[w] for w in p if w in qtokens)
+
+print("=== ALL 41 RELIABLE ITEMS: model-answer content support (global profile) ===")
+print("cols: ok gt | A=modelDemo | hitsA(global) | contentArgmaxSupported | knowledgeAns | agree")
+zeroA_correct=zeroA_wrong=0
+crossview_flags=0
+for r in recon:
+    if not r["reliable"]: continue
+    it=items[r["q"]]; labels=[n["target"] for n in it["neigh"]]
+    qt=sysm._content_tokens(it["input"])
+    A=snap(r["raw_demo"]); a=N(A)
+    K=snap(r["raw_nodemo"]); k=N(K)
+    hitsA,_=content_score(a,qt)
+    cnt=Counter(N(l) for l in labels)
+    supported=[c for c in cnt if cnt[c]>=2]
+    # content argmax among supported
+    best=None;bh=-1
+    for c in supported:
+        h,m=content_score(c,qt)
+        if (h,m)>(bh,-1) and h>0:
+            if best is None or (h,m)>bestval: best,bestval=c,(h,m); bh=h
+    agree=(a==k)
+    tag=""
+    if hitsA==0:
+        if r["ok"]: zeroA_correct+=1; tag=" [zeroA but CORRECT]"
+        else: zeroA_wrong+=1; tag=" [zeroA and WRONG]"
+    print(f"  {int(r['ok'])} {r['gt']:<18} A={A:<18} hA={hitsA} argmaxSup={str(best):<18} K={K:<18} agree={int(agree)}{tag}")
+
+print(f"\nZERO content-support of model's answer (hitsA==0): correct={zeroA_correct}, wrong={zeroA_wrong}")
+
+print("\n=== CROSS-VIEW (demo vs knowledge) on ALL reliable items ===")
+dd=Counter()
+for r in recon:
+    if not r["reliable"]: continue
+    a=N(snap(r["raw_demo"])); k=N(snap(r["raw_nodemo"])); g=N(r["gt"])
+    if a==k: dd["agree"]+=1; dd["agree_ok"]+= (a==g)
+    else:
+        dd["disagree"]+=1
+        dd["disagree_demoOK"]+=(a==g); dd["disagree_knowOK"]+=(k==g); dd["disagree_bothwrong"]+=(a!=g and k!=g)
+print(dict(dd))
+PYEOF
+PYBIN="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; export PYTHONPATH="<LOCAL_REPO>/reference_examples"; "$PYBIN" /tmp/analyze2.py 2>&1 | grep -v "Warning\|LiteLLM\|warn"
+
+
+--- output ---
+=== ALL 41 RELIABLE ITEMS: model-answer content support (global profile) ===
+cols: ok gt | A=modelDemo | hitsA(global) | contentArgmaxSupported | knowledgeAns | agree
+  1 cervical spondylosis A=cervical spondylosis hA=2 argmaxSup=cervical spondylosis K=cervical spondylosis agree=1
+  1 dengue             A=dengue             hA=2 argmaxSup=malaria            K=chicken pox        agree=0
+  1 chicken pox        A=chicken pox        hA=2 argmaxSup=dengue             K=chicken pox        agree=1
+  1 bronchial asthma   A=pneumonia          hA=4 argmaxSup=bronchial asthma   K=pneumonia          agree=1
+  1 malaria            A=malaria            hA=3 argmaxSup=malaria            K=dengue             agree=0
+  1 typhoid            A=typhoid            hA=2 argmaxSup=malaria            K=typhoid            agree=1
+  1 pneumonia          A=pneumonia          hA=5 argmaxSup=pneumonia          K=pneumonia          agree=1
+  1 diabetes           A=                   hA=0 argmaxSup=None               K=bronchial asthma   agree=0 [zeroA but CORRECT]
+  1 peptic ulcer disease A=peptic ulcer disease hA=2 argmaxSup=gastroesophageal reflux disease K=gastroesophageal reflux disease agree=0
+  1 migraine           A=migraine           hA=3 argmaxSup=migraine           K=migraine           agree=1
+  1 drug reaction      A=drug reaction      hA=4 argmaxSup=drug reaction      K=psoriasis          agree=0
+  1 common cold        A=common cold        hA=1 argmaxSup=common cold        K=common cold        agree=1
+  1 hypertension       A=hypertension       hA=2 argmaxSup=hypertension       K=migraine           agree=0
+  1 cervical spondylosis A=cervical spondylosis hA=4 argmaxSup=cervical spondylosis K=cervical spondylosis agree=1
+  1 gastroesophageal reflux disease A=gastroesophageal reflux disease hA=0 argmaxSup=None               K=gastroesophageal reflux disease agree=1 [zeroA but CORRECT]
+  1 allergy            A=allergy            hA=4 argmaxSup=allergy            K=common cold        agree=0
+  1 hypertension       A=hypertension       hA=4 argmaxSup=hypertension       K=migraine           agree=0
+  1 gastroesophageal reflux disease A=gastroesophageal reflux disease hA=1 argmaxSup=gastroesophageal reflux disease K=gastroesophageal reflux disease agree=1
+  0 chicken pox        A=dengue             hA=0 argmaxSup=common cold        K=dengue             agree=1 [zeroA and WRONG]
+  1 malaria            A=malaria            hA=3 argmaxSup=malaria            K=dengue             agree=0
+  1 varicose veins     A=varicose veins     hA=4 argmaxSup=varicose veins     K=varicose veins     agree=1
+  1 arthritis          A=arthritis          hA=10 argmaxSup=arthritis          K=cervical spondylosis agree=0
+  0 bronchial asthma   A=pneumonia          hA=3 argmaxSup=bronchial asthma   K=pneumonia          agree=1
+  1 fungal infection   A=fungal infection   hA=7 argmaxSup=fungal infection   K=impetigo           agree=0
+  1 jaundice           A=jaundice           hA=8 argmaxSup=jaundice           K=jaundice           agree=1
+  1 malaria            A=malaria            hA=1 argmaxSup=malaria            K=dengue             agree=0
+  1 psoriasis          A=psoriasis          hA=1 argmaxSup=dengue             K=psoriasis          agree=1
+  1 migraine           A=migraine           hA=5 argmaxSup=migraine           K=migraine           agree=1
+  1 jaundice           A=jaundice           hA=6 argmaxSup=jaundice           K=jaundice           agree=1
+  1 urinary tract infection A=urinary tract infection hA=3 argmaxSup=urinary tract infection K=urinary tract infection agree=1
+  1 impetigo           A=impetigo           hA=5 argmaxSup=impetigo           K=impetigo           agree=1
+  1 typhoid            A=typhoid            hA=2 argmaxSup=typhoid            K=gastroesophageal reflux disease agree=0
+  1 peptic ulcer disease A=peptic ulcer disease hA=3 argmaxSup=peptic ulcer disease K=peptic ulcer disease agree=1
+  1 varicose veins     A=varicose veins     hA=3 argmaxSup=varicose veins     K=varicose veins     agree=1
+  1 hypertension       A=hypertension       hA=2 argmaxSup=hypertension       K=hypertension       agree=1
+  1 common cold        A=common cold        hA=3 argmaxSup=common cold        K=common cold        agree=1
+  1 arthritis          A=arthritis          hA=5 argmaxSup=arthritis          K=arthritis          agree=1
+  1 impetigo           A=impetigo           hA=4 argmaxSup=None               K=chicken pox        agree=0
+  1 fungal infection   A=fungal infection   hA=1 argmaxSup=fungal infection   K=psoriasis          agree=0
+  1 bronchial asthma   A=pneumonia          hA=3 argmaxSup=bronchial asthma   K=pneumonia          agree=1
+  1 pneumonia          A=pneumonia          hA=3 argmaxSup=pneumonia          K=pneumonia          agree=1
+
+ZERO content-support of model's answer (hitsA==0): correct=2, wrong=1
+
+=== CROSS-VIEW (demo vs knowledge) on ALL reliable items ===
+{'agree': 26, 'agree_ok': 22, 'disagree': 15, 'disagree_demoOK': 14, 'disagree_knowOK': 0, 'disagree_bothwrong': 1}

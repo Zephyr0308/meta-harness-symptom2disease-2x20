@@ -1,0 +1,66 @@
+Bash
+
+command:
+echo "=== AGENTS ===" && ls agents/ && echo "=== LOGS DATASETS ===" && ls logs/symptom_qwen8b_2x20/../ 2>/dev/null | head; echo "=== LOGS UNDER RUN ==="; ls -d logs/*/ 2>/dev/null
+
+description: List agents and logs structure
+
+--- output ---
+=== AGENTS ===
+__init__.py
+__pycache__
+agreement_gated_arbitration.py
+bm25_commit_retrieval.py
+calibrated_content_override.py
+centroid_prototype_commit.py
+consensus_primed_commit.py
+content_offmanifold_commit.py
+content_posterior_commit.py
+contrastive_field_guide.py
+contrastive_pair_lessons.py
+corroboration_gated_commit.py
+coverage_anchored_tail.py
+coverage_arbitrated_commit.py
+cross_view_corroboration.py
+dense_symptom_retrieval.py
+differential_retrieval.py
+discriminative_overlap_retrieval.py
+discriminative_term_retrieval.py
+distilled_keyword_commit.py
+dual_hypothesis_reconciliation.py
+fewshot_all.py
+fewshot_memory.py
+global_content_fallback.py
+guarded_commit_retrieval.py
+hierarchical_shortlist.py
+multiview_rescue_commit.py
+no_memory.py
+pairwise_runoff_commit.py
+payload_focus_demos.py
+prototype_shortlist.py
+rank_fusion_retrieval.py
+reasoning_corroborated_commit.py
+reasoning_recovery_commit.py
+retrieval_ensemble_vote.py
+retrieval_reliability_router.py
+self_verification_commit.py
+similarity_retrieval.py
+soft_consensus_commit.py
+subword_ngram_retrieval.py
+symptom_profile_commit.py
+=== LOGS DATASETS ===
+dryrun
+round_control
+smoke
+symptom_qwen8b_2x20
+wrapper_bare_smoke
+wrapper_smoke
+wrapper_smoke_utf8
+=== LOGS UNDER RUN ===
+logs/dryrun/
+logs/round_control/
+logs/smoke/
+logs/symptom_qwen8b_2x20/
+logs/wrapper_bare_smoke/
+logs/wrapper_smoke/
+logs/wrapper_smoke_utf8/

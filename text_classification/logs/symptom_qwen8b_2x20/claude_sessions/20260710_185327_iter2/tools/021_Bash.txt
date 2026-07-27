@@ -1,0 +1,34 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data dir ===" && ls data/ 2>/dev/null; echo "=== grep evaluator/matching for symptom ==="; grep -rln "Symptom2Disease\|DIAGNOSIS\|def check\|was_correct\|\.lower()" data/ 2>/dev/null | head; echo "=== find loader files ==="; ls data/*.py 2>/dev/null
+
+description: Explore data directory
+
+--- output ---
+=== data dir ===
+README.md
+__init__.py
+__pycache__
+aegis2
+api.py
+constants.py
+crime_prediction
+evaluators.py
+finer
+loaders.py
+symptom_diagnosis
+uspto
+=== grep evaluator/matching for symptom ===
+data/constants.py
+data/evaluators.py
+data/loaders.py
+data/__pycache__/constants.cpython-314.pyc
+data/__pycache__/evaluators.cpython-314.pyc
+data/__pycache__/loaders.cpython-314.pyc
+=== find loader files ===
+data/__init__.py
+data/api.py
+data/constants.py
+data/evaluators.py
+data/loaders.py

@@ -1,0 +1,43 @@
+Edit: agents\differential_retrieval.py [ERROR]
+
+replace_all: False
+old_string:
+"""Similarity-Retrieval Memory - relevance-based few-shot demonstration selection.
+
+Where the few-shot baseline samples demonstrations randomly (or by recency), this
+system retrieves, for each individual query, the labeled examples whose *text* is
+most similar to the current input and shows only those as demonstrations. Relevance
+is scored with a lightweight in-memory TF-IDF vector space (cosine similarity, no
+external models). Concentrating the in-context signal on the closest solved cases
+gives the model sharper, query-specific evidence instead of a generic sample.
+
+Novel mechanism vs base: the SELECTION ALGORITHM. The base ranks by recency/random
+seed; this ranks by nearest-neighbour cosine similarity to the query.
+"""
+
+new_string:
+"""Differential-Retrieval Memory - diversity-aware contrastive demonstration selection.
+
+The winning few-shot retriever picks the top-k demonstrations by raw TF-IDF cosine
+similarity. On fine-grained tasks that neighbourhood is frequently dominated by
+near-duplicate cases of a single (sometimes wrong) category, so the model never sees
+the competing look-alike categories it must rule out. This system changes the
+SELECTION ALGORITHM: it uses Maximal Marginal Relevance (MMR) to pick cases that are
+each relevant to the query yet mutually diverse, then GROUPS the survivors by their
+label into a labelled "differential" panel so the model can contrast the leading
+candidate categories side by side.
+
+Two further, general (not dataset-specific) mechanism changes vs the base:
+- Vector space: tokens that appear in almost every stored case are treated as corpus
+  boilerplate and dropped, so similarity reflects the query-specific content rather
+  than shared template text.
+- Presentation: cases are organised by candidate category (contrast) instead of a
+  flat most-similar-first list.
+
+Novel mechanism vs base: SELECTION ALGORITHM (MMR diversity instead of top-k) plus a
+contrastive-panel PROMPT ARCHITECTURE.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>

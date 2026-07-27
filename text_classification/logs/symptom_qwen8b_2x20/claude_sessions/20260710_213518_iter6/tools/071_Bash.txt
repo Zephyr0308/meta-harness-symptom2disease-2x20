@@ -1,0 +1,32 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'EOF'
+{
+  "iteration": 6,
+  "candidates": [
+    {
+      "name": "corroboration_gated_commit",
+      "file": "agents/corroboration_gated_commit.py",
+      "hypothesis": "The guarded frontier's rule 'never override a valid single-label answer' leaves one recoverable error class: the model commits to a label with ZERO support in its own retrieved k-NN neighbourhood (off-manifold). Adding a corroboration gate - keep a confidently-snapped label only if it appears among the k neighbours, else defer to the nearest precedent - recovers these with zero risk, because offline reconstruction of the frontier's 50 validation generations shows every CORRECT answer is corroborated by >=1 neighbour (0/41 correct cases are off-manifold), so the gate can fire only on otherwise-wrong answers. Corroborated minority answers are deliberately kept (blind majority/plurality/similarity-mass overrides were prototyped and are net-negative: model beats plurality 12-7 on val disagreements). Refuted if val <= 84.0 (guarded_commit_retrieval).",
+      "axis": "exploitation",
+      "base_system": "guarded_commit_retrieval (identical TF-IDF k-NN selection, byte-identical prompt, same snap/hedge/unusable commitment layer)",
+      "components": ["output-arbitration", "corroboration-gate", "off-manifold-veto", "nearest-precedent-fallback", "retrieval-grounded-commit", "minority-answer-preserved"]
+    },
+    {
+      "name": "consensus_primed_commit",
+      "file": "agents/consensus_primed_commit.py",
+      "hypothesis": "The frontier's residual errors cluster on confusable pairs where the model picks a minority class while the neighbourhood consensus points to the correct clinically-adjacent one (on val, all 3 asthma/pneumonia errors have the true class as the neighbourhood plurality, 4/8, yet the model chose the minority). The model must currently infer that consensus from k verbose boilerplate-heavy demonstrations and under-weights it. Computing an explicit consensus SUMMARY (tally of recorded neighbour answers + a confusable-tie callout) and injecting it into the prompt as evidence to WEIGH - keeping the model's judgement primary so it can still pick a minority label - will recover confusable-pair errors with no extra LLM calls, on top of the corroboration-gate safety floor. Refuted if val <= 84.0 (guarded_commit_retrieval).",
+      "axis": "exploration",
+      "base_system": "corroboration_gated_commit (same k-NN + corroboration-gated commit); adds a new prompt-architecture block",
+      "components": ["prompt-architecture", "consensus-priming", "neighbourhood-tally", "confusable-pair-callout", "decision-support", "soft-prior", "corroboration-gate"]
+    }
+  ]
+}
+EOF
+PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('VALID JSON. iteration=',d['iteration'],'candidates=',[c['name'] for c in d['candidates']])"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+VALID JSON. iteration= 6 candidates= ['corroboration_gated_commit', 'consensus_primed_commit']

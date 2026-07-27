@@ -1,0 +1,31 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n "^class LLM\b\|^class LLM(" llm.py; grep -n "def __init__\|def __call__\|temperature\|self.model\|def get_usage\|total_calls" llm.py | sed -n '1,40p'
+
+description: Locate LLM class definition and call signature
+
+--- output ---
+292:class LLM:
+131:    def __call__(self, prompt: str) -> str: ...
+137:    def __init__(
+144:        self.model = model
+161:        if self.api_base and not self.model.startswith(KNOWN_PROVIDER_PREFIXES):
+162:            return f"openai/{self.model}"
+163:        return self.model
+295:    def __init__(
+300:        temperature: float | None = None,
+304:        self.model = model
+307:        if temperature is not None:
+308:            self.temperature = temperature
+310:            self.temperature = 1.0
+312:            self.temperature = 0.0
+319:            "temperature": self.temperature,
+335:        self.total_calls = 0
+370:    def __call__(self, prompt: str) -> str:
+380:            self.total_calls += 1
+386:    def get_usage(self) -> dict[str, Any]:
+389:            calls = self.total_calls
+391:            "model": self.model,
+402:            self.total_calls = 0
+419:            self.total_calls += len(prompts)

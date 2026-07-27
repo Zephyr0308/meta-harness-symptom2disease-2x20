@@ -1,0 +1,63 @@
+Edit: agents\discriminative_rescue_commit.py
+
+replace_all: False
+old_string:
+    def _reciprocal_backs(self, query: str) -> set[str]:
+        """Normalised labels RECIPROCALLY corroborated for the query (the new mechanism).
+
+        A label is returned when at least one stored case of that label would rank the
+        query within its own top-m neighbourhood (sim(query, case) >= that case's m-th
+        neighbour radius) - i.e. the query and the stored case are MUTUAL neighbours. This
+        is the symmetric complement of the frontier's forward top-k corroboration and
+        recovers rare-class matches that hubness pushes just outside the forward top-k.
+        """
+        if not self.examples:
+            return set()
+        self._ensure_index()
+        if self._nn_thresh is None or self._mat is None:
+            return set()
+        sims = self._mat @ self._vectorize(query)
+        mutual = np.where(sims >= self._nn_thresh)[0]
+        return {self._norm(self.examples[int(i)]["target"]) for i in mutual}
+
+new_string:
+    def _disc_scores(self, query: str) -> dict[str, float]:
+        """One-vs-rest log-odds DISCRIMINATIVE score per class (the new mechanism).
+
+        For each learned class c, score = sum over the query's content tokens w of
+        log( P(w present | c) / P(w present | NOT c) ), where both probabilities are the
+        store token-presence document-frequencies (Laplace-smoothed). Corpus-constant
+        boilerplate has P(w|c) ~= P(w|not c) (log ~= 0) and cancels. This is a supervised
+        classifier: it up-weights tokens that are frequent in c yet rare elsewhere, so it
+        is far sharper on the off-manifold tail than any unsupervised retrieval-geometry
+        signal. Returns normalised-label -> score."""
+        self._ensure_profiles()
+        qt = self._content_tokens(query)
+        n_total = sum(self._class_n.values())
+        out: dict[str, float] = {}
+        if not qt or n_total <= 0:
+            return out
+        for c, nc in self._class_n.items():
+            dfc = self._class_df.get(c, {})
+            s = 0.0
+            for w in qt:
+                inc = dfc.get(w, 0)
+                outc = self._tot_df.get(w, 0) - inc
+                p_in = (inc + 0.5) / (nc + 1.0)
+                p_out = (outc + 0.5) / (n_total - nc + 1.0)
+                s += math.log(p_in / p_out)
+            out[c] = s
+        return out
+
+    def _disc_backs(self, query: str) -> set[str]:
+        """Normalised labels the discriminative classifier ranks in its top `disc_top`
+        for the query - the class-supervised corroboration set for the off-manifold keep."""
+        scores = self._disc_scores(query)
+        if not scores:
+            return set()
+        ranked = sorted(scores, key=lambda c: scores[c], reverse=True)
+        return set(ranked[: self.disc_top])
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\discriminative_rescue_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

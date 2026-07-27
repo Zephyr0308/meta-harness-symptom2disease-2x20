@@ -1,0 +1,95 @@
+Bash
+
+command:
+echo "===== hierarchical_shortlist.predict ====="; sed -n '/def predict/,/def learn_from_batch/p' "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"; echo "===== retrieval_ensemble_vote.predict ====="; sed -n '/def predict/,/def learn_from_batch/p' "<LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_ensemble_vote.py"
+
+description: Re-read predict methods for self-critique
+
+--- output ---
+===== hierarchical_shortlist.predict =====
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        # Cold start: no memory -> single direct answer.
+        if not self.examples:
+            prompt = STAGE2_TEMPLATE.format(
+                examples_section="", input=input, candidates="(use your knowledge)"
+            )
+            resp = self.call_llm(prompt)
+            return extract_json_field(resp, "final_answer"), {"stage": "cold", "num_examples": 0}
+
+        sims = self._sims(input)
+        order = np.argsort(-sims)
+        near = [int(i) for i in order[: self.k]]
+
+        # Stage 1: coarse shortlist.
+        s1_prompt = STAGE1_TEMPLATE.format(
+            examples_section=self._format_flat(near), input=input, m=self.shortlist
+        )
+        s1_resp = self.call_llm(s1_prompt)
+        s1_raw = extract_json_field(s1_resp, "final_answer")
+        shortlist = self._build_shortlist(s1_raw, sims)
+
+        # Degenerate shortlist -> fall back to stage-1 top pick / nearest vote.
+        if len(shortlist) <= 1:
+            answer = shortlist[0] if shortlist else self.examples[near[0]]["target"]
+            return answer, {
+                "stage": "stage1_only",
+                "shortlist": shortlist,
+                "num_examples": len(self.examples),
+            }
+
+        # Stage 2: fine, class-balanced discrimination among the shortlist only.
+        focused = self._focused(shortlist, sims)
+        s2_prompt = STAGE2_TEMPLATE.format(
+            examples_section=self._format_panel(focused),
+            input=input,
+            candidates=", ".join(shortlist),
+        )
+        s2_resp = self.call_llm(s2_prompt)
+        s2_raw = extract_json_field(s2_resp, "final_answer")
+        final = self._match_label(s2_raw)
+        if final not in shortlist:
+            final = shortlist[0]
+        return final, {
+            "stage": "two_stage",
+            "shortlist": shortlist,
+            "num_examples": len(self.examples),
+            "num_retrieved": len(near),
+        }
+
+    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+===== retrieval_ensemble_vote.predict =====
+    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+        # Cold start / too few cases -> a single frontier-style call.
+        if len(self.examples) < self.k:
+            idxs = list(range(len(self.examples)))
+            prompt = PROMPT_TEMPLATE.format(
+                examples_section=self._format(idxs), input=input
+            )
+            resp = self.call_llm(prompt)
+            return extract_json_field(resp, "final_answer"), {
+                "views": 1,
+                "num_examples": len(self.examples),
+            }
+
+        sims = self._sims(input)
+        order = np.argsort(-sims)
+        # Views listed in tie-break priority order (frontier NEAR first).
+        views = [
+            ("near", self._view_near(order, self.k)),
+            ("tight", self._view_near(order, self.k_tight)),
+            ("cover", self._view_cover(order)),
+        ]
+        answers = [self._answer_view(idxs, input) for _, idxs in views]
+
+        counts = Counter(answers)
+        max_c = max(counts.values())
+        # First answer (in view-priority order) that attains the max vote wins.
+        final = next(a for a in answers if counts[a] == max_c)
+        return final, {
+            "views": len(views),
+            "view_answers": dict(zip([n for n, _ in views], answers)),
+            "votes": dict(counts),
+            "num_examples": len(self.examples),
+        }
+
+    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:

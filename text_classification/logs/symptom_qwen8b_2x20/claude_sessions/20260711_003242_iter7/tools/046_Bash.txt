@@ -1,0 +1,16 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && which python python3 2>/dev/null; python --version 2>&1; echo "---"; ls ..; echo "--- parent has text_classification? ---"; ls .. | grep -i text
+
+description: Check python and package layout
+
+--- output ---
+/c/Python314/python
+/c<LOCAL_USER>/AppData/Local/Microsoft/WindowsApps/python3
+Python 3.14.4
+---
+terminal_bench_2
+text_classification
+--- parent has text_classification? ---
+text_classification

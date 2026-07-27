@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== non-ASCII in similarity_retrieval.py ===" && grep -nP "[^\x00-\x7F]" agents/similarity_retrieval.py; echo "=== non-ASCII in prototype_shortlist.py ===" && grep -nP "[^\x00-\x7F]" agents/prototype_shortlist.py
+
+description: Find non-ASCII characters in both agent files
+
+--- output ---
+=== non-ASCII in similarity_retrieval.py ===
+27:solved cases retrieved from past experience — the closest matches appear first. \
+=== non-ASCII in prototype_shortlist.py ===
+132:            lines.append(f"{rank}. {self._classes[i]} — representative case: {case}")

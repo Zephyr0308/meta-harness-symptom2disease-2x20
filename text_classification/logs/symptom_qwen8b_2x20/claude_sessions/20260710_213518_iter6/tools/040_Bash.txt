@@ -1,0 +1,94 @@
+Bash
+
+command:
+cd /tmp/proto && cat > reasoning.py << 'PYEOF'
+import json, re
+from collections import Counter
+recs=json.load(open("recs.json"))
+LABELS=["drug reaction","allergy","chicken pox","diabetes","psoriasis","hypertension",
+"cervical spondylosis","bronchial asthma","varicose veins","malaria","dengue","arthritis",
+"impetigo","fungal infection","common cold","gastroesophageal reflux disease",
+"urinary tract infection","typhoid","pneumonia","peptic ulcer disease","jaundice","migraine"]
+def norm(v): v=str(v).lower().strip();v=re.sub(r"\s+"," ",v);return re.sub(r"[.!?]+$","",v)
+def extract_field(t,f):
+    try:
+        d=json.loads(t)
+        if isinstance(d,dict) and f in d: return str(d[f])
+    except: pass
+    m=re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",t)
+    if m:
+        try:
+            d=json.loads(m.group())
+            if isinstance(d,dict) and f in d: return str(d[f])
+        except: pass
+    return ""
+def model_label(t):
+    fa=extract_field(t,"final_answer")
+    m=re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]",fa,re.I|re.S)
+    if m: return norm(m.group(1).strip())
+    return norm(fa)
+
+# For each rec: labels mentioned in reasoning (whole response minus final answer), + neighborhood
+def mentioned_labels(text):
+    tl=text.lower()
+    return [l for l in LABELS if l in tl]
+
+print("=== reasoning-mention signal ===")
+# hypothesis: correct label is often the label that is BOTH mentioned in reasoning AND in neighborhood
+# test policy: if model label X != gt-candidate, look at labels in (reasoning ∩ neighborhood);
+# Just measure: for errors, is GT mentioned in reasoning?
+err_gt_in_reason=0; err=0; err_gt_in_reason_and_neigh=0
+corr=0
+for r in recs:
+    ml=model_label(r["resp"]); gt=norm(r["gt"]); neigh=[norm(x) for x in r["neigh"]]
+    ment=mentioned_labels(r["resp"])
+    if ml==gt:
+        corr+=1; continue
+    err+=1
+    gin = gt in ment
+    if gin: err_gt_in_reason+=1
+    if gin and gt in neigh: err_gt_in_reason_and_neigh+=1
+print(f"errors={err}: GT mentioned in reasoning={err_gt_in_reason}, GT in reasoning AND neigh={err_gt_in_reason_and_neigh}")
+
+# But how specific? On correct cases, how many OTHER labels are mentioned (noise)?
+ment_counts=[]
+for r in recs:
+    ment_counts.append(len(mentioned_labels(r["resp"])))
+import statistics
+print(f"labels mentioned per response: median={statistics.median(ment_counts)} max={max(ment_counts)} min={min(ment_counts)}")
+
+# Policy: among labels present in BOTH reasoning and neighborhood, pick the one with max neighborhood count;
+# override model only if model label NOT in that intersection (i.e., model chose something it barely reasoned about / off-support)
+def decide(ml,neigh,ment):
+    cnt=Counter(neigh)
+    inter=[l for l in set(neigh) if l in ment]
+    if not inter: return ml,False
+    # candidate = max neighborhood-count among intersection, tiebreak nearest
+    best=None;bc=-1
+    for l in neigh:
+        if l in inter and cnt[l]>bc: bc=cnt[l];best=l
+    if cnt.get(ml,0)==0:   # model off-manifold -> use reasoning∩neigh best
+        return best,True
+    return ml,False
+final=0;gain=0;loss=0;fire=0
+for r in recs:
+    ml=model_label(r["resp"]);gt=norm(r["gt"]);neigh=[norm(x) for x in r["neigh"]];ment=mentioned_labels(r["resp"])
+    base_ok=ml==gt
+    nl,fired=decide(ml,neigh,ment)
+    if fired: fire+=1
+    ok=nl==gt
+    if ok: final+=1
+    if ok and not base_ok: gain+=1
+    if base_ok and not ok: loss+=1
+print(f"\nreasoning∩neigh veto (model-absent): final={final}/50 gain={gain} loss={loss} fired={fire}")
+PYEOF
+python reasoning.py
+
+description: Test reasoning-field mention signal for error recovery
+
+--- output ---
+=== reasoning-mention signal ===
+errors=9: GT mentioned in reasoning=5, GT in reasoning AND neigh=4
+labels mentioned per response: median=3.0 max=8 min=2
+
+reasoning��neigh veto (model-absent): final=41/50 gain=0 loss=0 fired=2

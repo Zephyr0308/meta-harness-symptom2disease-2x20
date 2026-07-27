@@ -1,0 +1,33 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== files in guarded dir ==="; ls -la logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/; echo "=== search for cache / predictions files ==="; find . -name "*cache*" -o -name "*prediction*" -o -name "memory.json" 2>/dev/null | grep -v __pycache__ | head; echo "=== any predictions in val.json? check retrieval_ensemble which had disagreement analysis ==="; ls -la logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/
+
+description: Search for cache and prediction detail files
+
+--- output ---
+=== files in guarded dir ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 04:27 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 04:27 ..
+-rw-r--r-- 1 fader 197609 208968 Jul 11 04:27 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 04:27 memory.json
+-rw-r--r-- 1 fader 197609    435 Jul 11 04:27 val.json
+=== search for cache / predictions files ===
+./data/crime_prediction
+./logs/smoke/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/memory.json
+./logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/memory.json
+=== any predictions in val.json? check retrieval_ensemble which had disagreement analysis ===
+total 393
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:29 .
+drwxr-xr-x 1 fader 197609      0 Jul 11 02:04 ..
+-rw-r--r-- 1 fader 197609 208977 Jul 11 02:29 log.jsonl
+-rw-r--r-- 1 fader 197609 184414 Jul 11 02:29 memory.json
+-rw-r--r-- 1 fader 197609    446 Jul 11 02:29 val.json

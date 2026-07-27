@@ -1,0 +1,38 @@
+Read: agents\guarded_commit_retrieval.py
+
+offset: 120
+
+--- output ---
+120	        neighbors = self._retrieve(input)
+121	        prompt = PROMPT_TEMPLATE.format(
+122	            examples_section=self._format(neighbors), input=input
+123	        )
+124	        response = self.call_llm(prompt)
+125	        answer = extract_json_field(response, "final_answer")
+126	        return answer, {
+127	            "full_response": response,
+128	            "num_examples": len(self.examples),
+129	            "num_retrieved": len(neighbors),
+130	        }
+131	
+132	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+133	        for r in batch_results:
+134	            ex = {"input": r["input"], "target": r["ground_truth"]}
+135	            if "raw_question" in r:
+136	                ex["raw_question"] = r["raw_question"]
+137	            self.examples.append(ex)
+138	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+139	
+140	    def get_context_length(self) -> int:
+141	        return len(self._format(self.examples[: self.k]))
+142	
+143	    def get_state(self) -> str:
+144	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+145	
+146	    def set_state(self, state: str) -> None:
+147	        data = json.loads(state)
+148	        self.examples = data.get("examples", [])
+149	        self.k = data.get("k", self.k)
+150	        self._mat = None
+151	        self._index_n = -1
+152	

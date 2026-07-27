@@ -1,0 +1,70 @@
+Edit: agents\agreement_gated_arbitration.py
+
+replace_all: False
+old_string:
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+            "hits_a": best_hits[0],
+            "hits_b": best_hits[1],
+        }
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+new_string:
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+            "hits_a": best_hits[0],
+            "hits_b": best_hits[1],
+        }
+
+    # --- cross-source arbitration on disagreement (the new mechanism) --------
+    def _arbiter(
+        self,
+        demo_lab: str,
+        know_lab: str,
+        neighbors: list[dict[str, str]],
+        query: str,
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Reconcile a demo-grounded label (the frontier default) against an independent
+        knowledge-only label when the two disagree. Keep the demo answer unless the
+        knowledge answer is BOTH retrieval-corroborated (a neighbour backs it, with
+        support >= the demo answer's) AND content-favoured (more of its store-mined
+        distinctive terms than the demo answer's appear in the query). This lets an
+        unbiased second source correct the demo answer only on decisive, grounded
+        evidence, and the target is always a supported class (stays on the manifold)."""
+        a = self._norm(demo_lab)
+        b = self._norm(know_lab)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        sup_a, sup_b = cnt.get(a, 0), cnt.get(b, 0)
+        # The knowledge answer must be corroborated (and not out-supported) to override.
+        if sup_b == 0 or sup_b < sup_a:
+            return demo_lab, None
+        self._ensure_profiles()
+        qt = self._content_tokens(query)
+        hits_a = sum(1 for w in self._distinctive(a, b) if w in qt)
+        hits_b = sum(1 for w in self._distinctive(b, a) if w in qt)
+        if hits_b > hits_a:
+            flipped = self._label_norm.get(b, know_lab)
+            return flipped, {
+                "from": demo_lab,
+                "to": flipped,
+                "demo_support": sup_a,
+                "know_support": sup_b,
+                "hits_demo": hits_a,
+                "hits_know": hits_b,
+            }
+        return demo_lab, None
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\agreement_gated_arbitration.py has been updated successfully. (file state is current in your context — no need to Read it back)

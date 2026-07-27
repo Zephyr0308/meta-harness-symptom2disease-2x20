@@ -1,0 +1,105 @@
+Bash
+
+command:
+cat >> "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py" << "PYEOF"
+
+
+class HierarchicalShortlist(MemorySystem):
+    """Two-stage coarse-to-fine retrieval: shortlist then focused discrimination."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        shortlist: int = 4,
+        per_class: int = 2,
+        vote_pool: int = 12,
+    ):
+        super().__init__(llm)
+        self.k = k                    # nearest cases shown in stage 1
+        self.shortlist = shortlist    # max candidate categories carried to stage 2
+        self.per_class = per_class    # focused cases per candidate in stage 2
+        self.vote_pool = vote_pool    # neighbourhood used to ground the shortlist
+        self.examples: list[dict[str, str]] = []
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._vocab = {w: i for i, w in enumerate(self._idf)}
+        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._mat = mat
+        self._index_n = n
+
+    def _vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._vocab), dtype=np.float32)
+        for w, c in Counter(self._tok(text)).items():
+            j = self._vocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._idf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _ensure_index(self) -> None:
+        with self._lock:
+            if self._mat is None or self._index_n != len(self.examples):
+                if self.examples:
+                    self._build_index()
+
+    def _sims(self, query: str) -> np.ndarray:
+        self._ensure_index()
+        return self._mat @ self._vectorize(query)
+
+    @staticmethod
+    def _norm(s: str) -> str:
+        return " ".join(TOKEN_RE.findall(s.lower()))
+
+    def _match_label(self, text: str) -> str | None:
+        """Map a free-text candidate to the closest known canonical label."""
+        key = self._norm(text)
+        if not key:
+            return None
+        if key in self._label_norm:
+            return self._label_norm[key]
+        for nlab, canon in self._label_norm.items():
+            if nlab and (nlab in key or key in nlab):
+                return canon
+        kt = set(key.split())
+        best, best_j = None, 0.0
+        for nlab, canon in self._label_norm.items():
+            lt = set(nlab.split())
+            if not lt:
+                continue
+            j = len(kt & lt) / len(kt | lt)
+            if j > best_j:
+                best_j, best = j, canon
+        return best if best_j >= 0.5 else None
+PYEOF
+echo "chunk2 exit=$?"; wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"
+
+description: Append chunk 2 of hierarchical_shortlist
+
+--- output ---
+chunk2 exit=0
+169 <LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py

@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification/agents" && cp symptom_profile_commit.py content_offmanifold_commit.py && cp symptom_profile_commit.py distilled_keyword_commit.py && echo "copied" && ls -la content_offmanifold_commit.py distilled_keyword_commit.py
+
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 20751 Jul 12 13:07 content_offmanifold_commit.py
+-rw-r--r-- 1 fader 197609 20751 Jul 12 13:07 distilled_keyword_commit.py

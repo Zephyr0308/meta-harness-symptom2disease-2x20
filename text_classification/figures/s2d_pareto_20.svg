@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#222}.axis{stroke:#222;stroke-width:1.5}.grid{stroke:#e6e6e6;stroke-width:1}.non{fill:#b9c0c9;stroke:#77808c;stroke-width:1;opacity:.82}.pareto{fill:#2563eb;stroke:#0f2d78;stroke-width:1.5}.frontier{fill:none;stroke:#2563eb;stroke-width:2.5;stroke-linejoin:round}</style>
+<text x="640.0" y="38" font-size="26" font-weight="700" text-anchor="middle">Symptom2Disease Evolution Candidates: Pareto vs Non-Pareto</text>
+<text x="640.0" y="64" font-size="15" text-anchor="middle" fill="#555">First 20 rounds, validation accuracy vs additional context chars</text>
+<line class="grid" x1="110" y1="679.4" x2="1210" y2="679.4"/>
+<text x="96" y="684.4" font-size="13" text-anchor="end">70</text>
+<line class="grid" x1="110" y1="577.8" x2="1210" y2="577.8"/>
+<text x="96" y="582.8" font-size="13" text-anchor="end">75</text>
+<line class="grid" x1="110" y1="476.2" x2="1210" y2="476.2"/>
+<text x="96" y="481.2" font-size="13" text-anchor="end">80</text>
+<line class="grid" x1="110" y1="374.7" x2="1210" y2="374.7"/>
+<text x="96" y="379.7" font-size="13" text-anchor="end">85</text>
+<line class="grid" x1="110" y1="273.1" x2="1210" y2="273.1"/>
+<text x="96" y="278.1" font-size="13" text-anchor="end">90</text>
+<line class="grid" x1="110" y1="171.6" x2="1210" y2="171.6"/>
+<text x="96" y="176.6" font-size="13" text-anchor="end">95</text>
+<line class="grid" x1="110" y1="70.0" x2="1210" y2="70.0"/>
+<text x="96" y="75.0" font-size="13" text-anchor="end">100</text>
+<line class="grid" x1="167.5" y1="70" x2="167.5" y2="720"/>
+<text x="167.5" y="744" font-size="13" text-anchor="middle">1.5k</text>
+<line class="grid" x1="527.5" y1="70" x2="527.5" y2="720"/>
+<text x="527.5" y="744" font-size="13" text-anchor="middle">3.0k</text>
+<line class="grid" x1="887.5" y1="70" x2="887.5" y2="720"/>
+<text x="887.5" y="744" font-size="13" text-anchor="middle">6.0k</text>
+<line class="grid" x1="1152.8" y1="70" x2="1152.8" y2="720"/>
+<text x="1152.8" y="744" font-size="13" text-anchor="middle">10.0k</text>
+<line class="axis" x1="110" y1="720" x2="1210" y2="720"/>
+<line class="axis" x1="110" y1="70" x2="110" y2="720"/>
+<text x="660.0" y="796" font-size="17" font-weight="700" text-anchor="middle">Ctx: additional context chars per validation query (log scale)</text>
+<text transform="translate(35 395.0) rotate(-90)" font-size="17" font-weight="700" text-anchor="middle">Validation accuracy (%)</text>
+<polyline class="frontier" points="164.7,232.5 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2 890.1,151.2"/>
+<circle class="non" cx="988.3" cy="435.6" r="5"><title>similarity_retrieval: iter 1, acc 82.0%, ctx 7286</title></circle>
+<circle class="non" cx="381.3" cy="598.1" r="5"><title>prototype_shortlist: iter 1, acc 74.0%, ctx 2264</title></circle>
+<circle class="non" cx="1025.0" cy="516.9" r="5"><title>differential_retrieval: iter 2, acc 78.0%, ctx 7819</title></circle>
+<circle class="non" cx="812.5" cy="598.1" r="5"><title>contrastive_field_guide: iter 2, acc 74.0%, ctx 5193</title></circle>
+<circle class="non" cx="1001.8" cy="476.2" r="5"><title>hierarchical_shortlist: iter 3, acc 80.0%, ctx 7478</title></circle>
+<circle class="non" cx="1160.5" cy="435.6" r="5"><title>retrieval_ensemble_vote: iter 3, acc 82.0%, ctx 10150</title></circle>
+<circle class="non" cx="988.3" cy="395.0" r="5"><title>guarded_commit_retrieval: iter 4, acc 84.0%, ctx 7286</title></circle>
+<circle class="non" cx="285.3" cy="476.2" r="5"><title>dense_symptom_retrieval: iter 4, acc 80.0%, ctx 1882</title></circle>
+<circle class="non" cx="1000.6" cy="557.5" r="5"><title>bm25_commit_retrieval: iter 5, acc 76.0%, ctx 7460</title></circle>
+<circle class="non" cx="996.7" cy="476.2" r="5"><title>subword_ngram_retrieval: iter 5, acc 80.0%, ctx 7404</title></circle>
+<circle class="non" cx="988.3" cy="354.4" r="5"><title>corroboration_gated_commit: iter 6, acc 86.0%, ctx 7286</title></circle>
+<circle class="non" cx="1021.5" cy="476.2" r="5"><title>consensus_primed_commit: iter 6, acc 80.0%, ctx 7767</title></circle>
+<circle class="non" cx="890.1" cy="273.1" r="5"><title>retrieval_reliability_router: iter 7, acc 90.0%, ctx 6030</title></circle>
+<circle class="non" cx="1017.6" cy="435.6" r="5"><title>dual_hypothesis_reconciliation: iter 7, acc 82.0%, ctx 7709</title></circle>
+<circle class="non" cx="844.0" cy="273.1" r="5"><title>pairwise_runoff_commit: iter 8, acc 90.0%, ctx 5518</title></circle>
+<circle class="non" cx="680.0" cy="313.8" r="5"><title>self_verification_commit: iter 8, acc 88.0%, ctx 4024</title></circle>
+<circle class="non" cx="1121.4" cy="354.4" r="5"><title>coverage_anchored_tail: iter 9, acc 86.0%, ctx 9414</title></circle>
+<circle class="non" cx="1128.3" cy="354.4" r="5"><title>coverage_arbitrated_commit: iter 9, acc 86.0%, ctx 9540</title></circle>
+<circle class="non" cx="896.0" cy="313.8" r="5"><title>discriminative_term_retrieval: iter 10, acc 88.0%, ctx 6099</title></circle>
+<circle class="non" cx="903.2" cy="395.0" r="5"><title>discriminative_overlap_retrieval: iter 10, acc 84.0%, ctx 6184</title></circle>
+<circle class="non" cx="890.1" cy="185.9" r="5"><title>symptom_profile_commit: iter 11, acc 94.0%, ctx 6030</title></circle>
+<circle class="non" cx="892.9" cy="273.1" r="5"><title>contrastive_pair_lessons: iter 11, acc 90.0%, ctx 6063</title></circle>
+<circle class="non" cx="896.1" cy="191.9" r="5"><title>distilled_keyword_commit: iter 12, acc 94.0%, ctx 6030</title></circle>
+<circle class="non" cx="903.4" cy="151.2" r="5"><title>agreement_gated_arbitration: iter 13, acc 96.0%, ctx 6187</title></circle>
+<circle class="non" cx="895.4" cy="232.5" r="5"><title>rank_fusion_retrieval: iter 15, acc 92.0%, ctx 6092</title></circle>
+<circle class="non" cx="880.1" cy="191.9" r="5"><title>soft_consensus_commit: iter 16, acc 94.0%, ctx 6030</title></circle>
+<circle class="non" cx="890.1" cy="199.9" r="5"><title>global_content_fallback: iter 18, acc 94.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="895.1" cy="159.9" r="7"><title>content_offmanifold_commit: iter 12, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="890.1" cy="157.2" r="7"><title>content_posterior_commit: iter 13, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="890.1" cy="145.2" r="7"><title>reasoning_corroborated_commit: iter 14, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="894.1" cy="144.3" r="7"><title>reasoning_recovery_commit: iter 14, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="881.4" cy="156.2" r="7"><title>cross_view_corroboration: iter 15, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="164.7" cy="232.5" r="7"><title>payload_focus_demos: iter 16, acc 92.0%, ctx 1492</title></circle>
+<circle class="pareto" cx="897.0" cy="155.2" r="7"><title>centroid_prototype_commit: iter 17, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="885.1" cy="142.6" r="7"><title>multiview_rescue_commit: iter 17, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="896.1" cy="151.2" r="7"><title>calibrated_content_override: iter 18, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="898.7" cy="146.2" r="7"><title>reciprocal_nn_commit: iter 19, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="884.1" cy="151.2" r="7"><title>crossview_consensus_commit: iter 19, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="883.1" cy="147.2" r="7"><title>discriminative_rescue_commit: iter 20, acc 96.0%, ctx 6030</title></circle>
+<circle class="pareto" cx="886.1" cy="158.2" r="7"><title>content_recovered_commit: iter 20, acc 96.0%, ctx 6030</title></circle>
+<text x="176.7" y="220.5" font-size="12" font-weight="600">payload focus demos</text>
+<text x="906.1" y="133.2" font-size="12" font-weight="700">12 Pareto systems</text>
+<text x="906.1" y="147.2" font-size="12" font-weight="600">96.0%, 6.0k ctx</text>
+<circle class="pareto" cx="128" cy="92" r="7"/>
+<text x="144" y="97" font-size="14">Pareto (13)</text>
+<circle class="non" cx="128" cy="118" r="5"/>
+<text x="144" y="123" font-size="14">Non-Pareto (27)</text>
+</svg>

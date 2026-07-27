@@ -1,0 +1,45 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== symptom_diagnosis dir ===" && ls -R data/symptom_diagnosis 2>/dev/null | head -30; echo "=== loader code ==="; sed -n '132,162p' data/loaders.py
+
+description: Inspect vendored symptom data and loader
+
+--- output ---
+=== symptom_diagnosis dir ===
+data/symptom_diagnosis:
+test.jsonl
+train.jsonl
+val.jsonl
+=== loader code ===
+def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+    data = _load_jsonl(_get_mce_split_path("symptom_diagnosis", split), limit)
+    examples = []
+    for example in data:
+        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{example["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        examples.append(
+            {
+                "input": prompt,
+                "target": example["answer"],
+                "raw_question": example["question"],
+                "context": "",
+            }
+        )
+    return examples
+
+
+def _load_lawbench(split: str = "test", limit: int | None = None) -> list[dict]:

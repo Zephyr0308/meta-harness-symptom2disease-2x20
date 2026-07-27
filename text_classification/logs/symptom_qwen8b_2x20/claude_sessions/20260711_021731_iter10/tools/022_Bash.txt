@@ -1,0 +1,77 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > /tmp/proto.py << 'PYEOF'
+import json, math, re
+import numpy as np
+from collections import Counter
+
+MEM="logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json"
+ex=json.load(open(MEM))["examples"]
+texts=[e["input"] for e in ex]
+labs=[e["target"] for e in ex]
+N=len(ex); K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(t) for t in texts]
+
+# --- baseline frontier TF-IDF (idf floor 1.0) ---
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+V=len(vocab)
+def build(weight):
+    M=np.zeros((N,V),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items():
+            M[r,vocab[w]]=(1.0+math.log(c))*weight[w]
+        n=np.linalg.norm(M[r])
+        if n>0: M[r]/=n
+    return M
+
+def loo_eval(M, active_mask=None, tag=""):
+    """active_mask: bool array of which docs are eligible as NEIGHBOURS."""
+    if active_mask is None: active_mask=np.ones(N,dtype=bool)
+    top1=0; recall=0; plur=0
+    for i in range(N):
+        sims=M@M[i]
+        sims[i]=-1e9
+        # mask out non-active neighbours
+        s=sims.copy()
+        s[~active_mask]=-1e9
+        order=np.argsort(-s)[:K]
+        nl=[labs[j] for j in order]
+        if nl[0]==labs[i]: top1+=1
+        if labs[i] in nl: recall+=1
+        cnt=Counter(nl); mx=max(cnt.values())
+        # nearest-first plurality tie-break (mirror frontier)
+        plab=None
+        for l in nl:
+            if cnt[l]==mx: plab=l; break
+        if plab==labs[i]: plur+=1
+    print(f"  [{tag}] top1={top1/N:.3f} recall@{K}={recall/N:.3f} plurality={plur/N:.3f}")
+    return top1/N, recall/N, plur/N
+
+print(f"N={N} vocab={V} labels={len(set(labs))}")
+print("== BASELINE frontier TF-IDF ==")
+Mb=build(idf)
+loo_eval(Mb, tag="baseline")
+
+# quick sanity: how much do the 22 disease-name tokens + boilerplate dominate?
+# count tokens present in ALL docs (df==N)
+const_tokens=[w for w,c in df.items() if c==N]
+print(f"  tokens present in ALL {N} docs (constant/boilerplate): {len(const_tokens)}")
+print(f"  e.g. {sorted(const_tokens)[:25]}")
+PYEOF
+python /tmp/proto.py
+
+description: Prototype baseline TF-IDF LOO and inspect constant tokens
+
+--- output ---
+N=200 vocab=667 labels=22
+== BASELINE frontier TF-IDF ==
+  [baseline] top1=0.700 recall@8=0.890 plurality=0.650
+  tokens present in ALL 200 docs (constant/boilerplate): 65
+  e.g. ['a', 'allergy', 'an', 'analyze', 'and', 'are', 'arthritis', 'asthma', 'based', 'bronchial', 'by', 'cervical', 'chicken', 'cold', 'common', 'dengue', 'diabetes', 'diagnoses', 'diagnosis', 'diagnostician', 'disease', 'drug', 'example', 'expert', 'final']

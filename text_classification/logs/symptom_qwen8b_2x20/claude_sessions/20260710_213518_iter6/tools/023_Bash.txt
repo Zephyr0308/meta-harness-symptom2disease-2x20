@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "=== val.jsonl count & sample ==="; wc -l data/symptom_diagnosis/val.jsonl; head -1 data/symptom_diagnosis/val.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.readline()); print('KEYS:',list(d.keys())); [print(k,':',repr(str(v)[:200])) for k,v in d.items()]"
+
+description: Inspect val.jsonl structure
+
+--- output ---
+=== val.jsonl count & sample ===
+50 data/symptom_diagnosis/val.jsonl
+KEYS: ['question', 'answer']
+question : 'I have been having a lot of pain in my back and neck. I have also been coughing a lot and I feel weak. I have been dizzy and I have trouble standing up straight.'
+answer : 'cervical spondylosis'

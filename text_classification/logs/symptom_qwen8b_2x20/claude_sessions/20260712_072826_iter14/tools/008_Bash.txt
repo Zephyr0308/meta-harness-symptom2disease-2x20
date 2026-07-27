@@ -1,0 +1,77 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== DATASET LOG DIRS ===" && find logs/symptom_qwen8b_2x20 -name "log.jsonl" 2>/dev/null && echo "=== VAL JSON ===" && find logs/symptom_qwen8b_2x20 -name "val.json" 2>/dev/null && echo "=== MEMORY JSON ===" && find logs/symptom_qwen8b_2x20 -name "memory.json" 2>/dev/null | head
+
+description: Find log, val, and memory files
+
+--- output ---
+=== DATASET LOG DIRS ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/agreement_gated_arbitration/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_pair_lessons/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_overlap_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_term_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/distilled_keyword_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/self_verification_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/subword_ngram_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/log.jsonl
+=== VAL JSON ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/agreement_gated_arbitration/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_pair_lessons/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_overlap_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_term_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/distilled_keyword_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_ensemble_vote/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/self_verification_commit/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/subword_ngram_retrieval/qwen3-8b/val.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/symptom_profile_commit/qwen3-8b/val.json
+=== MEMORY JSON ===
+logs/symptom_qwen8b_2x20/Symptom2Disease/agreement_gated_arbitration/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_pair_lessons/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/memory.json
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/memory.json

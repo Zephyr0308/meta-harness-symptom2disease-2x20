@@ -1,0 +1,15 @@
+Bash
+
+command:
+where python 2>/dev/null; where python.exe 2>/dev/null; echo "--- py launcher ---"; where py 2>/dev/null; echo "--- uv ---"; where uv 2>/dev/null; where uv.exe 2>/dev/null; echo "--- venv in project? ---"; ls -la "<LOCAL_REPO>\reference_examples\text_classification/.venv" 2>/dev/null | head; ls -la "<LOCAL_REPO>\reference_examples/.venv" 2>/dev/null | head; ls -la "<LOCAL_REPO>/.venv" 2>/dev/null | head
+
+
+--- output ---
+C:\Python314\python.exe
+<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps\python.exe
+C:\Python314\python.exe
+<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps\python.exe
+--- py launcher ---
+C:\Windows\py.exe
+--- uv ---
+--- venv in project? ---

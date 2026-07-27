@@ -1,0 +1,9 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -m py_compile text_classification/agents/contrastive_pair_lessons.py && echo "COMPILE OK"
+
+
+--- output ---
+COMPILE OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

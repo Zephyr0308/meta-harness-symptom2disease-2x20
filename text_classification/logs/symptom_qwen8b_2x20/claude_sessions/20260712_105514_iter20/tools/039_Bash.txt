@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; cp reciprocal_nn_commit.py discriminative_rescue_commit.py; cp reciprocal_nn_commit.py content_recovered_commit.py; echo "copied"; ls -la discriminative_rescue_commit.py content_recovered_commit.py
+
+description: Copy frontier base for both candidates
+
+--- output ---
+copied
+-rw-r--r-- 1 fader 197609 31987 Jul 12 18:45 content_recovered_commit.py
+-rw-r--r-- 1 fader 197609 31987 Jul 12 18:45 discriminative_rescue_commit.py

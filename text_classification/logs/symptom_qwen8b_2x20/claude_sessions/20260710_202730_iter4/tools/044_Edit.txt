@@ -1,0 +1,31 @@
+Edit: agents\guarded_commit_retrieval.py
+
+replace_all: False
+old_string:
+class SimilarityRetrieval(MemorySystem):
+    """Few-shot memory that selects demonstrations by TF-IDF cosine similarity."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+
+new_string:
+class GuardedCommitRetrieval(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-grounded answer-commitment layer."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\guarded_commit_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

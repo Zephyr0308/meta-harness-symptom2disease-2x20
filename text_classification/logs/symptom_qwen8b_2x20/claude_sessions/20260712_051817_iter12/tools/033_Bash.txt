@@ -1,0 +1,43 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat pyproject.toml; echo "=== uv locations ==="; ls "<LOCAL_USER>\.local\bin" 2>/dev/null; ls "<LOCAL_USER>\.cargo\bin" 2>/dev/null; ls "<LOCAL_USER>\AppData\Roaming\uv" 2>/dev/null; echo "=== uv python envs ==="; ls "<LOCAL_USER>\AppData\Local\uv" 2>/dev/null; ls "<LOCAL_USER>\AppData\Roaming\uv\python" 2>/dev/null | head; echo "=== how meta_harness runs python ==="; grep -n "uv run\|subprocess\|python\|sys.executable\|\.venv" meta_harness.py | head -20
+
+
+--- output ---
+[project]
+name = "text-classification"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets",
+    "litellm<1.82.7",
+    "openai-harmony",
+    "tenacity>=8",
+    "tqdm",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+exclude = ["agents"]
+=== uv locations ===
+=== uv python envs ===
+cache
+=== how meta_harness runs python ===
+6:    uv run python meta_harness.py --iterations 20 --fresh
+7:    uv run python meta_harness.py --iterations 10 --run-name my-run
+15:import subprocess
+106:    """Wraps subprocess.run; returns CompletedProcess with returncode=124 on timeout."""
+108:        return subprocess.run(
+111:    except subprocess.TimeoutExpired:
+112:        return subprocess.CompletedProcess(
+117:def python_cmd(args):
+119:    python_bin = os.environ.get("META_HARNESS_PYTHON")
+120:    if python_bin:
+121:        return [python_bin] + args
+123:        return ["uv", "run", "python"] + args
+124:    return [sys.executable] + args
+129:        python_cmd(["benchmark.py", "--logs-dir", str(LOGS_DIR)] + args),
+192:            python_cmd(

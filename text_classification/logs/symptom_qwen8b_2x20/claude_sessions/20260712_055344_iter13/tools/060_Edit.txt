@@ -1,0 +1,18 @@
+Edit: agents\agreement_gated_arbitration.py
+
+replace_all: False
+old_string:
+        hits_a = sum(1 for w in self._distinctive(a, b) if w in qt)
+        hits_b = sum(1 for w in self._distinctive(b, a) if w in qt)
+        if hits_b > hits_a:
+            flipped = self._label_norm.get(b, know_lab)
+
+new_string:
+        hits_a = sum(1 for w in self._distinctive(a, b) if w in qt)
+        hits_b = sum(1 for w in self._distinctive(b, a) if w in qt)
+        if (hits_b - hits_a) >= self.arb_margin:
+            flipped = self._label_norm.get(b, know_lab)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\agreement_gated_arbitration.py has been updated successfully. (file state is current in your context — no need to Read it back)

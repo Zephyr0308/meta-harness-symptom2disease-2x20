@@ -1,0 +1,78 @@
+Edit: agents\subword_ngram_retrieval.py
+
+replace_all: False
+old_string:
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+
+The frontier retrieves the k nearest solved cases (flat, nearest-first) and lets
+the model answer. The model is a strong reasoner, but a small slice of its raw
+generations are UNUSABLE as a final label and are scored wrong even when the
+answer (or the surrounding evidence) is actually recoverable:
+  * runaway reasoning that never emits a committed answer (JSON truncated);
+  * hedged multi-answers ("A, B, C") no exact-match grader can accept;
+  * an answer phrased just off the canonical label set.
+
+Novel mechanism vs base: SELECTION and the PROMPT are byte-for-byte identical to
+the frontier (same TF-IDF k-NN, same nearest-first template), so the model's own
+generations do not change. What is new is a DECISION / OUTPUT-ARBITRATION layer
+applied AFTER generation, which maps the raw answer onto the learned label
+vocabulary and, when that fails, commits using the retrieved neighbourhood:
+  1. exact / substring / acronym match to a known label -> use the model's label;
+  2. several known labels present (a hedge) -> keep the one nearest in retrieval;
+  3. nothing recoverable (runaway / empty)  -> nearest-first plurality of cases.
+The arbitration NEVER overrides a valid single-label answer, so it can only touch
+generations that were otherwise guaranteed wrong. It is fully general: the label
+set is learned from ground-truth; nothing about any dataset is hardcoded.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+new_string:
+"""Subword-Ngram Retrieval - character n-gram matching over stripped payloads.
+
+The frontier ranks stored cases by *word*-level TF-IDF cosine over the whole stored
+input. Two failure modes of word matching hurt a short free-text task: (a) surface
+vocabulary mismatch - a query saying "throwing up" never overlaps a case saying
+"vomiting", "nauseous", or "vomited" - and (b) the long corpus-constant task
+template dominates the token vector, diluting the discriminative payload.
+
+Novel mechanism vs base: the RETRIEVAL FEATURE SPACE. Instead of whole-word tokens
+this system represents each case as a bag of overlapping CHARACTER n-grams (lengths
+3-5) drawn from the payload only (the stored inputs' longest common prefix/suffix is
+detected generically and removed for the vectors ONLY). Subword features match
+shared morphology and word fragments ("vomit" inside "vomiting"/"vomited"/"vomit"),
+so lexically-different-but-related descriptions retrieve each other, and partial
+overlaps are scored instead of being all-or-nothing. Ranking is TF-IDF cosine in
+that subword space. The DEMONSTRATIONS remain byte-for-byte identical to the frontier
+(full stored input, flat nearest-first) and the guarded answer-commitment layer is
+kept, so only WHICH neighbours are chosen differs. Fully general: affixes, features,
+and labels are all learned from data; nothing about any dataset is hardcoded.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+CHAR_LO, CHAR_HI = 3, 5  # character n-gram lengths (inclusive)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\subword_ngram_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

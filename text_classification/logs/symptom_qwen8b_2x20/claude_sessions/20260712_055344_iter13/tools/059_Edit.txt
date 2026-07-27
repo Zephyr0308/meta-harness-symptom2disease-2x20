@@ -1,0 +1,26 @@
+Edit: agents\agreement_gated_arbitration.py
+
+replace_all: False
+old_string:
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        arb_margin: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Cross-source arbitration margin (the new mechanism): on a demo-vs-knowledge
+        # disagreement, the knowledge answer must contain >= this many MORE of its
+        # store-mined distinctive terms than the demo answer before it may override it.
+        # A margin of 2 gives 0 leave-one-out worst-case regressions in prototyping.
+        self.arb_margin = arb_margin
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\agreement_gated_arbitration.py has been updated successfully. (file state is current in your context — no need to Read it back)

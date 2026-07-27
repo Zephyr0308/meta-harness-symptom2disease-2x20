@@ -1,0 +1,48 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; python -c "
+import json
+d=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json',encoding='utf-8'))
+print('top keys:', list(d.keys()))
+ex=d['examples']
+print('num examples:', len(ex))
+print('example[0] keys:', list(ex[0].keys()))
+print('--- example[0] input (first 900 chars) ---')
+print(ex[0]['input'][:900])
+print('--- raw_question present? ---', 'raw_question' in ex[0])
+if 'raw_question' in ex[0]:
+    print('raw_question[0]:', repr(ex[0]['raw_question'][:300]))
+print('--- target[0]:', repr(ex[0]['target']))
+from collections import Counter
+labs=Counter(e['target'] for e in ex)
+print('--- num classes:', len(labs))
+print('--- label distribution:', dict(labs))
+"
+
+description: Inspect stored example format and label distribution
+
+--- output ---
+top keys: ['examples', 'k']
+num examples: 200
+example[0] keys: ['input', 'target']
+--- example[0] input (first 900 chars) ---
+You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+I've been vomiting and having diarrhea for a few days, and I'm having a hard time staying hydrated. I also have a mild fever and stomach pain.
+
+Please provide your reasoning and final diagnosis.
+--- raw_question present? --- False
+--- target[0]: 'typhoid'
+--- num classes: 22
+--- label distribution: {'typhoid': 9, 'psoriasis': 9, 'fungal infection': 9, 'dengue': 10, 'impetigo': 10, 'common cold': 9, 'cervical spondylosis': 9, 'migraine': 7, 'hypertension': 9, 'bronchial asthma': 9, 'varicose veins': 9, 'chicken pox': 10, 'jaundice': 7, 'malaria': 9, 'drug reaction': 9, 'diabetes': 10, 'peptic ulcer disease': 9, 'arthritis': 10, 'pneumonia': 9, 'allergy': 10, 'urinary tract infection': 9, 'gastroesophageal reflux disease': 9}

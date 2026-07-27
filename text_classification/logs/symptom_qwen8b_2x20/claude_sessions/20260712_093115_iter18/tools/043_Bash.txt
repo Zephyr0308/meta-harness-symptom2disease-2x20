@@ -1,0 +1,60 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/stub_val.py <<'PY'
+import sys, types
+# stub litellm so the package import chain works under bare python
+lit = types.ModuleType("litellm")
+lit.completion = lambda *a, **k: None
+lit.completion_cost = lambda *a, **k: 0.0
+lit.token_counter = lambda *a, **k: 0
+sys.modules["litellm"] = lit
+sys.path.insert(0, "..")
+
+def run(modname, clsname):
+    mod = __import__(f"text_classification.agents.{modname}", fromlist=[clsname])
+    cls = getattr(mod, clsname)
+    calls = {"n": 0}
+    def fake_llm(p):
+        calls["n"] += 1
+        return '{"reasoning": "throbbing headache with aura, likely migraine not hypertension", "final_answer": "migraine"}'
+    m = cls(fake_llm)
+    ans, meta = m.predict("Possible: migraine, hypertension. Symptoms: throbbing headache, nausea.")
+    assert isinstance(ans, str) and ans, "cold-start empty"
+    batch = []
+    data = [("throbbing headache nausea light aura pounding","migraine"),
+            ("high blood pressure dizziness chest tightness","hypertension"),
+            ("pounding headache aura vomiting nausea","migraine"),
+            ("elevated bp dizzy headache pressure","hypertension"),
+            ("severe throbbing one-sided headache photophobia","migraine")]
+    for inp,gt in data:
+        batch.append({"input":f"Possible: migraine, hypertension. Symptoms: {inp}","prediction":gt,"ground_truth":gt,"was_correct":True})
+    m.learn_from_batch(batch)
+    ans, meta = m.predict("Symptoms: throbbing one-sided headache with aura and photophobia")
+    st = m.get_state(); m.set_state(st)
+    ans2, meta2 = m.predict("Symptoms: throbbing one-sided headache with aura and photophobia")
+    print(f"[{modname}] OK  llm_calls={calls['n']}  ans={ans!r}  res={meta['resolution']}  route={meta['route']}  state-roundtrip={'ok' if ans2==ans else 'MISMATCH'}")
+    return calls["n"]
+
+n1 = run("global_content_fallback", "GlobalContentFallback")
+print("PASS")
+PY
+python /tmp/stub_val.py
+
+description: Validate Candidate 1 with stubbed litellm
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\stub_val.py", line 35, in <module>
+    n1 = run("global_content_fallback", "GlobalContentFallback")
+  File "<LOCAL_USER>\AppData\Local\Temp\stub_val.py", line 11, in run
+    mod = __import__(f"text_classification.agents.{modname}", fromlist=[clsname])
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>\reference_examples\text_classification\..\text_classification\llm.py", line 17, in <module>
+    from openai_harmony import HarmonyEncodingName, Role, load_harmony_encoding
+ModuleNotFoundError: No module named 'openai_harmony'

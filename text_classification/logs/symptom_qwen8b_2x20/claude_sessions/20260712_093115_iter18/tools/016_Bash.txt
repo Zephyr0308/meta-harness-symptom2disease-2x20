@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"
+python -c "
+import json
+recs=[json.loads(l) for l in open('reasoning_recovery_commit/qwen3-8b/log.jsonl', encoding='utf-8')]
+tb=[d for d in recs if d.get('type')=='train_batch']
+print('train_batch count:', len(tb))
+print('KEYS:', list(tb[0].keys()))
+import pprint
+# print one full train_batch (truncate long fields)
+d=tb[0]
+for k,v in d.items():
+    s=json.dumps(v) if not isinstance(v,str) else v
+    print(k,'=>',s[:300])
+"
+
+description: Examine a train_batch record
+
+--- output ---
+train_batch count: 200
+KEYS: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+type => train_batch
+t => 0.0
+step => 0
+epoch => 0
+batch_size => 1
+train_ms => 0

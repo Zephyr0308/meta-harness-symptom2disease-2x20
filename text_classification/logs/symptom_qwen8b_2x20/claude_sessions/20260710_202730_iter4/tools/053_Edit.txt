@@ -1,0 +1,101 @@
+Edit: agents\dense_symptom_retrieval.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class GuardedCommitRetrieval(MemorySystem):
+    """TF-IDF k-NN few-shot + a retrieval-grounded answer-commitment layer."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+    # --- TF-IDF vector space -------------------------------------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        texts = [e["input"] for e in self.examples]
+        toks = [self._tok(t) for t in texts]
+
+new_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+MIN_AFFIX = 16  # only treat a shared prefix/suffix as boilerplate above this length
+
+
+class DenseSymptomRetrieval(MemorySystem):
+    """Boilerplate-stripped dense k-NN few-shot + answer-commitment layer."""
+
+    def __init__(self, llm: LLMCallable, k: int = 8):
+        super().__init__(llm)
+        self.k = k
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Auto-detected shared boilerplate (longest common prefix / suffix).
+        self._pre = ""
+        self._suf = ""
+
+    # --- generic boilerplate detection --------------------------------------
+    @staticmethod
+    def _lcp(strs: list[str]) -> str:
+        if not strs:
+            return ""
+        lo, hi = min(strs), max(strs)  # common prefix bounded by lexical extremes
+        i = 0
+        while i < len(lo) and i < len(hi) and lo[i] == hi[i]:
+            i += 1
+        return lo[:i]
+
+    def _detect_affixes(self, texts: list[str]) -> None:
+        if len(texts) < 2:
+            self._pre, self._suf = "", ""
+            return
+        pre = self._lcp(texts)
+        suf = self._lcp([t[::-1] for t in texts])[::-1]
+        self._pre = pre if len(pre) >= MIN_AFFIX else ""
+        self._suf = suf if len(suf) >= MIN_AFFIX else ""
+
+    def _strip(self, text: str) -> str:
+        body = text
+        if self._pre and body.startswith(self._pre):
+            body = body[len(self._pre):]
+        if self._suf and body.endswith(self._suf):
+            body = body[: len(body) - len(self._suf)]
+        body = body.strip()
+        return body if body else text.strip()  # never collapse to empty
+
+    # --- TF-IDF vector space (built over stripped payloads) ------------------
+    def _tok(self, text: str) -> list[str]:
+        return TOKEN_RE.findall(text.lower())
+
+    def _build_index(self) -> None:
+        raw = [e["input"] for e in self.examples]
+        self._detect_affixes(raw)
+        texts = [self._strip(t) for t in raw]
+        toks = [self._tok(t) for t in texts]
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\dense_symptom_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

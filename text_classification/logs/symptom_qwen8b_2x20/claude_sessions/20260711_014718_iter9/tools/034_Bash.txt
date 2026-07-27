@@ -1,0 +1,41 @@
+Bash
+
+command:
+OUT="<LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\79d3f62b-ab19-434e-a033-e2838627c795\tasks\b4hq5gqi8.output"; until grep -q "=== STDERR" "$OUT" 2>/dev/null; do sleep 3; done; cat "$OUT"
+
+description: Wait for re-run completion and show results
+timeout: 540000
+
+--- output ---
+exit=0
+=== STDOUT ===
+memory=160 probes=40
+
+[BASELINE router] acc=0.725 (29/40)
+
+[A: tail-coverage medoids] acc=0.750 (30/40)
+
+[B: knowledge-reconcile] acc=0.700 (28/40)
+
+--- A vs base (tail cases only) ---
+  tgt=urinary tract infection  base=urinary tract infection(True) A=urinary tract infection(True)
+  tgt=common cold              base=bronchial asthma      (False) A=common cold           (True)
+  tgt=psoriasis                base=impetigo              (False) A=impetigo              (False)
+  tgt=common cold              base=common cold           (True) A=common cold           (True)
+  tgt=drug reaction            base=malaria               (False) A=malaria               (False)
+  tgt=allergy                  base=fungal infection      (False) A=dengue                (False)
+
+--- B: D vs K disagreements (reliable path) ---
+  tgt=dengue                 D=typhoid             (sup4) K=gastroesophageal reflux disease(sup0,onman=False)
+  tgt=hypertension           D=hypertension        (sup4) K=migraine            (sup0,onman=False)
+  tgt=fungal infection       D=fungal infection    (sup5) K=impetigo            (sup0,onman=False)
+  tgt=dengue                 D=malaria             (sup4) K=chicken pox         (sup3,onman=True)
+  tgt=peptic ulcer disease   D=peptic ulcer disease(sup3) K=gastroesophageal reflux disease(sup0,onman=False)
+  tgt=bronchial asthma       D=bronchial asthma    (sup5) K=pneumonia           (sup2,onman=True)
+  tgt=drug reaction          D=drug reaction       (sup2) K=psoriasis           (sup2,onman=True)
+  tgt=chicken pox            D=impetigo            (sup3) K=chicken pox         (sup1,onman=True)
+  tgt=psoriasis              D=impetigo            (sup4) K=psoriasis           (sup0,onman=False)
+  tgt=drug reaction          D=hypertension        (sup5) K=migraine            (sup0,onman=False)
+  tgt=dengue                 D=dengue              (sup2) K=chicken pox         (sup1,onman=True)
+disagreements=11 switched=1 switch_win=0 switch_lose=1
+=== STDERR (tail) ===

@@ -1,0 +1,68 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > _proto3.py << 'PYEOF'
+import json, math, re
+import numpy as np
+from collections import Counter
+m=json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json'))
+ex=m['examples']; N=len(ex)
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+labs=[e['target'] for e in ex]; toks=[tok(e['input']) for e in ex]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}
+mat=np.zeros((N,len(vocab)),dtype=np.float32)
+for r,t in enumerate(toks):
+    for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+    nr=np.linalg.norm(mat[r]); mat[r]/= nr if nr>0 else 1
+S=mat@mat.T; np.fill_diagonal(S,-1)
+k=8
+# reliability gate (router): reliable unless (top_count<=2 AND top_sim<0.62)
+def analyze():
+    reliable_contested=0; tc_in_top2=0; tc_in_top1=0
+    fire=0; recover_possible=0; risk_flip=0
+    for i in range(N):
+        order=np.argsort(-S[i])[:k]; sims=S[i][order]
+        nl=[labs[j] for j in order]
+        c=Counter(nl); ranked=c.most_common()
+        top_count=ranked[0][1]; top_sim=float(sims[0])
+        reliable = not (top_count<=2 and top_sim<0.62)
+        if not reliable: continue
+        # contested: top-2 classes both have >=2 support and near-tied (diff<=1)
+        if len(ranked)>=2 and ranked[0][1]>=2 and ranked[1][1]>=2 and (ranked[0][1]-ranked[1][1])<=1:
+            fire+=1
+            top2=[ranked[0][0], ranked[1][0]]
+            if labs[i] in top2: recover_possible+=1  # true class is one of the 2 -> runoff CAN pick it
+            # would the plain top-1 label (what nearest-first suggests) be wrong but recoverable?
+    return fire, recover_possible
+
+fire, rec = analyze()
+print(f"[runoff trigger] fires on {fire}/{N} reliable-contested cases")
+print(f"  true class in top-2 candidates: {rec}/{fire} = {rec/max(fire,1):.2f} (runoff CAN recover these)")
+
+# Also: among ALL reliable cases, how often is true class in top-2 vs top-1?
+t1=t2=rel=0
+for i in range(N):
+    order=np.argsort(-S[i])[:k]; sims=S[i][order]; nl=[labs[j] for j in order]
+    c=Counter(nl); ranked=c.most_common(); top_count=ranked[0][1]; top_sim=float(sims[0])
+    if (top_count<=2 and top_sim<0.62): continue
+    rel+=1
+    top2=[r[0] for r in ranked[:2]]
+    if labs[i]==ranked[0][0]: t1+=1
+    if labs[i] in top2: t2+=1
+print(f"[reliable cases={rel}] plurality-top1 correct={t1/rel:.2f}  true-in-top2classes={t2/rel:.2f}")
+print(f"  => headroom from top1->top2 restriction: {(t2-t1)/rel:.2f} of reliable cases")
+PYEOF
+python _proto3.py
+
+description: Validate pairwise-runoff recoverability precondition
+
+--- output ---
+[runoff trigger] fires on 62/200 reliable-contested cases
+  true class in top-2 candidates: 51/62 = 0.82 (runoff CAN recover these)
+[reliable cases=163] plurality-top1 correct=0.72  true-in-top2classes=0.85
+  => headroom from top1->top2 restriction: 0.13 of reliable cases

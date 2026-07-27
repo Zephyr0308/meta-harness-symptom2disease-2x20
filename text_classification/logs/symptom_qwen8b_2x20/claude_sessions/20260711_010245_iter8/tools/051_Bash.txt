@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; rm -f _fntest.py; echo "cleaned"; echo "--- final sanity: class names + no stale refs ---"; grep -c "class PairwiseRunoffCommit" text_classification/agents/pairwise_runoff_commit.py; grep -c "class SelfVerificationCommit" text_classification/agents/self_verification_commit.py; grep -l "RetrievalReliabilityRouter" text_classification/agents/pairwise_runoff_commit.py text_classification/agents/self_verification_commit.py || echo "no stale class refs in either"
+
+description: Clean up test and verify class names
+
+--- output ---
+cleaned
+--- final sanity: class names + no stale refs ---
+1
+1
+no stale class refs in either
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

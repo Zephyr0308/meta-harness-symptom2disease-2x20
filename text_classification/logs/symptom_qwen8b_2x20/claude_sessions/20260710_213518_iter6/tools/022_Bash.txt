@@ -1,0 +1,21 @@
+Bash [ERROR]
+
+command:
+CACHE="/c<LOCAL_USER>/.cache/text-classification/litellm"; echo "=== sample cache file ==="; f=$(ls "$CACHE"/*.json | head -1); python -c "
+import json
+d=json.load(open('$f',encoding='utf-8'))
+print('KEYS:', list(d.keys()))
+print('content[:800]:')
+print(repr(d.get('content',''))[:800])
+"
+
+description: Inspect raw cache file content
+
+--- output ---
+Exit code 1
+=== sample cache file ===
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    d=json.load(open('/c<LOCAL_USER>/.cache/text-classification/litellm/0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json',encoding='utf-8'))
+                ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/c<LOCAL_USER>/.cache/text-classification/litellm/0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json'

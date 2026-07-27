@@ -1,0 +1,26 @@
+Read: data\evaluators.py
+
+offset: 79
+limit: 20
+
+--- output ---
+79	def eval_symptom2disease(prediction: str, target: str) -> bool:
+80	    text = extract_final_answer(prediction)
+81	    match = re.search(r"\[DIAGNOSIS\](.*?)\[/DIAGNOSIS\]", text, re.I | re.S)
+82	    if match:
+83	        text = match.group(1).strip()
+84	    else:
+85	        match = re.search(
+86	            r"(?:diagnosis|final diagnosis|conclusion)[:：]\s*([^\n]+)", text, re.I
+87	        )
+88	        if match:
+89	            text = match.group(1).strip()
+90	
+91	    def normalize(value: str) -> str:
+92	        value = value.lower().strip()
+93	        value = re.sub(r"\s+", " ", value)
+94	        return re.sub(r"[.!?]+$", "", value)
+95	
+96	    return normalize(text) == normalize(target)
+97	
+98	

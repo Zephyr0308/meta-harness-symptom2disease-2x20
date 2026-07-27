@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && ls ../  | head; echo "=== is there a pyproject / package marker ==="; ls ../pyproject.toml ../setup.py __init__.py 2>/dev/null; echo "=== find uv ==="; ls ~/.local/bin/uv* 2>/dev/null; ls ~/.cargo/bin/uv* 2>/dev/null; python -c "import shutil; print('uv at', shutil.which('uv'))"; echo "=== python import path test ==="; cd .. && python -c "import text_classification; print('pkg at', text_classification.__file__)" 2>&1 | head -3
+
+description: Locate package root and uv
+
+--- output ---
+terminal_bench_2
+text_classification
+=== is there a pyproject / package marker ===
+__init__.py
+=== find uv ===
+uv at None
+=== python import path test ===
+pkg at <LOCAL_REPO>\reference_examples\text_classification\__init__.py
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

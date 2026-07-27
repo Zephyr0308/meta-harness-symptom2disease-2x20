@@ -1,0 +1,122 @@
+Bash
+
+command:
+cd /tmp/proto && sed -i 's#/tmp/proto/recs.json#recs.json#g' recon.py && python recon.py && cat > analyze.py << 'PYEOF'
+import json, re
+recs=json.load(open("recs.json"))
+LABELS=["drug reaction","allergy","chicken pox","diabetes","psoriasis","hypertension",
+"cervical spondylosis","bronchial asthma","varicose veins","malaria","dengue","arthritis",
+"impetigo","fungal infection","common cold","gastroesophageal reflux disease",
+"urinary tract infection","typhoid","pneumonia","peptic ulcer disease","jaundice","migraine"]
+def norm(s): return re.sub(r"[.!?]+$","",re.sub(r"\s+"," ",str(s).lower().strip()))
+labset={norm(l):l for l in LABELS}
+def extract_final(text):
+    try:
+        d=json.loads(text)
+        if isinstance(d,dict): return str(d.get("final_answer",""))
+    except: pass
+    for m in re.finditer(r"```(?:json)?\s*([\s\S]*?)\s*```",text):
+        try:
+            d=json.loads(m.group(1))
+            if isinstance(d,dict): return str(d.get("final_answer",""))
+        except: pass
+    for start in range(len(text)):
+        if text[start]!="{": continue
+        depth,pos,ins=1,start+1,False
+        while pos<len(text) and depth>0:
+            c=text[pos]
+            if c=='"' and text[pos-1]!="\\": ins=not ins
+            elif not ins: depth+=1 if c=="{" else (-1 if c=="}" else 0)
+            pos+=1
+        if depth==0:
+            cand=re.sub(r",\s*([\]}])",r"\1",text[start:pos])
+            try:
+                d=json.loads(cand)
+                if isinstance(d,dict): return str(d.get("final_answer",""))
+            except: pass
+    m=re.findall(r'"final_answer"\s*:\s*"([^"]*)"',text)
+    return m[-1] if m else ""
+
+def snap(ans):
+    key=norm(ans)
+    if not key: return None,[]
+    if key in labset: return labset[key],[labset[key]]
+    subs=[c for nl,c in labset.items() if nl and (nl in key or key in nl)]
+    if not subs:
+        for nl,c in labset.items():
+            p=nl.split()
+            if len(p)>1 and key=="".join(x[0] for x in p): subs.append(c)
+    subs=list(dict.fromkeys(subs))
+    if len(subs)==1: return subs[0],subs
+    return None,subs
+
+n_correct=0; raw_ok=0; errs=[]; think_lens=[]; resp_lens=[]
+no_answer=0; hedge=0
+for r in recs:
+    resp=r["resp"]; gt=norm(r["gt"])
+    raw=extract_final(resp)
+    lab,subs=snap(raw)
+    # guarded resolve
+    if lab is not None: final=lab
+    elif subs:
+        final=None
+        for l in r["neigh"]:
+            if norm(l) in {norm(s) for s in subs}: final=l;break
+        if final is None: final=subs[0]
+        hedge+=1
+    else:
+        # fallback nearest plurality
+        from collections import Counter
+        labs=r["neigh"]; cnt=Counter(labs); mx=max(cnt.values())
+        final=next(l for l in labs if cnt[l]==mx)
+        no_answer+=1
+    ok=norm(final)==gt
+    rawok=norm(raw)==gt
+    if ok: n_correct+=1
+    if rawok: raw_ok+=1
+    # think length
+    m=re.search(r"<think>([\s\S]*?)</think>",resp)
+    tl=len(m.group(1)) if m else 0
+    think_lens.append(tl); resp_lens.append(len(resp))
+    has_ans='final_answer' in resp and raw.strip()!=""
+    if not ok:
+        errs.append({"gt":r["gt"],"raw":raw,"final":final,"neigh":r["neigh"],
+                     "resp_len":len(resp),"think_len":tl,"has_ans":has_ans,
+                     "gt_in_neigh":gt in [norm(x) for x in r["neigh"]],
+                     "gt_rank":([norm(x) for x in r["neigh"]].index(gt)+1 if gt in [norm(x) for x in r["neigh"]] else 0)})
+print(f"guarded correct: {n_correct}/50   raw-model correct: {raw_ok}/50")
+print(f"hedge-triggered: {hedge}  no-answer-fallback: {no_answer}")
+import statistics
+print(f"think_len median {int(statistics.median(think_lens))} max {max(think_lens)}; resp_len median {int(statistics.median(resp_lens))} max {max(resp_lens)}")
+print(f"\n=== {len(errs)} ERRORS ===")
+for e in errs:
+    print(f"GT={e['gt']!r:32} raw={e['raw']!r:28} final={e['final']!r:24} gt_in_neigh={e['gt_in_neigh']} rank={e['gt_rank']} think={e['think_len']} has_ans={e['has_ans']}")
+    print(f"    neigh={e['neigh']}")
+PYEOF
+python analyze.py
+
+description: Analyze real val errors and failure modes
+
+--- output ---
+CACHE HITS: 50/50  miss=0
+guarded correct: 42/50   raw-model correct: 1/50
+hedge-triggered: 0  no-answer-fallback: 1
+think_len median 1208 max 6651; resp_len median 1600 max 17423
+
+=== 8 ERRORS ===
+GT='drug reaction'                  raw='[DIAGNOSIS]diabetes[/DIAGNOSIS]' final='diabetes'               gt_in_neigh=False rank=0 think=6651 has_ans=True
+    neigh=['diabetes', 'peptic ulcer disease', 'bronchial asthma', 'typhoid', 'dengue', 'hypertension', 'jaundice', 'peptic ulcer disease']
+GT='bronchial asthma'               raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' final='pneumonia'              gt_in_neigh=True rank=1 think=896 has_ans=True
+    neigh=['bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'pneumonia', 'pneumonia', 'bronchial asthma', 'pneumonia']
+GT='drug reaction'                  raw='[DIAGNOSIS]malaria[/DIAGNOSIS]' final='malaria'                gt_in_neigh=False rank=0 think=1561 has_ans=True
+    neigh=['peptic ulcer disease', 'hypertension', 'pneumonia', 'typhoid', 'jaundice', 'malaria', 'bronchial asthma', 'malaria']
+GT='chicken pox'                    raw='[DIAGNOSIS]dengue[/DIAGNOSIS]' final='dengue'                 gt_in_neigh=False rank=0 think=2011 has_ans=True
+    neigh=['common cold', 'hypertension', 'hypertension', 'dengue', 'hypertension', 'pneumonia', 'common cold', 'hypertension']
+GT='bronchial asthma'               raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' final='pneumonia'              gt_in_neigh=True rank=2 think=1026 has_ans=True
+    neigh=['pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'typhoid', 'common cold']
+GT='dengue'                         raw='[DIAGNOSIS]malaria[/DIAGNOSIS]' final='malaria'                gt_in_neigh=True rank=1 think=2224 has_ans=True
+    neigh=['dengue', 'malaria', 'cervical spondylosis', 'bronchial asthma', 'arthritis', 'bronchial asthma', 'typhoid', 'malaria']
+GT='bronchial asthma'               raw='[DIAGNOSIS]pneumonia[/DIAGNOSIS]' final='pneumonia'              gt_in_neigh=True rank=2 think=1009 has_ans=True
+    neigh=['pneumonia', 'bronchial asthma', 'pneumonia', 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'common cold', 'bronchial asthma']
+GT='allergy'                        raw='[DIAGNOSIS]bronchial asthma[/DIAGNOSIS]' final='bronchial asthma'       gt_in_neigh=True rank=1 think=4788 has_ans=True
+    neigh=['allergy', 'diabetes', 'hypertension', 'chicken pox', 'psoriasis', 'chicken pox', 'hypertension', 'pneumonia']

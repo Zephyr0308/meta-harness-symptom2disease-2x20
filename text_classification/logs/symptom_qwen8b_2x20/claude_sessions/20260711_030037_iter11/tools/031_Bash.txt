@@ -1,0 +1,27 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "
+import sys; sys.path.insert(0, r'<LOCAL_USER>\AppData\Local\Temp\iter11')
+import lib
+train=lib.load('train',200); val=lib.load('val',50)
+print('train',len(train),'val',len(val))
+NO_DEMO='''Answer the following question.
+
+{input}
+
+**Answer in this exact JSON format:**
+{{
+  \"reasoning\": \"[Your chain of thought / reasoning process]\",
+  \"final_answer\": \"[Your concise final answer here]\"
+}}
+'''
+hits=sum(1 for ex in val if lib.cache_key(NO_DEMO.format(input=ex['input'])).exists())
+print('no_demo val prompts cached:', hits, '/', len(val))
+"
+
+
+--- output ---
+train 200 val 50
+no_demo val prompts cached: 50 / 50
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

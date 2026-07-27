@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -n '497,525p' inner_loop.py && echo "=== stray temp files? ===" && ls _*.py 2>/dev/null || echo "none" && echo "=== new agents present ===" && ls -la agents/reciprocal_nn_commit.py agents/crossview_consensus_commit.py
+
+description: Check agent loader and cleanup
+
+--- output ---
+def load_memory_system(path: str, llm) -> MemorySystem:
+    """Load a memory system from a file path.
+
+    Accepts paths like:
+    - 'agents/no_memory.py'
+    - 'agents/my_candidate.py'
+    - 'no_memory' (searches built-in and generated agents)
+    """
+    import importlib
+    import inspect
+
+    # Handle short names (without directory)
+    if "/" not in path and not path.endswith(".py"):
+        try:
+            return load_memory_system(f"agents/{path}.py", llm)
+        except (ModuleNotFoundError, ValueError):
+            raise ValueError(f"Memory system '{path}' not found in agents") from None
+
+    module_path = path.replace("/", ".").replace(".py", "")
+    module = importlib.import_module(f".{module_path}", package="text_classification")
+
+    for _, obj in inspect.getmembers(module, inspect.isclass):
+        if issubclass(obj, MemorySystem) and obj is not MemorySystem:
+            return obj(llm=llm)
+
+    raise ValueError(f"No MemorySystem subclass found in {path}")
+
+
+def load_config() -> dict:
+=== stray temp files? ===
+__init__.py
+=== new agents present ===
+-rw-r--r-- 1 fader 197609 36162 Jul 12 18:10 agents/crossview_consensus_commit.py
+-rw-r--r-- 1 fader 197609 31987 Jul 12 18:07 agents/reciprocal_nn_commit.py

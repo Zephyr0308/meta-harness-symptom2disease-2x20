@@ -1,0 +1,42 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== DATA MODULE FILES ===" && ls -la data/ 2>/dev/null; ls *.py | head -50; echo ""; echo "=== search for Symptom2Disease evaluator ===" && grep -rnil "symptom2disease\|check_answer\|def evaluat\|DIAGNOSIS" --include=*.py . | head -20
+
+description: Locate data module and evaluator definitions
+
+--- output ---
+=== DATA MODULE FILES ===
+total 80
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 .
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:41 ..
+-rw-r--r-- 1 fader 197609   935 Jul  9 14:25 README.md
+-rw-r--r-- 1 fader 197609  1595 Jul  9 14:25 __init__.py
+drwxr-xr-x 1 fader 197609     0 Jul 11 01:32 __pycache__
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 aegis2
+-rw-r--r-- 1 fader 197609  5615 Jul  9 14:25 api.py
+-rw-r--r-- 1 fader 197609  9555 Jul  9 14:25 constants.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 crime_prediction
+-rw-r--r-- 1 fader 197609  6327 Jul  9 14:25 evaluators.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 finer
+-rw-r--r-- 1 fader 197609 16509 Jul  9 14:25 loaders.py
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 symptom_diagnosis
+drwxr-xr-x 1 fader 197609     0 Jul  9 14:25 uspto
+__init__.py
+benchmark.py
+claude_wrapper.py
+inner_loop.py
+llm.py
+memory_system.py
+meta_harness.py
+trace_symptom2disease_flow.py
+
+=== search for Symptom2Disease evaluator ===
+./benchmark.py
+./data/constants.py
+./data/evaluators.py
+./data/loaders.py
+./data/__init__.py
+./inner_loop.py
+./tests/test_data.py
+./trace_symptom2disease_flow.py

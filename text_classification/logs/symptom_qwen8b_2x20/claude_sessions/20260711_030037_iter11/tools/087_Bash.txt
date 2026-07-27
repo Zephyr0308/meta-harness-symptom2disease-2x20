@@ -1,0 +1,6 @@
+Bash
+
+command: printf '# stub\n' > /tmp/iter11/test_agents.py && echo ok
+
+--- output ---
+ok

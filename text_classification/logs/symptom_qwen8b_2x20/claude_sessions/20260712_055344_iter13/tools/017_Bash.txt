@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && echo "=== LLM server check ===" && curl -s -m 5 http://127.0.0.1:8000/v1/models 2>/dev/null | head -c 300; echo ""; echo "exit=$?"
+
+description: Check if Qwen LLM server is reachable
+
+--- output ---
+=== LLM server check ===
+{"object":"list","data":[{"id":"Qwen/Qwen3-8B","object":"model","created":1783833923,"owned_by":"vllm","root":"<REMOTE_HOME>/autodl-tmp/models/Qwen3-8B","parent":null,"max_model_len":40960,"permission":[{"id":"modelperm-9d9d9be1fc1f13c4","object":"model_permission","created":1783833923,"allow_create_engine"
+exit=0

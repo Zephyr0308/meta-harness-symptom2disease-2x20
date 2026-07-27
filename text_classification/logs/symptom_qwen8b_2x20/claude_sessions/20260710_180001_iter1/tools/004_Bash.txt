@@ -1,0 +1,46 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== ls run dir recursive (2 levels) ===" && find "logs/symptom_qwen8b_2x20/" -maxdepth 3 -type d 2>/dev/null && echo "=== files ===" && find "logs/symptom_qwen8b_2x20/" -maxdepth 4 -type f 2>/dev/null | head -50
+
+description: Explore run directory tree
+
+--- output ---
+=== ls run dir recursive (2 levels) ===
+logs/symptom_qwen8b_2x20/
+logs/symptom_qwen8b_2x20/.launcher
+logs/symptom_qwen8b_2x20/claude_sessions
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174114_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools
+logs/symptom_qwen8b_2x20/Symptom2Disease
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b
+=== files ===
+logs/symptom_qwen8b_2x20/.launcher/00_val_Symptom2Disease_fewshot_all_qwen3-8b.log
+logs/symptom_qwen8b_2x20/.launcher/00_val_Symptom2Disease_no_memory_qwen3-8b.log
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174114_iter1/meta.json
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/meta.json
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools/001_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools/002_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174356_iter1/tools/003_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/meta.json
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/response.md
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/001_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/002_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/003_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/004_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/005_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/006_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/007_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/008_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/009_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/010_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_174707_iter1/tools/011_Read.txt

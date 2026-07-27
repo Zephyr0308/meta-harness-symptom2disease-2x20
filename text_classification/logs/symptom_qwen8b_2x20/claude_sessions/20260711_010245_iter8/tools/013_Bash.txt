@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; echo "=== line types ==="; python -c "
+import json
+types={}
+with open('retrieval_reliability_router/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        t=d.get('type','?')
+        types[t]=types.get(t,0)+1
+print(types)
+"; echo "=== sample prediction line keys ==="; python -c "
+import json
+with open('retrieval_reliability_router/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type') in ('prediction','eval','result','example'):
+            print(d.get('type'), list(d.keys()))
+            break
+"
+
+description: Enumerate log line types and prediction keys
+
+--- output ---
+=== line types ===
+{'meta': 1, 'train_batch': 200, 'checkpoint': 2, 'val_epoch': 1, 'done': 1}
+=== sample prediction line keys ===

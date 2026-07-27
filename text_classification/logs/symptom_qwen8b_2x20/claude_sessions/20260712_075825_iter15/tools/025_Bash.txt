@@ -1,0 +1,14 @@
+Bash
+
+command:
+ls "$HOME/.local/bin" 2>/dev/null | grep -iE "uv|python"; echo "--- pipx/uv in AppData ---"; ls "$HOME/AppData/Roaming/uv" 2>/dev/null; ls "$HOME/.cargo/bin" 2>/dev/null | grep -i uv; echo "--- where uv (windows) ---"; where uv 2>/dev/null; cmd.exe /c "where uv" 2>/dev/null; echo "--- python -m pip show litellm ---"; python -m pip show litellm 2>/dev/null | head -3 || echo "no litellm in plain python"
+
+description: Search common locations for uv and litellm
+
+--- output ---
+--- pipx/uv in AppData ---
+--- where uv (windows) ---
+Microsoft Windows [�汾 10.0.26200.8655]
+(c) Microsoft Corporation����������Ȩ����
+
+<LOCAL_REPO>\reference_examples\text_classification>--- python -m pip show litellm ---

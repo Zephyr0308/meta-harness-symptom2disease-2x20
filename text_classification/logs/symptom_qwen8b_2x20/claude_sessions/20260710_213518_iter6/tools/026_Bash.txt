@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; grep -n "expert medical diagnostician\|DIAGNOSIS\|Possible diagnoses\|Patient Symptoms\|def.*symptom\|raw_question\|PROMPT\|template" data/loaders.py | head -40
+
+description: Find symptom template and input construction in loaders
+
+--- output ---
+80:                "raw_question": example["question"],
+125:                "raw_question": example["question"],
+132:def _load_symptom2disease(split: str = "test", limit: int | None = None) -> list[dict]:
+136:        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+138:Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+141:[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+144:[DIAGNOSIS]diabetes[/DIAGNOSIS]
+147:## Patient Symptoms
+155:                "raw_question": example["question"],
+182:                "raw_question": example["question"],
+213:                "raw_question": example["prompt"],
+236:                "raw_question": text,

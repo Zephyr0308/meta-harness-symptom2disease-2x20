@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20/Symptom2Disease"; python -c "
+import json
+with open('similarity_retrieval/qwen3-8b/log.jsonl') as f:
+    for line in f:
+        d=json.loads(line)
+        if d.get('type')=='val_epoch':
+            print('val_epoch keys:', list(d.keys()))
+            for k,v in d.items():
+                if isinstance(v,list):
+                    print(f'  {k}: list len={len(v)}; sample=', json.dumps(v[0])[:300] if v else 'empty')
+                elif isinstance(v,(str,int,float)):
+                    print(f'  {k}: {v}')
+                else:
+                    print(f'  {k}: {type(v)}')
+"
+
+description: Inspect val_epoch record contents
+
+--- output ---
+val_epoch keys: ['type', 't', 'epoch', 'val_acc', 'val_correct', 'val_total']
+  type: val_epoch
+  t: 642.57
+  epoch: 0
+  val_acc: 0.82
+  val_correct: 41
+  val_total: 50

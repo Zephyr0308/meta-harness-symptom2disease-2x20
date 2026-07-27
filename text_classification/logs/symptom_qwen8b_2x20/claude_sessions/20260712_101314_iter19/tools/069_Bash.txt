@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && rm -f _validate.py && cat > _imp.py << 'PYEOF'
+import sys, types
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd().parent))
+stub=types.ModuleType("text_classification.llm")
+class LLMCallable:
+    def __call__(self,p): ...
+stub.LLMCallable=LLMCallable; sys.modules["text_classification.llm"]=stub
+from text_classification.agents.reciprocal_nn_commit import *
+from text_classification.agents.crossview_consensus_commit import *
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+from text_classification.agents.crossview_consensus_commit import CrossViewConsensusCommit
+print("OK both import; classes:", ReciprocalNNCommit.__name__, CrossViewConsensusCommit.__name__)
+PYEOF
+python _imp.py 2>&1 | tail -5 && rm -f _imp.py && echo "--- py_compile check ---" && python -m py_compile agents/reciprocal_nn_commit.py agents/crossview_consensus_commit.py && echo "compiles clean"
+
+description: Final import and compile check for both agents
+
+--- output ---
+OK both import; classes: ReciprocalNNCommit CrossViewConsensusCommit
+--- py_compile check ---
+compiles clean

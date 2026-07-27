@@ -1,0 +1,91 @@
+Bash
+
+command:
+cat > /tmp/recon.py << 'PYEOF'
+import json, hashlib, os, sys
+from pathlib import Path
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+
+BASE = Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE_DIR = Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+
+# --- load store & val ---
+store = json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json", encoding="utf-8"))
+examples = store["examples"]
+val = [json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl", encoding="utf-8")]
+
+# --- common affix template from store inputs ---
+inputs = [e["input"] for e in examples]
+def lcp(strs):
+    s1,s2=min(strs),max(strs); i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+def lcs(strs):
+    rev=[s[::-1] for s in strs]; return lcp(rev)[::-1]
+PREFIX=lcp(inputs); SUFFIX=lcs(inputs)
+print(f"PREFIX len={len(PREFIX)} SUFFIX len={len(SUFFIX)}")
+print("SUFFIX repr:", repr(SUFFIX))
+
+def build_input(q): return PREFIX + q + SUFFIX
+
+# --- cache-only LLM ---
+def cache_key(prompt):
+    payload={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1",
+             "system_prompt":None,"prompt":prompt,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest()
+MISS=[0]
+def llm(prompt):
+    p=CACHE_DIR/f"{cache_key(prompt)}.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))["content"]
+    MISS[0]+=1
+    return '{"reasoning":"__MISS__","final_answer":"__MISS__"}'
+
+# --- run frontier over val ---
+sys_ = ReciprocalNNCommit(llm)
+sys_.set_state(json.dumps({"examples":examples,"k":8}))
+def norm(s): return sys_._norm(s)
+
+correct=0; errors=[]
+for ex in val:
+    inp=build_input(ex["question"]); gold=ex["answer"]
+    pred, meta = sys_.predict(inp)
+    ok = norm(pred)==norm(gold)
+    correct+=ok
+    if not ok:
+        errors.append((ex["question"], gold, pred, meta))
+print(f"\nVAL: {correct}/{len(val)}  cache_misses={MISS[0]}")
+print(f"\n===== {len(errors)} ERRORS =====")
+for q,gold,pred,meta in errors:
+    print("-"*70)
+    print("Q:", q)
+    print("GOLD:", gold, "| PRED:", pred, "| route:", meta.get("route"), "| resolution:", meta.get("resolution"), "| top_sim:", meta.get("top_sim"))
+    fr=meta.get("full_response","")
+    print("RAW_ANSWER:", meta.get("raw_answer"))
+    # show reasoning snippet
+    import re
+    rj=fr
+    print("RESP[:400]:", rj[:400].replace("\n"," "))
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/recon.py 2>&1 | tail -50
+
+description: Reconstruct frontier val run from cache and inspect errors
+
+--- output ---
+PREFIX len=639 SUFFIX len=52
+SUFFIX repr: '\n\nPlease provide your reasoning and final diagnosis.'
+
+VAL: 48/50  cache_misses=0
+
+===== 2 ERRORS =====
+----------------------------------------------------------------------
+Q: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+GOLD: chicken pox | PRED: common cold | route: demos | resolution: profile-flip | top_sim: 0.588
+RAW_ANSWER: [DIAGNOSIS]dengue[/DIAGNOSIS]
+RESP[:400]: <think> Okay, let's tackle this problem. The patient has a fever, headache, swollen lymph nodes, weakness, fatigue, and trouble concentrating due to the fever. I need to check which of the possible diagnoses fit these symptoms.  First, looking at the examples provided. In previous cases, similar symptoms like fever, headache, and swollen lymph nodes were linked to conditions like dengue, common co
+----------------------------------------------------------------------
+Q: I have asthma, and I get wheezing and breathing problems. I also have headaches and fevers. I'm always tired.
+GOLD: allergy | PRED: bronchial asthma | route: no_demos | resolution: no-demo | top_sim: 0.6046
+RAW_ANSWER: [DIAGNOSIS]bronchial asthma[/DIAGNOSIS]
+RESP[:400]: <think> Okay, let's tackle this. The patient has asthma, wheezing, breathing problems, headaches, fevers, and is always tired. First, I need to consider each symptom and possible connections.  Asthma is already mentioned, so that's a key point. Wheezing and breathing issues are classic asthma symptoms. But then there are headaches, fevers, and fatigue. These could be related to asthma exacerbation

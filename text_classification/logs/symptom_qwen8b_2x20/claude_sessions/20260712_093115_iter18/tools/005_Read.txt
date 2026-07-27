@@ -1,0 +1,33 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_16.md
+
+
+--- output ---
+1	# Iteration 16 report
+2	
+3	Dataset: Symptom2Disease (22-class, 50 val). Frontier entering iter16: reasoning_recovery_commit
+4	96.0% (48/50) = router + word-TFIDF k-NN demos + content margin/off-manifold/NB gates + reasoning
+5	recovery. Val saturated (2 residual errors are label-noise/atypical-tail).
+6	
+7	## What changed
+8	- `payload_focus_demos` (exploit): keep retrieval SET/order + routing + full commit layer + full-input
+9	  QUERY byte-identical, but render each demo as payload->label only (strip the ~639-char shared prefix
+10	  + 53-char suffix so the boilerplate is not repeated k times). Only the demo TEXT the model reads changes.
+11	- `soft_consensus_commit` (explore): replace the DISCRETE raw label-count support estimator with a
+12	  CONTINUOUS similarity-weighted, multi-view (word + char-3-5-gram payload) consensus MASS, used
+13	  uniformly for corroboration/rescue, rival eligibility, every override target, and the veto/NB support
+14	  guards. The proven margin-flip kept its exact word-count firing floor.
+15	
+16	## Results
+17	- payload_focus_demos: **92.0% (-4.0)**. Compressing the demo block perturbed generation and regressed -
+18	  the 5th confirmation that changing WHAT THE MODEL READS (even losing only boilerplate) hurts this model.
+19	- soft_consensus_commit: **94.0% (-2.0)**. Swapping the support estimator under the gates changed which
+20	  gates fire and broke proven behaviour, even with the count-floor guard on the margin-flip.
+21	
+22	## Takeaway
+23	- Two more confirmations of the central asymmetry: (a) any change to the demo/prompt channel regresses;
+24	  (b) even swapping the SUPPORT ESTIMATOR feeding the commit gates (not just adding a signal) regresses.
+25	- The ONLY safe edits remain: keep generation byte-identical AND keep the existing gates' firing logic
+26	  intact, adding a NEW, structurally-independent corroboration signal (cross_view style) or a NEW gate
+27	  that fires disjointly. Do NOT re-plumb the shared support estimator. Val stays saturated at 96%; bet
+28	  test generalization via higher-recall corroboration / rescue that never overrides a corroborated answer.
+29	

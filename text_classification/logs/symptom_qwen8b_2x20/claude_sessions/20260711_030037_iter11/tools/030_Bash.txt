@@ -1,0 +1,14 @@
+Bash
+
+command:
+cd /tmp/iter11 && python -c "import os; print(os.path.abspath('lib.py'))" 2>&1; echo "---"; ls -la /tmp/iter11/
+
+
+--- output ---
+<LOCAL_USER>\AppData\Local\Temp\iter11\lib.py
+---
+total 2568
+drwxr-xr-x 1 fader 197609    0 Jul 11 10:31 .
+drwxr-xr-x 1 fader 197609    0 Jul 11 10:31 ..
+-rw-r--r-- 1 fader 197609 3305 Jul 11 10:31 lib.py
+-rw-r--r-- 1 fader 197609 2714 Jul 11 10:30 recon.py

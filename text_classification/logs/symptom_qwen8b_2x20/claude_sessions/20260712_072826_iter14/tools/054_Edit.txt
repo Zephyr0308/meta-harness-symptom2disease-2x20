@@ -1,0 +1,105 @@
+Edit: agents\reasoning_corroborated_commit.py
+
+replace_all: False
+old_string:
+        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_support": cnt[r],
+                "answer_support": sup_a,
+            }
+        return answer, None
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+new_string:
+        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+            flipped = self._label_norm.get(r, r)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "nb_adv": round(adv, 2),
+                "per_token": round(adv / len(qt), 3),
+                "rival_support": cnt[r],
+                "answer_support": sup_a,
+            }
+        return answer, None
+
+    # --- reasoning-trace corroboration (the new mechanism) -------------------
+    def _mentioned(self, text: str) -> set[str]:
+        """Normalised labels the model NAMES in the given text (its reasoning trace).
+
+        Scans for each learned label's surface form as a substring, longest labels first
+        so a specific multi-word label is preferred over any shorter label nested inside
+        it. Returns the set of matched canonical labels in normalised form. Purely
+        surface-form matching over the learned vocabulary - no dataset knowledge.
+        """
+        t = " " + text.lower() + " "
+        found: set[str] = set()
+        for nlab in sorted(self._label_norm, key=len, reverse=True):
+            if nlab and nlab in t:
+                found.add(nlab)
+        return found
+
+    def _mentioned_offmanifold(
+        self,
+        answer: str,
+        neighbors: list[dict[str, str]],
+        query: str,
+        mentioned: set[str],
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Reasoning-triggered off-manifold flip.
+
+        Fires only when no frontier gate moved the answer. Among neighbourhood-supported
+        rivals that the model ALSO named in its reasoning, defer A->R iff A is content
+        off-manifold versus R (zero A-vs-R distinctive terms in the query) while R has
+        >= 1, and retrieval does not favour A over R (support(R) >= support(A)). The flip
+        target is drawn from the model's own considered set, so it is model-primary.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        sup_a = cnt.get(a, 0)
+        qt = self._content_tokens(query)
+        best_rival = None
+        best_key: tuple[int, int] | None = None
+        seen: set[str] = set()
+        for n in neighbors:  # nearest-first
+            r = self._norm(n["target"])
+            if r == a or r in seen:
+                continue
+            seen.add(r)
+            if r not in mentioned:  # only classes the model itself considered
+                continue
+            rival_sup = cnt[r]
+            if rival_sup < self.gate_min_support:
+                continue
+            hits_a = sum(1 for w in self._distinctive(a, r) if w in qt)
+            hits_b = sum(1 for w in self._distinctive(r, a) if w in qt)
+            if hits_a == 0 and hits_b >= 1 and rival_sup >= sup_a:
+                key = (hits_b, rival_sup)
+                if best_rival is None or key > best_key:
+                    best_rival = r
+                    best_key = key
+        if best_rival is None:
+            return answer, None
+        flipped = self._label_norm.get(best_rival, best_rival)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "trigger": "mentioned-offmanifold",
+            "rival_support": cnt[best_rival],
+            "answer_support": sup_a,
+        }
+
+    # --- label vocabulary + answer commitment (the new mechanism) ------------
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\reasoning_corroborated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

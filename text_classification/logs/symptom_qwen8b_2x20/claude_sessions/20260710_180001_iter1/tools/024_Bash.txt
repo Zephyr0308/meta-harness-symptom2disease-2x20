@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "
+from text_classification.data.loaders import load_mce_dataset
+tr = load_mce_dataset('Symptom2Disease', 'train', limit=200)
+va = load_mce_dataset('Symptom2Disease', 'val', limit=50)
+print('train', len(tr), 'val', len(va))
+from collections import Counter
+c = Counter(e['target'] for e in tr)
+print('num labels', len(c))
+print('label dist (train):', dict(c))
+print('--- sample raw_question ---')
+print(repr(tr[0]['raw_question'][:200]))
+print('target:', tr[0]['target'])
+print('--- full input len ---', len(tr[0]['input']))
+" 2>&1 | head -40
+
+description: Load dataset and inspect distribution
+
+--- output ---
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+    from text_classification.data.loaders import load_mce_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\__init__.py", line 3, in <module>
+    from .api import load_dataset_for_eval, load_dataset_splits, load_dataset_splits_3way
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\api.py", line 11, in <module>
+    from .loaders import load_mce_dataset, load_transfer_dataset
+  File "<LOCAL_REPO>\reference_examples\text_classification\data\loaders.py", line 8, in <module>
+    from datasets import load_dataset
+ModuleNotFoundError: No module named 'datasets'
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

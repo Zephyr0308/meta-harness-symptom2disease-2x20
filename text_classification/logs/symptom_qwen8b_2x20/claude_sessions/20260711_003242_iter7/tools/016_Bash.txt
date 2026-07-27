@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== record types ===" && cat logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl | python -c "
+import json,sys
+from collections import Counter
+types=Counter()
+recs=[]
+for line in sys.stdin:
+    d=json.loads(line)
+    types[d.get('type')]+=1
+    recs.append(d)
+print(types)
+# find a prediction-like record
+for d in recs:
+    if d.get('type') in ('predict','eval','val_predict','prediction'):
+        print('SAMPLE', d.get('type'), list(d.keys()))
+        break
+"
+
+description: Count record types in frontier log
+
+--- output ---
+=== record types ===
+Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})

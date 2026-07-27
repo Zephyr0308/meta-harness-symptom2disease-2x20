@@ -1,0 +1,111 @@
+Edit: agents\symptom_profile_commit.py
+
+replace_all: False
+old_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+
+new_string:
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+WORD_RE = re.compile(r"[a-z]+")
+
+# Generic English/narrative filler that carries no class signal. Removing it keeps
+# the discriminative-vocabulary profiles clean. General, not dataset-specific.
+STOP = set(
+    "i a an the and or but to of in on for with have has had been being am is are was "
+    "were my me you your it its that this these those feel feeling really also lot get "
+    "getting got day days week weeks few past since ve im dont cant so much very like "
+    "just now recently lately been having able around trouble bit more some any what "
+    "when they them there here over out up down off about into through youre theyre "
+    "didnt couldnt wont thing things stuff pretty kind sort lots away back keep going "
+    "noticed felt seems been because able".split()
+)
+
+
+class SymptomProfileCommit(MemorySystem):
+    """Router frontier + a discriminative-vocabulary commit gate on contested answers."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+        # consensus) if the most common label covers <= this fraction of the k
+        # neighbours (0.25 == "no class appears more than twice out of eight").
+        # sim_floor: the top cosine similarity is a "weak match" below this value.
+        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+        # band; the conjunction restricts firing to the genuine low-signal tail.
+        self.flat_frac = flat_frac
+        self.sim_floor = sim_floor
+        # Discriminative-vocabulary commit gate (the new mechanism).
+        # gate_min_support: rival B must be backed by >= this many of the k neighbours.
+        # gate_margin: query must contain >= this many MORE of B's distinctive terms
+        #   than A's before we flip A->B.
+        # gate_cap_a: the flip is allowed only if the query matches at most this many of
+        #   A's own distinctive terms (A's hallmark vocabulary is essentially absent).
+        # profile_topn: size of each per-pair distinctive-term list.
+        self.gate_min_support = gate_min_support
+        self.gate_margin = gate_margin
+        self.gate_cap_a = gate_cap_a
+        self.profile_topn = profile_topn
+        self.examples: list[dict[str, str]] = []
+        # Learned label vocabulary (general; populated from ground-truth).
+        self._labels: list[str] = []
+        self._label_norm: dict[str, str] = {}
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+        self._idf: dict[str, float] = {}
+        self._mat: np.ndarray | None = None
+        # Per-class token document-frequency + pairwise-profile cache for the gate.
+        self._class_df: dict[str, Counter] = {}
+        self._class_n: dict[str, int] = {}
+        self._profile_cache: dict[tuple[str, str], list[str]] = {}
+        self._profile_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\symptom_profile_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

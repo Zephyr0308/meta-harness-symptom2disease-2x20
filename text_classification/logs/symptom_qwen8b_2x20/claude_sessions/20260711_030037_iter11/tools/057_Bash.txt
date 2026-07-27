@@ -1,0 +1,6 @@
+Bash
+
+command: printf '# stub\n' > /tmp/iter11/terms.py && echo ok
+
+--- output ---
+ok

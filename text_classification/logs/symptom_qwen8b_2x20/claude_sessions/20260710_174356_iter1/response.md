@@ -1,0 +1,1 @@
+I'll start by reading all the state files to understand what's been tried and the current frontier.

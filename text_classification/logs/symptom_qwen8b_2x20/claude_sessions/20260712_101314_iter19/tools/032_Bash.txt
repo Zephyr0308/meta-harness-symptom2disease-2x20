@@ -1,0 +1,117 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto_reconstruct.py << 'PYEOF'
+import sys, os, json, hashlib, types
+from pathlib import Path
+
+# --- make text_classification importable ---
+PARENT = str(Path.cwd().parent)
+sys.path.insert(0, PARENT)
+
+# --- stub the llm module so agents import without litellm ---
+stub = types.ModuleType("text_classification.llm")
+class LLMCallable:  # minimal protocol stand-in
+    def __call__(self, prompt): ...
+stub.LLMCallable = LLMCallable
+sys.modules["text_classification.llm"] = stub
+
+# --- cache-only LLM that replays disk cache exactly like ProviderLLM ---
+CACHE_DIR = Path(os.path.expanduser(os.environ.get(
+    "TEXT_CLASSIFICATION_LLM_CACHE_DIR", "~/.cache/text-classification/litellm")))
+class CacheLLM:
+    def __init__(self):
+        self.model = "openai/Qwen/Qwen3-8B"
+        self.api_base = "http://127.0.0.1:8000/v1"
+        self.kwargs = {"temperature": 0.0, "max_tokens": 4096}
+        self.misses = 0
+        self.calls = 0
+    def _key(self, prompt):
+        payload = {"version": 1, "model": self.model, "api_base": self.api_base,
+                   "system_prompt": None, "prompt": prompt, "kwargs": self.kwargs}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    def __call__(self, prompt):
+        self.calls += 1
+        p = CACHE_DIR / f"{self._key(prompt)}.json"
+        if p.exists():
+            return json.loads(p.read_text())["content"]
+        self.misses += 1
+        return '{"reasoning": "MISS", "final_answer": "MISS"}'
+
+from text_classification.memory_system import extract_json_field
+import importlib
+mod = importlib.import_module("text_classification.agents.reasoning_recovery_commit")
+Sys = mod.ReasoningRecoveryCommit
+
+# load frontier memory state
+mem_path = "logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/memory.json"
+state = Path(mem_path).read_text(encoding="utf-8")
+
+llm = CacheLLM()
+sysm = Sys(llm)
+sysm.set_state(state)
+print("store size:", len(sysm.examples))
+
+# load val examples via loader format (replicate loader)
+def load_val():
+    rows = [json.loads(l) for l in open("data/symptom_diagnosis/val.jsonl", encoding="utf-8")]
+    out = []
+    for ex in rows:
+        prompt = f"""You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.
+
+Possible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.
+
+Please analyze the symptoms step by step, then provide your final diagnosis in the format:
+[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]
+
+For example:
+[DIAGNOSIS]diabetes[/DIAGNOSIS]
+
+
+## Patient Symptoms
+{ex["question"]}
+
+Please provide your reasoning and final diagnosis."""
+        out.append({"input": prompt, "target": ex["answer"], "raw_question": ex["question"]})
+    return out
+
+val = load_val()
+print("val size:", len(val))
+
+def norm(s):
+    import re
+    s=str(s).lower().strip(); s=re.sub(r"\s+"," ",s); return re.sub(r"[.!?]+$","",s)
+
+wrong=[]; correct=0
+for ex in val:
+    ans, meta = sysm.predict(ex["input"])
+    ok = norm(ans)==norm(ex["target"])
+    if ok: correct+=1
+    else:
+        wrong.append((ex, ans, meta))
+print(f"\nRECONSTRUCTED: {correct}/{len(val)} correct  (misses={llm.misses}/{llm.calls})")
+print(f"\n===== {len(wrong)} ERRORS =====")
+for ex, ans, meta in wrong:
+    print("\n--- Q:", ex["raw_question"][:220])
+    print("TRUE:", ex["target"], "| PRED:", ans, "| raw:", meta.get("raw_answer"))
+    print("route:", meta.get("route"), "| resolution:", meta.get("resolution"), "| top_sim:", meta.get("top_sim"))
+PYEOF
+python _proto_reconstruct.py 2>&1 | tail -40
+
+description: Reconstruct frontier val predictions from cache
+
+--- output ---
+store size: 200
+val size: 50
+
+RECONSTRUCTED: 48/50 correct  (misses=0/50)
+
+===== 2 ERRORS =====
+
+--- Q: I have a fever, headache, and swollen lymph nodes. I feel weak and fatigued. I'm having trouble concentrating because of the fever.
+TRUE: chicken pox | PRED: common cold | raw: [DIAGNOSIS]dengue[/DIAGNOSIS]
+route: demos | resolution: profile-flip | top_sim: 0.588
+
+--- Q: I have asthma, and I get wheezing and breathing problems. I also have headaches and fevers. I'm always tired.
+TRUE: allergy | PRED: bronchial asthma | raw: [DIAGNOSIS]bronchial asthma[/DIAGNOSIS]
+route: no_demos | resolution: no-demo | top_sim: 0.6046

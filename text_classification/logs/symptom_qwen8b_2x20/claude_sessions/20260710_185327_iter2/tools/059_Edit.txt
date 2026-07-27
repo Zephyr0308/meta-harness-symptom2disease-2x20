@@ -1,0 +1,16 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+            self._sigs = sigs
+            self._guide = "\n".join(f"- {lab}: {sigs[lab]}" for lab in classes)
+            self._built = True
+
+new_string:
+            self._sigs = sigs
+            self._guide = "\n".join(f"- {lab}: {sigs[lab]}" for lab in classes)
+            self._built_n = len(self.examples)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

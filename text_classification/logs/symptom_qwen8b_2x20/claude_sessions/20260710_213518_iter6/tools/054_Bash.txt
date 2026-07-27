@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" -c "from text_classification.agents.corroboration_gated_commit import *; print('OK', CorroborationGatedCommit.__name__)" 2>&1 | tail -8
+
+description: Validate candidate 1 import with venv python
+
+--- output ---
+OK CorroborationGatedCommit
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

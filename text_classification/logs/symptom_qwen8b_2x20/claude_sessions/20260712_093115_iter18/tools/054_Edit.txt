@@ -1,0 +1,87 @@
+Edit: agents\calibrated_content_override.py
+
+replace_all: False
+old_string:
+        return answer, None
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+new_string:
+        return answer, None
+
+    # --- calibrated global discriminative content override (the new mechanism) --
+    def _disc_scores(self, qt: set[str]) -> dict[str, float]:
+        """One-vs-rest discriminative log-odds of the query content-token SET per class.
+
+        For each learned class, sum over present query tokens of
+        log( P(term present | class) / P(term present | all OTHER classes) ), both
+        Laplace-smoothed over store doc-frequencies. Positive terms are class-distinctive;
+        boilerplate present everywhere gives log-odds ~0 and cancels. An NBSVM-style linear
+        text classifier - a family disjoint from the frontier's generative Bernoulli-NB.
+        """
+        ntot = len(self.examples)
+        a = self.nb_alpha
+        out: dict[str, float] = {}
+        for lab, nc in self._class_n.items():
+            if nc <= 0:
+                out[lab] = -1e18
+                continue
+            dfc = self._class_df.get(lab, {})
+            rest_n = ntot - nc
+            s = 0.0
+            for w in qt:
+                cin = dfc.get(w, 0)
+                p_in = (cin + a) / (nc + 2.0 * a)
+                p_rest = (self._global_df.get(w, 0) - cin + a) / (rest_n + 2.0 * a)
+                s += math.log(p_in / p_rest)
+            out[lab] = s
+        return out
+
+    def _content_override_gate(
+        self, answer: str, neighbors: list[dict[str, str]], query: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Override the model's confident on-manifold answer A with the calibrated,
+        retrieval-supported discriminative-best class R.
+
+        Fires ONLY when the classifier is in its LOO ~1.0-accuracy regime - the top1-top2
+        log-odds margin, normalised by the query's content-token count, clears
+        `disc_margin_floor` - AND R is retrieval-supported (so the answer stays on the
+        label manifold) AND R differs from A. Calibration (not retrieval-support ordering)
+        is the safety mechanism, which is what makes this distinct from the frontier's
+        support-ordered generative gates. Conservative: needs >=2 content tokens to form a
+        meaningful margin, and only adjudicates genuine on-manifold answers.
+        """
+        if not neighbors:
+            return answer, None
+        self._ensure_profiles()
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        if a not in cnt:  # only override a genuine on-manifold model answer
+            return answer, None
+        qt = self._content_tokens(query)
+        if len(qt) < 2:
+            return answer, None
+        scores = self._disc_scores(qt)
+        if len(scores) < 2:
+            return answer, None
+        ordr = sorted(scores, key=lambda c: scores[c], reverse=True)
+        top1, top2 = ordr[0], ordr[1]
+        margin = (scores[top1] - scores[top2]) / len(qt)
+        if margin >= self.disc_margin_floor and top1 != a and cnt.get(top1, 0) >= 1:
+            flipped = self._label_norm.get(top1, top1)
+            return flipped, {
+                "from": answer,
+                "to": flipped,
+                "disc_margin": round(margin, 3),
+                "rival_support": cnt.get(top1, 0),
+                "answer_support": cnt.get(a, 0),
+            }
+        return answer, None
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\calibrated_content_override.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,13 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "--- venvs / project files ---"; ls -d .venv venv ../.venv ../../.venv 2>/dev/null; ls pyproject.toml ../pyproject.toml ../../pyproject.toml 2>/dev/null; echo "--- find uv.exe ---"; ls "$HOME/.local/bin/uv"* "$HOME/.cargo/bin/uv"* 2>/dev/null; find "<LOCAL_USER>" -maxdepth 4 -name "uv.exe" 2>/dev/null | head; echo "--- python with litellm? ---"; python -c "import litellm; print('base has litellm')" 2>&1 | tail -1
+
+description: Search for venv and uv executable
+
+--- output ---
+--- venvs / project files ---
+pyproject.toml
+--- find uv.exe ---
+--- python with litellm? ---
+ModuleNotFoundError: No module named 'litellm'

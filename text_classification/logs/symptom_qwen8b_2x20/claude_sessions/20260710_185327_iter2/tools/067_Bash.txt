@@ -1,0 +1,35 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json" << 'JSONEOF'
+{
+  "iteration": 2,
+  "candidates": [
+    {
+      "name": "differential_retrieval",
+      "file": "agents/differential_retrieval.py",
+      "hypothesis": "Flat top-k similarity retrieval often returns a class-homogeneous neighbourhood, so the model sees no contrasting look-alike categories to rule out. Selecting demonstrations with Maximal Marginal Relevance (relevance minus redundancy) over a boilerplate-stripped TF-IDF space, then grouping the survivors into a labelled differential panel, surfaces the competing categories and raises val accuracy above similarity_retrieval. Refuted if val acc <= 82.0 (similarity_retrieval).",
+      "axis": "exploitation",
+      "base_system": "similarity_retrieval",
+      "components": ["mmr-selection", "diversity-retrieval", "contrastive-panel", "boilerplate-dropping", "tfidf", "few-shot"]
+    },
+    {
+      "name": "contrastive_field_guide",
+      "file": "agents/contrastive_field_guide.py",
+      "hypothesis": "Raw demonstrations make the model re-derive class distinctions every query. Using the LLM at learn time to distil, per category, a one-line signature of its hallmark features and how it differs from its nearest confusable class (found via TF-IDF centroid similarity), then showing the full field guide plus a few grounding cases, gives sharper discrimination and beats raw KNN demonstrations. Refuted if val acc <= 82.0 (similarity_retrieval).",
+      "axis": "exploration",
+      "base_system": "similarity_retrieval",
+      "components": ["llm-distillation", "contrastive-signatures", "field-guide", "learn-time-summarization", "centroid-confusability", "boilerplate-gist"]
+    }
+  ]
+}
+JSONEOF
+echo "=== validate pending_eval.json ==="; python -c "import json; d=json.load(open(r'<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\pending_eval.json')); print('iteration', d['iteration']); print('candidates:', [c['name'] for c in d['candidates']]); assert len(d['candidates'])==2; print('valid JSON, 2 candidates')"
+
+description: Write and validate pending_eval.json
+
+--- output ---
+=== validate pending_eval.json ===
+iteration 2
+candidates: ['differential_retrieval', 'contrastive_field_guide']
+valid JSON, 2 candidates

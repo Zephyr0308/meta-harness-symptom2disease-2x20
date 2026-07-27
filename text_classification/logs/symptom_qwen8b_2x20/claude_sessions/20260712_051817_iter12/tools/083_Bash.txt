@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== disease/dataset-name leak check (should be EMPTY) ===" && grep -in "symptom\|disease\|diagnos\|asthma\|pneumonia\|malaria\|dengue\|typhoid\|allergy\|psoriasis\|migraine\|arthritis\|jaundice" agents/content_offmanifold_commit.py agents/distilled_keyword_commit.py | grep -vi "diagnostician\|Symptom-Profile" || echo "CLEAN: no dataset-specific terms"; echo "=== how benchmark discovers agents ==="; grep -n "agents\|glob\|iterdir\|import_module\|MemorySystem\|inspect\|subclass" benchmark.py | head -20
+
+
+--- output ---
+=== disease/dataset-name leak check (should be EMPTY) ===
+agents/distilled_keyword_commit.py:19:confirmed cases of each and returns two STRUCTURED keyword sets: the symptom terms
+=== how benchmark discovers agents ===
+34:MEMORY_SYSTEMS = [(n, f"agents/{n}.py") for n in BASELINE_NAMES] + [
+35:    (n, f"agents/{n}.py") for n in PROPOSED_NAMES
+51:    for f in sorted((base / "agents").glob("*.py")):
+55:        systems.append((name, f"agents/{name}.py"))
+227:    for filepath in base_dir.rglob(filename):

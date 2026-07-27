@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; PYTHONPATH="<LOCAL_REPO>\reference_examples" "$PY" -c "from text_classification.agents.rank_fusion_retrieval import *; print('rank_fusion_retrieval import OK'); print('class:', RankFusionRetrieval.__name__)" 2>&1 | tail -8
+
+description: Validate candidate 1 import
+
+--- output ---
+rank_fusion_retrieval import OK
+class: RankFusionRetrieval

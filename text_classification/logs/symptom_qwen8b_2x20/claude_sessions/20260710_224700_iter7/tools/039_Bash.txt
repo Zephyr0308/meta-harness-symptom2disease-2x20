@@ -1,0 +1,114 @@
+Bash
+
+command:
+cat > /tmp/iter7/proto2pass.py << 'PYEOF'
+import json,sys,hashlib
+from pathlib import Path
+from collections import Counter,OrderedDict
+import numpy as np
+PKG=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+sys.path.insert(0,str(PKG.parent))
+from text_classification.data.api import load_dataset_splits_3way
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit,PROMPT_TEMPLATE
+from text_classification.data.evaluators import eval_symptom2disease
+from text_classification.memory_system import extract_json_field
+from text_classification.llm import LLM
+
+CACHE=Path.home()/".cache"/"text-classification"/"litellm"
+def cg(pr):
+    pl={"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":pr,"kwargs":{"temperature":0.0,"max_tokens":4096}}
+    d=hashlib.sha256(json.dumps(pl,sort_keys=True,default=str).encode()).hexdigest();p=CACHE/f"{d}.json"
+    return json.loads(p.read_text())["content"] if p.exists() else None
+tr,val,te,ev=load_dataset_splits_3way("Symptom2Disease",200,50,212,42)
+m=CorroborationGatedCommit(lambda p:"");m.set_state((PKG/"logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/memory.json").read_text());m._ensure_index()
+norm=m._norm
+llm=LLM(model="Qwen/Qwen3-8B",api_base="http://127.0.0.1:8000/v1",temperature=0.0)
+
+def symptoms_of(inp): return inp.split("## Patient Symptoms")[-1].replace("Please provide your reasoning and final diagnosis.","").strip()
+def exemplars(neigh,label,cap=4):
+    out=[]
+    for n in neigh:
+        if norm(n["target"])==norm(label):
+            out.append("- "+n.get("raw_question",n["input"])[:200])
+        if len(out)>=cap: break
+    return "\n".join(out)
+
+C1="""A diagnosis was proposed for the patient below, but the most similar past cases do not all agree with it. Re-examine before finalizing.
+
+**Patient symptoms:** {sym}
+
+**Initial diagnosis:** {mlab}
+
+**Among the most similar past patients, the actual diagnoses were:** {tally}
+
+Representative past cases:
+{cases}
+
+Weigh the patient's specific symptoms against these precedents. Keep the initial diagnosis only if a specific symptom clearly supports it over the alternatives; otherwise follow the pattern of the most similar past patients. Think briefly, then commit to one diagnosis.
+
+{{"reasoning": "[brief]", "final_answer": "[one diagnosis]"}}"""
+
+C2="""Two diagnoses are easily confused for the patient below. Decide which pattern the patient matches.
+
+**New patient symptoms:** {sym}
+
+**Group A - past patients actually diagnosed "{A}":**
+{Acases}
+
+**Group B - past patients actually diagnosed "{B}":**
+{Bcases}
+
+Compare the new patient to each group. Identify the single symptom that best distinguishes the groups, then answer with exactly one of: "{A}" or "{B}".
+
+{{"reasoning": "[distinguishing symptom]", "final_answer": "[{A} or {B}]"}}"""
+
+frontier=0; c1=0; c2=0; fired=[]
+for i,ex in enumerate(val):
+    neigh=m._retrieve(ex["input"]); labels=[n["target"] for n in neigh]
+    prompt=PROMPT_TEMPLATE.format(examples_section=m._format(neigh),input=ex["input"])
+    raw=extract_json_field(cg(prompt),"final_answer")
+    fin,mode=m._resolve(raw,neigh); mlab,_=m._snap(raw)
+    fc=eval_symptom2disease(fin,ex["gt"] if "gt" in ex else ex["target"]); gt=ex["target"]
+    fc=eval_symptom2disease(fin,gt); frontier+=fc
+    cnt=Counter(norm(l) for l in labels)
+    # trigger: confident model label, strict minority vs a different plurality
+    trig=False; plur=None
+    if mode=="model" and mlab is not None:
+        top=max(cnt,key=lambda k:cnt[k])
+        if top!=norm(mlab) and cnt[top]>cnt.get(norm(mlab),0):
+            trig=True; plur=next(l for l in labels if norm(l)==top)
+    a1=fin; a2=fin
+    if trig:
+        # ordered tally
+        canon=OrderedDict()
+        for l in labels: canon.setdefault(norm(l),l)
+        ranked=sorted(cnt,key=lambda k:-cnt[k])
+        tally=", ".join(f"{canon[k]} ({cnt[k]})" for k in ranked)
+        cases="\n".join(f"[{canon[k]}]\n{exemplars(neigh,canon[k])}" for k in ranked[:3])
+        # C1
+        p1=C1.format(sym=symptoms_of(ex["input"]),mlab=mlab,tally=tally,cases=cases)
+        r1=extract_json_field(llm(p1),"final_answer"); s1,sub1=m._snap(r1)
+        cand=s1 if s1 else (sub1[0] if sub1 else None)
+        a1 = cand if (cand and any(norm(l)==norm(cand) for l in labels)) else fin
+        # C2 top-2 contested
+        A=canon[ranked[0]]; B=mlab if norm(mlab)!=norm(canon[ranked[0]]) else canon[ranked[1]]
+        p2=C2.format(sym=symptoms_of(ex["input"]),A=A,B=B,Acases=exemplars(neigh,A),Bcases=exemplars(neigh,B))
+        r2=extract_json_field(llm(p2),"final_answer"); s2,sub2=m._snap(r2)
+        cand2=s2 if s2 else (sub2[0] if sub2 else None)
+        a2 = cand2 if (cand2 and norm(cand2) in (norm(A),norm(B))) else fin
+        fired.append((i,gt,mlab,plur,fin,a1,a2,fc))
+    c1+=eval_symptom2disease(a1,gt); c2+=eval_symptom2disease(a2,gt)
+print(f"\nFRONTIER: {frontier}/50   C1(self-verify): {c1}/50   C2(contrastive): {c2}/50")
+print(f"\ntriggered on {len(fired)} cases:")
+print(f"{'i':>3} {'GT':<20} {'model':<18} {'plur':<18} {'front✓':>6} {'C1':<16}{'C2':<16}")
+for i,gt,mlab,plur,fin,a1,a2,fc in fired:
+    print(f"{i:>3} {gt:<20} {str(mlab):<18} {plur:<18} {int(fc):>6} {a1:<16}{a2:<16}")
+PYEOF
+VENV="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+"$VENV" /tmp/iter7/proto2pass.py 2>&1 | grep -vE "Warning|warn|Deprecat|HTTP|HHH|HH:|LiteLLM|litellm|Provider|cost" 
+
+description: Prototype self-verify (C1) and contrastive (C2) second passes live on the model
+
+--- output ---
+Command running in background with ID: bkfdgi268. Output is being written to: <LOCAL_USER>\AppData\Local\Temp\claude\C--Users-fader-Desktop-111-reference-examples-text-classification\6b0733f0-8c9d-451d-b2a3-07cee24dacb7\tasks\bkfdgi268.output. You will be notified when it completes. To check interim output, use Read on that file path.

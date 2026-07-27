@@ -1,0 +1,17 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "bm25 lines/first line:"; wc -l agents/bm25_commit_retrieval.py; head -1 agents/bm25_commit_retrieval.py; echo "subword lines/first line:"; wc -l agents/subword_ngram_retrieval.py; head -1 agents/subword_ngram_retrieval.py; echo "--- confirm both == guarded ---"; diff -q agents/bm25_commit_retrieval.py agents/guarded_commit_retrieval.py && echo "bm25==guarded"; diff -q agents/subword_ngram_retrieval.py agents/guarded_commit_retrieval.py && echo "subword==guarded"
+
+description: Verify copied files are intact and identical to base
+
+--- output ---
+bm25 lines/first line:
+239 agents/bm25_commit_retrieval.py
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+subword lines/first line:
+239 agents/subword_ngram_retrieval.py
+"""Guarded-Commit Retrieval - a retrieval-grounded commitment layer on flat k-NN.
+--- confirm both == guarded ---
+bm25==guarded
+subword==guarded

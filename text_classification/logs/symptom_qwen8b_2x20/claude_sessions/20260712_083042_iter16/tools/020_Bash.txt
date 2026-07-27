@@ -1,0 +1,52 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== search for full_response / predictions ==="; grep -rl "full_response" logs/symptom_qwen8b_2x20 2>/dev/null | head; echo "=== any preds/cache files ==="; find logs/symptom_qwen8b_2x20 -type f \( -name "*.jsonl" -o -name "*pred*" -o -name "*cache*" -o -name "*gen*" \) | grep -v claude_sessions | head -30; echo "=== results dir ==="; find . -maxdepth 3 -type d -name results 2>/dev/null; ls results 2>/dev/null
+
+description: Search for cached per-example val predictions
+
+--- output ---
+=== search for full_response / predictions ===
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/006_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/009_Read.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/037_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/038_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/040_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/041_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_180001_iter1/tools/050_Bash.txt
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/events.jsonl
+logs/symptom_qwen8b_2x20/claude_sessions/20260710_185327_iter2/tools/004_Read.txt
+=== any preds/cache files ===
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042532_probe_sonnet/events.jsonl
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042534_probe_opus/events.jsonl
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042551_probe_nokey_sonnet/events.jsonl
+logs/symptom_qwen8b_2x20/claude_probe/20260712_042552_probe_nokey_opus/events.jsonl
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043743_probe_after_proxy_opus/events.jsonl
+logs/symptom_qwen8b_2x20/claude_probe/20260712_043834_probe_explicit_proxy_opus/events.jsonl
+logs/symptom_qwen8b_2x20/evolution_summary.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/agreement_gated_arbitration/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/bm25_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/consensus_primed_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_field_guide/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/contrastive_pair_lessons/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/corroboration_gated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_anchored_tail/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/coverage_arbitrated_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/cross_view_corroboration/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dense_symptom_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/differential_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_overlap_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/discriminative_term_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/distilled_keyword_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/dual_hypothesis_reconciliation/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/fewshot_all/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/hierarchical_shortlist/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/no_memory/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/pairwise_runoff_commit/qwen3-8b/log.jsonl
+logs/symptom_qwen8b_2x20/Symptom2Disease/prototype_shortlist/qwen3-8b/log.jsonl
+=== results dir ===
+./results

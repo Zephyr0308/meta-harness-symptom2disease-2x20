@@ -1,0 +1,41 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && PYTHONPATH="<LOCAL_REPO>/reference_examples" "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" /tmp/func_test.py 2>&1 | tail -40
+
+description: Run functional test with PYTHONPATH set
+
+--- output ---
+===== SimilarityRetrieval =====
+cold-start predict ok, answer: typhoid | meta keys: ['full_response', 'num_examples', 'num_retrieved']
+after-learn predict ok, answer: typhoid
+meta (minus full_response): {'num_examples': 200, 'num_retrieved': 8}
+context_length: 1345
+PROMPT SNIPPET:
+ limbs. My neck is sore and I have been dizzy and have had trouble keeping my balance.
+A: cervical spondylosis
+
+Q: I've been having coughing fits, back pain, and weakness in my arms and legs. I've also been having neck pain and dizziness.
+A: cervical spondylosis
+
+Q: I've been feeling dizzy and anxious, and I've been having trouble concentrating.
+A: hypertension
+
+Q: I'm having trouble breathing. I'm coughing up a lot of mucus. My chest hurts. I'm sweating a lot. I feel really s
+state round-trip ok, examples restored: 200 | answer: typhoid
+
+===== PrototypeShortlist =====
+cold-start predict ok, answer: typhoid | meta keys: ['full_response', 'num_classes', 'shortlist']
+after-learn predict ok, answer: typhoid
+meta (minus full_response): {'num_classes': 22, 'shortlist': ['cervical spondylosis', 'bronchial asthma', 'dengue', 'drug reaction', 'typhoid', 'common cold']}
+context_length: 1039
+PROMPT SNIPPET:
+ (most similar first):**
+1. cervical spondylosis �� representative case: My muscles are weak and I have back pain. I've been feeling lightheaded and dizzy, and my neck hurts.
+2. bronchial asthma �� representative case: I've been coughing a lot, and I'm really tired. I have a fever, and it's hard to breathe. I also cough up a lot of mucous.
+3. dengue �� representative case: I have a skin rash that is red and swollen. I also have a severe fever and body pain.
+4. drug reaction �� rep
+state round-trip ok, examples restored: 200 | answer: typhoid
+
+ALL FUNCTIONAL TESTS PASSED
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

@@ -1,0 +1,27 @@
+Edit: agents\contrastive_field_guide.py
+
+replace_all: False
+old_string:
+    def _ensure_guide(self) -> None:
+        if self._built:
+            return
+        with self._build_lock:
+            if self._built:
+                return
+            if not self.examples:
+                self._built = True
+                return
+            self._ensure_index()
+
+new_string:
+    def _ensure_guide(self) -> None:
+        if self._built_n == len(self.examples):
+            return
+        with self._build_lock:
+            if self._built_n == len(self.examples) or not self.examples:
+                return
+            self._ensure_index()
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_field_guide.py has been updated successfully. (file state is current in your context — no need to Read it back)

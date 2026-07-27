@@ -1,0 +1,37 @@
+Edit: agents\subword_ngram_retrieval.py
+
+replace_all: False
+old_string:
+The frontier ranks stored cases by *word*-level TF-IDF cosine over the whole stored
+input. Two failure modes of word matching hurt a short free-text task: (a) surface
+vocabulary mismatch - a query saying "throwing up" never overlaps a case saying
+"vomiting", "nauseous", or "vomited" - and (b) the long corpus-constant task
+template dominates the token vector, diluting the discriminative payload.
+
+Novel mechanism vs base: the RETRIEVAL FEATURE SPACE. Instead of whole-word tokens
+this system represents each case as a bag of overlapping CHARACTER n-grams (lengths
+3-5) drawn from the payload only (the stored inputs' longest common prefix/suffix is
+detected generically and removed for the vectors ONLY). Subword features match
+shared morphology and word fragments ("vomit" inside "vomiting"/"vomited"/"vomit"),
+so lexically-different-but-related descriptions retrieve each other, and partial
+overlaps are scored instead of being all-or-nothing. Ranking is TF-IDF cosine in
+
+new_string:
+The frontier ranks stored cases by *word*-level TF-IDF cosine over the whole stored
+input. Two failure modes of whole-word matching hurt a short free-text task: (a)
+surface vocabulary mismatch - a query and a related case can share no whole-word
+token when they use different word forms or near-synonyms - and (b) the long
+corpus-constant task template dominates the token vector, diluting the payload.
+
+Novel mechanism vs base: the RETRIEVAL FEATURE SPACE. Instead of whole-word tokens
+this system represents each case as a bag of overlapping CHARACTER n-grams (lengths
+3-5) drawn from the payload only (the stored inputs' longest common prefix/suffix is
+detected generically and removed for the vectors ONLY). Subword features match
+shared morphology and word fragments (a stem like "walk" is shared by
+"walk"/"walking"/"walked"), so lexically-different-but-related descriptions retrieve
+each other, and partial overlaps score instead of being all-or-nothing. Ranking is
+TF-IDF cosine in
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\subword_ngram_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

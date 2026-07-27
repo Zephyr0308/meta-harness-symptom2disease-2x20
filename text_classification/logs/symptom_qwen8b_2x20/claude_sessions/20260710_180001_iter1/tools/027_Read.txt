@@ -1,0 +1,24 @@
+Read: data\loaders.py
+
+offset: 25
+limit: 18
+
+--- output ---
+25	def _load_jsonl(path: str, limit: int | None = None) -> list[dict]:
+26	    examples = []
+27	    with open(path, encoding="utf-8") as handle:
+28	        for line in handle:
+29	            examples.append(json.loads(line))
+30	            if limit and len(examples) >= limit:
+31	                break
+32	    return examples
+33	
+34	
+35	def _get_mce_split_path(task_dir: str, split: str) -> str:
+36	    if split in ["val", "validation", "valid"]:
+37	        val_path = Path(MCE_DATA_PATH) / task_dir / "val.jsonl"
+38	        valid_path = Path(MCE_DATA_PATH) / task_dir / "valid.jsonl"
+39	        return str(val_path if val_path.exists() else valid_path)
+40	    return str(Path(MCE_DATA_PATH) / task_dir / f"{split}.jsonl")
+41	
+42	

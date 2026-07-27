@@ -1,0 +1,61 @@
+Read: agents\content_posterior_commit.py
+
+offset: 351
+limit: 55
+
+--- output ---
+351	    # --- holistic Naive-Bayes content posterior gate (the new mechanism) -----
+352	    def _nb_loglik(self, qt: set[str], lab: str) -> float:
+353	        """Bernoulli-NB log-likelihood of the query's content-token SET under class
+354	        `lab` (normalised label): sum over present query tokens of
+355	        log P(term present | class), where P is the store doc-frequency of that term in
+356	        the class, Laplace-smoothed. Boilerplate present in every class of the store has
+357	        P~=1 (log~=0) and so cancels in any between-class comparison."""
+358	        nc = self._class_n.get(lab, 0)
+359	        if nc <= 0:
+360	            return -1e18
+361	        dfc = self._class_df.get(lab, {})
+362	        a = self.nb_alpha
+363	        denom = nc + 2.0 * a
+364	        return sum(math.log((dfc.get(w, 0) + a) / denom) for w in qt)
+365	
+366	    def _posterior_gate(
+367	        self, answer: str, neighbors: list[dict[str, str]], query: str
+368	    ) -> tuple[str, dict[str, Any] | None]:
+369	        """Score every neighbourhood-supported class by the full-content NB posterior
+370	        and flip the committed on-manifold answer A to the posterior-best class R only
+371	        when retrieval also backs R and R's log-likelihood advantage over A clears an
+372	        absolute floor AND a per-content-token margin. R is always supported, so the
+373	        answer stays on the label manifold; the double margin keeps it zero-regression.
+374	        """
+375	        if not neighbors:
+376	            return answer, None
+377	        self._ensure_profiles()
+378	        a = self._norm(answer)
+379	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+380	        if a not in cnt:  # only adjudicate genuine on-manifold answers
+381	            return answer, None
+382	        qt = self._content_tokens(query)
+383	        if not qt:
+384	            return answer, None
+385	        sup_a = cnt[a]
+386	        scores = {r: self._nb_loglik(qt, r) for r in cnt}  # over supported classes
+387	        r = max(scores, key=lambda c: scores[c])
+388	        if r == a:
+389	            return answer, None
+390	        adv = scores[r] - scores[a]
+391	        if cnt[r] >= sup_a and adv >= self.nb_min_abs and (adv / len(qt)) >= self.nb_per_token_margin:
+392	            flipped = self._label_norm.get(r, r)
+393	            return flipped, {
+394	                "from": answer,
+395	                "to": flipped,
+396	                "nb_adv": round(adv, 2),
+397	                "per_token": round(adv / len(qt), 3),
+398	                "rival_support": cnt[r],
+399	                "answer_support": sup_a,
+400	            }
+401	        return answer, None
+402	
+403	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+404	    @staticmethod
+405	    def _norm(s: str) -> str:

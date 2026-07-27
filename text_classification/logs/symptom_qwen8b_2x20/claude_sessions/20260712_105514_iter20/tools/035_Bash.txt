@@ -1,0 +1,106 @@
+Bash
+
+command:
+cat > /tmp/proto5.py << 'PYEOF'
+import json, math, sys, hashlib, os
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+import text_classification.agents.reciprocal_nn_commit as RM
+from text_classification.agents.reciprocal_nn_commit import ReciprocalNNCommit
+from text_classification.memory_system import extract_json_field
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+S=ReciprocalNNCommit(lambda p:"{}"); S.set_state(json.dumps({"examples":examples,"k":8})); S._ensure_index(); S._ensure_profiles()
+M=S._mat; labels=[S._norm(e["target"]) for e in examples]; n=len(examples); K=8; classes=sorted(set(labels))
+qt_all=[S._content_tokens(e.get("raw_question",e["input"])) for e in examples]
+DF=defaultdict(Counter); NC=Counter(); TOTdf=Counter()
+for i in range(n):
+    NC[labels[i]]+=1
+    for w in qt_all[i]: DF[labels[i]][w]+=1; TOTdf[w]+=1
+def lo_scores(qt):
+    out={}
+    for c in classes:
+        ncl=NC[c]; s=0.0
+        for w in qt:
+            inc=DF[c].get(w,0); outc=TOTdf.get(w,0)-inc
+            s+=math.log(((inc+0.5)/(ncl+1.0))/((outc+0.5)/(n-ncl+1.0)))
+        out[c]=s
+    return out
+def nb_scores(qt):
+    out={}
+    for c in classes:
+        ncl=NC[c]; denom=ncl+2.0
+        out[c]=sum(math.log((DF[c].get(w,0)+1.0)/denom) for w in qt)
+    return out
+def norm_margin(sc,qt):
+    o=sorted(classes,key=lambda c:sc[c],reverse=True)
+    return o[0],(sc[o[0]]-sc[o[1]])/max(1,len(qt))
+# LOO thresholds for ~1.0 precision (recompute quickly, global stats approx)
+def loo_prec_threshold(scorer):
+    rows=[]
+    for i in range(n):
+        top,mg=norm_margin(scorer(qt_all[i]),qt_all[i]); rows.append((mg,top==labels[i]))
+    rows.sort(reverse=True)
+    # smallest margin keeping precision==1.0 over the confident head
+    cum=0;good=0;thr=None
+    for mg,ok in rows:
+        cum+=1; good+=ok
+        if good==cum: thr=mg
+        else: break
+    return thr
+lo_thr=loo_prec_threshold(lo_scores); nb_thr=loo_prec_threshold(nb_scores)
+print(f"LOO ~1.0-precision norm-margin thresholds: logodds={lo_thr:.3f}  NB={nb_thr:.3f}")
+
+# reconstruct val
+val=[json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+inp0=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PRE=lcp(inp0); SUF=lcp([x[::-1] for x in inp0])[::-1]
+def ck(p): return hashlib.sha256(json.dumps({"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":{"temperature":0.0,"max_tokens":4096}},sort_keys=True,default=str).encode()).hexdigest()
+def llm(p):
+    f=CACHE/f"{ck(p)}.json"; return json.loads(f.read_text(encoding="utf-8"))["content"] if f.exists() else '{"reasoning":"MISS","final_answer":"MISS"}'
+S2=ReciprocalNNCommit(llm); S2.set_state(json.dumps({"examples":examples,"k":8}))
+nm=S2._norm
+# committee-override firing on reliable path (want: 0 on correct model cases)
+c2a_fire=[]; c2b_fire=[]
+for ex in val:
+    inp=PRE+ex["question"]+SUF; gold=nm(ex["answer"])
+    nb,si=S2._retrieve(inp); reliable=S2._is_reliable(nb,si)
+    pred,meta=S2.predict(inp); ok=nm(pred)==gold; qt=S2._content_tokens(inp)
+    lo=lo_scores(qt); nbc=nb_scores(qt)
+    lo_top,lo_mg=norm_margin(lo,qt); nb_top,nb_mg=norm_margin(nbc,qt)
+    sup={nm(x["target"]) for x in nb}
+    committee = (lo_top==nb_top and lo_mg>=lo_thr and nb_mg>=nb_thr and lo_top in sup)
+    if reliable and meta["resolution"] in ("model","profile-flip","posterior-flip"):
+        if committee and lo_top!=nm(pred):
+            c2a_fire.append((ok,nm(pred),lo_top,gold))
+    if not reliable:  # no-demo tail
+        if lo_mg>=lo_thr and lo_top!=nm(pred):
+            c2b_fire.append((ok,nm(pred),lo_top,gold))
+print(f"\nC2a committee-OVERRIDE on reliable path fires {len(c2a_fire)}x on val:")
+for f in c2a_fire: print("   was_ok=%s model=%s -> committee=%s gold=%s"%f)
+print(f"\nC2b confident-logodds override on NO-DEMO tail fires {len(c2b_fire)}x on val:")
+for f in c2b_fire: print("   was_ok=%s model=%s -> logodds=%s gold=%s"%f)
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/proto5.py 2>&1 | tail -20
+
+description: Validate Candidate 2 options for val-safety via reconstruction
+
+--- output ---
+LOO ~1.0-precision norm-margin thresholds: logodds=0.014  NB=0.003
+
+C2a committee-OVERRIDE on reliable path fires 1x on val:
+   was_ok=True model=peptic ulcer disease -> committee=jaundice gold=peptic ulcer disease
+
+C2b confident-logodds override on NO-DEMO tail fires 5x on val:
+   was_ok=True model=drug reaction -> logodds=fungal infection gold=drug reaction
+   was_ok=True model=drug reaction -> logodds=hypertension gold=drug reaction
+   was_ok=True model=varicose veins -> logodds=peptic ulcer disease gold=varicose veins
+   was_ok=True model=urinary tract infection -> logodds=allergy gold=urinary tract infection
+   was_ok=True model=diabetes -> logodds=psoriasis gold=diabetes

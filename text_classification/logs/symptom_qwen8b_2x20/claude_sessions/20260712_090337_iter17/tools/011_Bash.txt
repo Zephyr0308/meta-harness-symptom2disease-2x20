@@ -1,0 +1,25 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification"; python -c "
+import json
+p='logs/symptom_qwen8b_2x20/Symptom2Disease/reasoning_recovery_commit/qwen3-8b/log.jsonl'
+rows=[json.loads(l) for l in open(p,encoding='utf-8')]
+print('total rows', len(rows))
+# find the val prediction rows (they should have prediction/ground_truth/was_correct)
+keys=set()
+for r in rows[:3]:
+    keys|=set(r.keys())
+print('keys sample:', sorted(keys))
+print('---- phases ----')
+from collections import Counter
+print(Counter(r.get('phase','?') for r in rows))
+"
+
+description: Inspect log.jsonl structure for frontier
+
+--- output ---
+total rows 205
+keys sample: ['batch_size', 'dataset', 'epoch', 'max_workers', 'memory', 'memory_state', 'mode', 'model', 'num_epochs', 'seed', 'start_time', 'step', 't', 'train_ms', 'type']
+---- phases ----
+Counter({'?': 205})

@@ -1,0 +1,456 @@
+Read: agents\contrastive_pair_lessons.py
+
+
+--- output ---
+1	"""Contrastive-Pair Lessons - learn-time LLM-distilled discriminators for confusable pairs.
+2	
+3	Builds on the retrieval-reliability-router frontier and keeps ALL of its prediction
+4	machinery: the TF-IDF k-NN selection, the reliability gate that drops demonstrations on
+5	the low-signal tail, and the full snap/corroboration/hedge/fallback commit layer. The
+6	no-demo tail is untouched.
+7	
+8	Novel mechanism vs the frontier: a new LEARNING STRATEGY. Instead of only storing raw
+9	examples, this system distils, once at learn time, a small library of CONTRASTIVE
+10	LESSONS for the class pairs the store itself confuses. It (1) mines empirically
+11	confusable pairs by leave-one-out over the store - pairs of classes that repeatedly
+12	CO-DOMINATE a case's own k-NN neighbourhood (a data-driven proxy for "these look
+13	alike"); then (2) for each top pair {X, Y}, makes ONE grounded LLM call that reads a
+14	few confirmed cases of X and of Y and writes a 1-2 line rule for telling them apart
+15	BASED ONLY ON THOSE CASES (so it captures the store's local convention, not a generic
+16	textbook prior).
+17	
+18	At predict time, on the reliable path only, it looks at the two dominant classes in the
+19	retrieved neighbourhood; if that pair has a distilled lesson, the lesson is injected
+20	into the prompt as a short "Key distinction" note before the model decides. Everything
+21	else - demonstrations, decision, and the entire commit layer - is unchanged, so the
+22	model still makes the call and the answer can never leave the label manifold.
+23	
+24	This differs from earlier attempts: it does not replace demonstrations with abstract
+25	signatures (contrastive_field_guide) and does not inject a neighbour-label tally
+26	(consensus priming). It keeps the raw demonstrations and ADDS a targeted, exemplar-
+27	grounded discriminator only for the specific look-alike pair that is actually live.
+28	
+29	Why it is principled and general: confusable pairs are discovered from the data (no
+30	dataset hardcoding), the lessons are authored by the LLM from the store's own confirmed
+31	cases, and injection is triggered purely by which classes recur in the neighbourhood.
+32	"""
+33	
+34	import json
+35	import math
+36	import re
+37	import threading
+38	from collections import Counter
+39	from typing import Any
+40	
+41	import numpy as np
+42	
+43	from ..llm import LLMCallable
+44	from ..memory_system import MemorySystem, extract_json_field
+45	
+46	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+47	solved cases retrieved from past experience - the closest matches appear first. \
+48	Use them as evidence.
+49	
+50	{examples_section}
+51	{lessons_section}
+52	**Problem:**
+53	{input}
+54	
+55	**Instructions:**
+56	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+57	- Think briefly, then commit to one answer.
+58	- "final_answer" must be a concise answer only (no explanation, no extra words).
+59	
+60	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+61	
+62	# Learn-time prompt that distils a contrastive discriminator from real confirmed cases.
+63	LESSON_TEMPLATE = """You are writing a concise reference note comparing two easily-confused
+64	categories, using CONFIRMED past cases. Using ONLY the confirmed cases below, write ONE short
+65	rule (max 2 sentences) for telling them apart: name the features that appear in "{x}" cases
+66	but not "{y}" cases, and vice-versa. Do not use outside knowledge; describe only what these
+67	cases show.
+68	
+69	Confirmed "{x}" cases:
+70	{x_cases}
+71	
+72	Confirmed "{y}" cases:
+73	{y_cases}
+74	
+75	Respond in JSON:
+76	{{"reasoning": "[brief]", "final_answer": "[one rule, <=2 sentences, mentioning both {x} and {y}]"}}"""
+77	
+78	# Demonstration-free prompt used when retrieval is deemed unreliable. Kept
+79	# byte-identical to the standard no-memory baseline so the model reasons purely from
+80	# the task description (which already carries the option set) and its own knowledge.
+81	NO_DEMO_TEMPLATE = """Answer the following question.
+82	
+83	{input}
+84	
+85	**Answer in this exact JSON format:**
+86	{{
+87	  "reasoning": "[Your chain of thought / reasoning process]",
+88	  "final_answer": "[Your concise final answer here]"
+89	}}
+90	"""
+91	
+92	MAX_CHARS = 30000
+93	TOKEN_RE = re.compile(r"[a-z0-9]+")
+94	
+95	
+96	class ContrastivePairLessons(MemorySystem):
+97	    """Router frontier + a learn-time library of LLM-distilled contrastive-pair lessons."""
+98	
+99	    def __init__(
+100	        self,
+101	        llm: LLMCallable,
+102	        k: int = 8,
+103	        flat_frac: float = 0.25,
+104	        sim_floor: float = 0.62,
+105	        max_pairs: int = 8,
+106	        min_cooc: int = 3,
+107	        cases_per_class: int = 5,
+108	        pair_support: int = 2,
+109	    ):
+110	        super().__init__(llm)
+111	        self.k = k
+112	        # Reliability gate thresholds. flat_frac: a neighbourhood is "flat" (no
+113	        # consensus) if the most common label covers <= this fraction of the k
+114	        # neighbours (0.25 == "no class appears more than twice out of eight").
+115	        # sim_floor: the top cosine similarity is a "weak match" below this value.
+116	        # Demos are dropped only when BOTH hold. Robust across sim_floor in a wide
+117	        # band; the conjunction restricts firing to the genuine low-signal tail.
+118	        self.flat_frac = flat_frac
+119	        self.sim_floor = sim_floor
+120	        # Contrastive-lesson settings (the new mechanism).
+121	        # max_pairs: cap on the number of distilled lessons (bounds learn-time calls).
+122	        # min_cooc: a pair must co-dominate this many neighbourhoods (LOO) to qualify.
+123	        # cases_per_class: exemplars per class shown to the lesson distiller.
+124	        # pair_support: at predict time each of the two live classes must have this
+125	        #   much neighbourhood support before a lesson is injected.
+126	        self.max_pairs = max_pairs
+127	        self.min_cooc = min_cooc
+128	        self.cases_per_class = cases_per_class
+129	        self.pair_support = pair_support
+130	        self.examples: list[dict[str, str]] = []
+131	        # Learned label vocabulary (general; populated from ground-truth).
+132	        self._labels: list[str] = []
+133	        self._label_norm: dict[str, str] = {}
+134	        # Derived index (rebuilt lazily when the example set changes).
+135	        self._lock = threading.Lock()
+136	        self._index_n = -1
+137	        self._vocab: dict[str, int] = {}
+138	        self._idf: dict[str, float] = {}
+139	        self._mat: np.ndarray | None = None
+140	        # Distilled contrastive lessons, keyed by frozenset({norm_x, norm_y}).
+141	        self._lessons: dict[frozenset, str] = {}
+142	        self._lessons_built_n = -1
+143	
+144	    # --- TF-IDF vector space -------------------------------------------------
+145	    def _tok(self, text: str) -> list[str]:
+146	        return TOKEN_RE.findall(text.lower())
+147	
+148	    def _build_index(self) -> None:
+149	        texts = [e["input"] for e in self.examples]
+150	        toks = [self._tok(t) for t in texts]
+151	        df: Counter = Counter()
+152	        for t in toks:
+153	            for w in set(t):
+154	                df[w] += 1
+155	        n = len(toks)
+156	        self._idf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+157	        self._vocab = {w: i for i, w in enumerate(self._idf)}
+158	        mat = np.zeros((n, len(self._vocab)), dtype=np.float32)
+159	        for r, t in enumerate(toks):
+160	            for w, c in Counter(t).items():
+161	                mat[r, self._vocab[w]] = (1.0 + math.log(c)) * self._idf[w]
+162	            norm = np.linalg.norm(mat[r])
+163	            if norm > 0:
+164	                mat[r] /= norm
+165	        self._mat = mat
+166	        self._index_n = n
+167	
+168	    def _vectorize(self, text: str) -> np.ndarray:
+169	        v = np.zeros(len(self._vocab), dtype=np.float32)
+170	        for w, c in Counter(self._tok(text)).items():
+171	            j = self._vocab.get(w)
+172	            if j is not None:
+173	                v[j] = (1.0 + math.log(c)) * self._idf[w]
+174	        norm = np.linalg.norm(v)
+175	        return v / norm if norm > 0 else v
+176	
+177	    def _ensure_index(self) -> None:
+178	        with self._lock:
+179	            if self._mat is None or self._index_n != len(self.examples):
+180	                if self.examples:
+181	                    self._build_index()
+182	
+183	    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+184	        if not self.examples:
+185	            return [], []
+186	        self._ensure_index()
+187	        sims = self._mat @ self._vectorize(query)
+188	        order = np.argsort(-sims)[: self.k]
+189	        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+190	
+191	    def _is_reliable(
+192	        self, neighbors: list[dict[str, str]], sims: list[float]
+193	    ) -> bool:
+194	        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+195	        AND weakly matched (low top similarity). In that tail the demos mislead."""
+196	        if not neighbors:
+197	            return False
+198	        labels = [n["target"] for n in neighbors]
+199	        top_frac = max(Counter(labels).values()) / len(labels)
+200	        flat = top_frac <= self.flat_frac
+201	        weak = (sims[0] if sims else 0.0) < self.sim_floor
+202	        return not (flat and weak)
+203	
+204	    def _format(self, neighbors: list[dict[str, str]]) -> str:
+205	        parts, total = [], 0
+206	        for ex in neighbors:
+207	            question = ex.get("raw_question", ex["input"])
+208	            part = f"Q: {question}\nA: {ex['target']}"
+209	            if total + len(part) > MAX_CHARS:
+210	                break
+211	            parts.append(part)
+212	            total += len(part) + 2
+213	        return "\n\n".join(parts)
+214	
+215	    # --- learn-time contrastive-lesson library (the new mechanism) -----------
+216	    def _mine_confusable_pairs(self) -> list[tuple[str, str]]:
+217	        """Leave-one-out over the store: pairs of classes that repeatedly CO-DOMINATE a
+218	        case's own k-NN neighbourhood are treated as look-alikes (data-driven, general).
+219	        Assumes the TF-IDF index is already built (caller ensures it outside the lock)."""
+220	        if self._mat is None:
+221	            return []
+222	        cooc: Counter = Counter()
+223	        n = len(self.examples)
+224	        for i in range(n):
+225	            sims = self._mat @ self._mat[i]
+226	            sims[i] = -1.0  # exclude self
+227	            order = np.argsort(-sims)[: self.k]
+228	            labs = [self._norm(self.examples[int(j)]["target"]) for j in order]
+229	            top = Counter(labs).most_common(2)
+230	            if len(top) >= 2 and top[0][1] >= 2 and top[1][1] >= 2:
+231	                cooc[tuple(sorted([top[0][0], top[1][0]]))] += 1
+232	        pairs = [p for p, c in cooc.most_common() if c >= self.min_cooc]
+233	        return pairs[: self.max_pairs]
+234	
+235	    def _class_examples(self, norm_label: str, limit: int) -> list[str]:
+236	        out = []
+237	        for e in self.examples:
+238	            if self._norm(e["target"]) == norm_label:
+239	                out.append(e.get("raw_question", e["input"]))
+240	                if len(out) >= limit:
+241	                    break
+242	        return out
+243	
+244	    def _build_lessons(self) -> None:
+245	        """Distil one contrastive lesson per mined pair via a single grounded LLM call.
+246	        Done once, entirely under the lock, so concurrent first-predict workers all see
+247	        a complete lesson library (the distillation cost is a one-time <= max_pairs calls)."""
+248	        self._ensure_index()  # build TF-IDF index OUTSIDE the lock (it locks internally)
+249	        with self._lock:
+250	            if self._lessons_built_n == len(self.examples):
+251	                return
+252	            lessons: dict[frozenset, str] = {}
+253	            for nx, ny in self._mine_confusable_pairs():
+254	                x_lab = self._label_norm.get(nx, nx)
+255	                y_lab = self._label_norm.get(ny, ny)
+256	                x_cases = self._class_examples(nx, self.cases_per_class)
+257	                y_cases = self._class_examples(ny, self.cases_per_class)
+258	                if not x_cases or not y_cases:
+259	                    continue
+260	                prompt = LESSON_TEMPLATE.format(
+261	                    x=x_lab,
+262	                    y=y_lab,
+263	                    x_cases="\n".join(f"- {c}" for c in x_cases),
+264	                    y_cases="\n".join(f"- {c}" for c in y_cases),
+265	                )
+266	                try:
+267	                    rule = extract_json_field(
+268	                        self.call_llm(prompt), "final_answer"
+269	                    ).strip()
+270	                except Exception:
+271	                    rule = ""
+272	                if rule:
+273	                    lessons[frozenset((nx, ny))] = rule
+274	            self._lessons = lessons
+275	            self._lessons_built_n = len(self.examples)
+276	
+277	    def _lesson_for(self, neighbors: list[dict[str, str]]) -> str:
+278	        """Return the injectable lesson section for the neighbourhood's two dominant
+279	        classes, if a distilled lesson exists and both have real support. Else ''."""
+280	        if not self._lessons or not neighbors:
+281	            return ""
+282	        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+283	        top = cnt.most_common(2)
+284	        if len(top) < 2:
+285	            return ""
+286	        (a, na), (b, nb) = top[0], top[1]
+287	        if na < self.pair_support or nb < self.pair_support:
+288	            return ""
+289	        rule = self._lessons.get(frozenset((a, b)))
+290	        if not rule:
+291	            return ""
+292	        return f"\n**Key distinction between look-alike categories:**\n- {rule}\n"
+293	
+294	    # --- label vocabulary + answer commitment (the new mechanism) ------------
+295	    @staticmethod
+296	    def _norm(s: str) -> str:
+297	        s = str(s).lower().strip()
+298	        s = re.sub(r"\s+", " ", s)
+299	        return re.sub(r"[.!?]+$", "", s)
+300	
+301	    def _snap(self, ans: str) -> tuple[str | None, list[str]]:
+302	        """Map a raw answer onto the learned label set.
+303	
+304	        Returns (unique_label_or_None, all_matched_labels): a unique match is a
+305	        confident single label; several matches signal a hedge to arbitrate by
+306	        retrieval; no match signals an unusable generation.
+307	        """
+308	        key = self._norm(ans)
+309	        if not key:
+310	            return None, []
+311	        if key in self._label_norm:  # exact canonical answer -> never overridden
+312	            return self._label_norm[key], [self._label_norm[key]]
+313	        # substring containment either direction (short form <-> full label, or a
+314	        # label embedded inside a tagged / verbose answer)
+315	        subs = [
+316	            canon
+317	            for nlab, canon in self._label_norm.items()
+318	            if nlab and (nlab in key or key in nlab)
+319	        ]
+320	        if not subs:  # acronym match (initials of a multi-word label)
+321	            for nlab, canon in self._label_norm.items():
+322	                parts = nlab.split()
+323	                if len(parts) > 1 and key == "".join(p[0] for p in parts):
+324	                    subs.append(canon)
+325	        subs = list(dict.fromkeys(subs))  # dedupe, keep order
+326	        if len(subs) == 1:
+327	            return subs[0], subs
+328	        return None, subs
+329	
+330	    def _resolve(
+331	        self, raw_answer: str, neighbors: list[dict[str, str]]
+332	    ) -> tuple[str, str]:
+333	        """Commit to a single label. Returns (final_label, mode)."""
+334	        labels = [n["target"] for n in neighbors]
+335	        lab, subs = self._snap(raw_answer)
+336	        if lab is not None:
+337	            # Corroboration gate (the new mechanism): a confident single-label
+338	            # answer is committed only if the retrieved neighbourhood supports it.
+339	            # A label with zero neighbourhood support is "off-manifold" - the model
+340	            # chose a class none of its own nearest precedents back - so defer to
+341	            # the nearest precedent instead. Corroborated answers (incl. minority
+342	            # ones) are always kept: the model beats blind majority voting.
+343	            if any(self._norm(l) == self._norm(lab) for l in labels):
+344	                return lab, "model"
+345	            if labels:
+346	                return labels[0], "veto"
+347	            return lab, "model"
+348	        # Hedge: keep the candidate that is nearest in the retrieval order.
+349	        if subs:
+350	            sub_norm = {self._norm(s) for s in subs}
+351	            for l in labels:  # neighbors are nearest-first
+352	                if self._norm(l) in sub_norm:
+353	                    return l, "hedge"
+354	            return subs[0], "hedge"
+355	        # Unusable generation: commit to the nearest-first plurality label.
+356	        if labels:
+357	            cnt = Counter(labels)
+358	            mx = max(cnt.values())
+359	            for l in labels:  # nearest-first tie-break
+360	                if cnt[l] == mx:
+361	                    return l, "fallback"
+362	        return raw_answer.strip(), "model"
+363	
+364	    def _resolve_no_demo(self, raw_answer: str, neighbors: list[dict[str, str]]) -> str:
+365	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+366	        label set; do NOT corroborate/override with the (untrusted) neighbours. Only
+367	        an unusable generation falls back to the nearest precedent as a last resort."""
+368	        lab, subs = self._snap(raw_answer)
+369	        if lab is not None:
+370	            return lab
+371	        if subs:
+372	            return subs[0]
+373	        if neighbors:  # unusable generation: nearest precedent is the safest guess
+374	            return neighbors[0]["target"]
+375	        return raw_answer.strip()
+376	
+377	    # --- MemorySystem API ----------------------------------------------------
+378	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+379	        # Distil the contrastive-lesson library once, on the first prediction (the store
+380	        # is complete by then in offline mode). Cheap: <= max_pairs LLM calls total.
+381	        if self._lessons_built_n != len(self.examples) and self.examples:
+382	            self._build_lessons()
+383	        neighbors, sims = self._retrieve(input)
+384	        lesson = ""
+385	        if self._is_reliable(neighbors, sims):
+386	            # Reliable neighbourhood -> frontier path (demos + corroboration commit),
+387	            # with a distilled "Key distinction" note injected iff the two dominant
+388	            # classes are a known confusable pair.
+389	            lesson = self._lesson_for(neighbors)
+390	            prompt = PROMPT_TEMPLATE.format(
+391	                examples_section=self._format(neighbors),
+392	                lessons_section=lesson,
+393	                input=input,
+394	            )
+395	            response = self.call_llm(prompt)
+396	            raw = extract_json_field(response, "final_answer")
+397	            final, mode = self._resolve(raw, neighbors)
+398	            route = "demos"
+399	        else:
+400	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+401	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+402	            response = self.call_llm(prompt)
+403	            raw = extract_json_field(response, "final_answer")
+404	            final = self._resolve_no_demo(raw, neighbors)
+405	            mode = "no-demo"
+406	            route = "no_demos"
+407	        return final, {
+408	            "full_response": response,
+409	            "raw_answer": raw,
+410	            "resolution": mode,
+411	            "route": route,
+412	            "lesson_injected": bool(lesson),
+413	            "top_sim": round(sims[0], 4) if sims else None,
+414	            "num_retrieved": len(neighbors),
+415	        }
+416	
+417	    def learn_from_batch(self, batch_results: list[dict[str, Any]]) -> None:
+418	        for r in batch_results:
+419	            ex = {"input": r["input"], "target": r["ground_truth"]}
+420	            if "raw_question" in r:
+421	                ex["raw_question"] = r["raw_question"]
+422	            self.examples.append(ex)
+423	            lab = r["ground_truth"]
+424	            nlab = self._norm(lab)
+425	            if nlab not in self._label_norm:
+426	                self._labels.append(lab)
+427	                self._label_norm[nlab] = lab
+428	        # Index is rebuilt lazily on next predict (count mismatch triggers it).
+429	
+430	    def get_context_length(self) -> int:
+431	        return len(self._format(self.examples[: self.k]))
+432	
+433	    def get_state(self) -> str:
+434	        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+435	
+436	    def set_state(self, state: str) -> None:
+437	        data = json.loads(state)
+438	        self.examples = data.get("examples", [])
+439	        self.k = data.get("k", self.k)
+440	        self._labels = []
+441	        self._label_norm = {}
+442	        for e in self.examples:
+443	            lab = e["target"]
+444	            nlab = self._norm(lab)
+445	            if nlab not in self._label_norm:
+446	                self._labels.append(lab)
+447	                self._label_norm[nlab] = lab
+448	        self._mat = None
+449	        self._index_n = -1
+450	        self._lessons = {}
+451	        self._lessons_built_n = -1
+452	

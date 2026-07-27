@@ -1,0 +1,34 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\feature_gate.py
+
+replace_all: False
+old_string:
+    ideal = "FLIP" if (gt == B and A != gt) else ("KEEP" if gt == A else "-")
+    mark = "  <<<" if ideal == "FLIP" else ""
+    print(f"{gt:<16}{A:<16}{B:<16}{mA:>6.2f}{mB:>6.2f}{cnt.get(B,0):>6}  {ideal} hits A={hA} B={hB}{mark}")
+
+new_string:
+    ideal = "FLIP" if (gt == B and A != gt) else ("KEEP" if gt == A else "-")
+    mark = "  <<<" if ideal == "FLIP" else ""
+    print(f"{gt:<16}{A:<16}{B:<16}{mA:>6.2f}{mB:>6.2f}{cnt.get(B,0):>6}  {ideal} hits A={hA} B={hB}{mark}")
+
+print("\n=== raw-hit-margin flip rule scan (flip A->B if hB>=hA+margin and hA<=capA and cntB>=supB) ===")
+def scan(margin, capA, supB):
+    fixed = broken = flips = 0
+    for r in rows:
+        A, B, qt, gt, cnt = r["A"], r["B"], r["qt"], r["gt"], r["cnt"]
+        if not B or A == B or cnt.get(B, 0) < supB: continue
+        pA = profile(A, B); pB = profile(B, A)
+        hA = sum(1 for w in pA if w in qt); hB = sum(1 for w in pB if w in qt)
+        if hB >= hA + margin and hA <= capA:
+            flips += 1
+            if gt == B and A != gt: fixed += 1
+            elif gt == A and B != gt: broken += 1
+    print(f"  margin>={margin} capA<={capA} supB>={supB}: flips={flips} fixed={fixed} broken={broken} net={fixed-broken}")
+for m in (2, 3):
+    for c in (0, 1):
+        for s in (2, 3):
+            scan(m, c, s)
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\feature_gate.py has been updated successfully. (file state is current in your context — no need to Read it back)

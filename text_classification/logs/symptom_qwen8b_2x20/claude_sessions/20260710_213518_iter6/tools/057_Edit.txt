@@ -1,0 +1,43 @@
+Edit: agents\consensus_primed_commit.py
+
+replace_all: False
+old_string:
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+new_string:
+PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+solved cases retrieved from past experience - the closest matches appear first. \
+Use them as evidence.
+
+{examples_section}
+{consensus_section}
+**Problem:**
+{input}
+
+**Instructions:**
+- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+- Treat the specific details of the problem as your primary evidence. The precedent \
+summary reflects surface similarity of past cases; use it mainly to break a genuine \
+tie between closely-matched candidates, not to override clear evidence.
+- Think briefly, then commit to one answer.
+- "final_answer" must be a concise answer only (no explanation, no extra words).
+
+{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\consensus_primed_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

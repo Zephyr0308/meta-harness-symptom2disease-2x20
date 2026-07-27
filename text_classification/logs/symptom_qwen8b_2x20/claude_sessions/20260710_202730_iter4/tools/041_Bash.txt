@@ -1,0 +1,15 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "lines:" && wc -l agents/guarded_commit_retrieval.py && tail -5 agents/guarded_commit_retrieval.py
+
+description: Verify guarded_commit file was written
+
+--- output ---
+lines:
+151 agents/guarded_commit_retrieval.py
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._mat = None
+        self._index_n = -1

@@ -1,0 +1,29 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b" && python -c "
+import json
+with open('log.jsonl') as f:
+    lines=[json.loads(l) for l in f]
+tb=[d for d in lines if d.get('type')=='train_batch']
+print('train_batch keys:', list(tb[0].keys()))
+print()
+# print a late one (memory populated)
+import pprint
+d=tb[150]
+for k,v in d.items():
+    s=str(v)
+    print(k, '=>', s[:400])
+"
+
+description: Inspect train_batch entry structure
+
+--- output ---
+train_batch keys: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+
+type => train_batch
+t => 0.14
+step => 150
+epoch => 0
+batch_size => 1
+train_ms => 0

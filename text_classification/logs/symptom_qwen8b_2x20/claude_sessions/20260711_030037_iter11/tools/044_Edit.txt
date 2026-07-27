@@ -1,0 +1,14 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\lib.py
+
+replace_all: False
+old_string:
+            out.append({"input": TEMPLATE.format(q=d["question"]),
+                        "raw_question": d["question"], "target": d["answer"]})
+
+new_string:
+            out.append({"input": TEMPLATE.format(q=d["question"]),
+                        "rq": d["question"], "target": d["answer"]})
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\lib.py has been updated successfully. (file state is current in your context — no need to Read it back)

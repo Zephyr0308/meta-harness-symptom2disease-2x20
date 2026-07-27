@@ -1,0 +1,75 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+        # Hedge: prefer a retrieval-corroborated candidate; else one the reasoning named.
+        if subs:
+            sub_norm = {self._norm(s) for s in subs}
+            for l in labels:  # neighbors are nearest-first
+                if self._norm(l) in sub_norm:
+                    return l, "hedge"
+            for s in subs:  # RECOVERY: a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            for l in labels:  # nearest-first tie-break
+                if cnt[l] == mx:
+                    return l, "fallback"
+        return raw_answer.strip(), "model"
+
+new_string:
+        # HEDGE (model named several labels). Frontier commits whichever hedged candidate
+        # is the nearest neighbour. NEW: among the hedged candidates - restricted to those
+        # the retrieval neighbourhood supports when any qualify (the frontier's prior) -
+        # commit the one the discriminative classifier ranks highest for the query.
+        if subs:
+            supported = [
+                s for s in subs if any(self._norm(l) == self._norm(s) for l in labels)
+            ]
+            pool = supported if supported else subs
+            best = self._disc_best(pool, query)
+            if best is not None:
+                return best, "hedge-disc"
+            # discriminative classifier unavailable (no content tokens): frontier order.
+            if supported:
+                return supported[0], "hedge"
+            for s in subs:  # a candidate the model actually named
+                if self._norm(s) in mentioned:
+                    return s, "hedge-reason"
+            return subs[0], "hedge"
+        # UNUSABLE GENERATION. Frontier commits the nearest-first plurality. RECOVERY: if
+        # the reasoning names any label, commit the most neighbourhood-supported named
+        # label (the model's own stated answer) instead of a nearest-neighbour guess.
+        if mentioned:
+            supp = Counter(self._norm(l) for l in labels)
+            best = max(mentioned, key=lambda m: supp.get(m, 0))
+            return self._label_norm.get(best, best), "reason-recover"
+        if labels:
+            cnt = Counter(labels)
+            mx = max(cnt.values())
+            # distinct labels achieving the max count, nearest-first order preserved.
+            tied_labels = [l for l in dict.fromkeys(labels) if cnt[l] == mx]
+            # NEW: only when the plurality is TIED (no unique winner) do we break the tie
+            # with the discriminative classifier. A UNIQUE plurality winner is committed
+            # unchanged (frontier behaviour) - so a confidently-supported fallback is never
+            # overridden (this preserves the sole unusable val case, a unique winner).
+            if len({self._norm(l) for l in tied_labels}) > 1:
+                best = self._disc_best(tied_labels, query)
+                if best is not None:
+                    return best, "unusable-disc"
+            return tied_labels[0], "fallback"  # unique winner / disc unavailable
+        return raw_answer.strip(), "model"
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

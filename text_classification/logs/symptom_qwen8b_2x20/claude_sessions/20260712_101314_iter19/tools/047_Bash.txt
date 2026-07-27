@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && rm -f _proto*.py && cp agents/reasoning_recovery_commit.py agents/reciprocal_nn_commit.py && cp agents/reasoning_recovery_commit.py agents/crossview_consensus_commit.py && echo "copied base -> reciprocal_nn_commit.py, crossview_consensus_commit.py" && ls -la agents/reciprocal_nn_commit.py agents/crossview_consensus_commit.py
+
+description: Remove prototypes and copy base system to two new files
+
+--- output ---
+copied base -> reciprocal_nn_commit.py, crossview_consensus_commit.py
+-rw-r--r-- 1 fader 197609 28831 Jul 12 18:04 agents/crossview_consensus_commit.py
+-rw-r--r-- 1 fader 197609 28831 Jul 12 18:04 agents/reciprocal_nn_commit.py

@@ -1,0 +1,88 @@
+Bash
+
+command:
+cat > "$TEMP/proto4.py" << 'PYEOF'
+import json, math, re
+from collections import Counter, defaultdict
+import numpy as np
+MEM = r"<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\reasoning_recovery_commit\qwen3-8b\memory.json"
+EX = json.load(open(MEM, encoding="utf-8"))["examples"]
+N=len(EX); TOK=re.compile(r"[a-z0-9]+")
+def tok(t): return TOK.findall(t.lower())
+inputs=[e["input"] for e in EX]; labels=[e["target"] for e in EX]
+def common_prefix(strs):
+    s1=min(strs);s2=max(strs);i=0
+    while i<len(s1) and s1[i]==s2[i]: i+=1
+    return s1[:i]
+pre=common_prefix(inputs); suf=common_prefix([s[::-1] for s in inputs])[::-1]
+payloads=[i[len(pre):len(i)-len(suf)] for i in inputs]
+def build(texts, tokfn):
+    toks=[tokfn(t) for t in texts]; df=Counter()
+    for t in toks:
+        for w in set(t): df[w]+=1
+    n=len(toks); idf={w:math.log((n+1)/(c+1))+1.0 for w,c in df.items()}
+    vocab={w:i for i,w in enumerate(idf)}
+    mat=np.zeros((n,len(vocab)),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): mat[r,vocab[w]]=(1.0+math.log(c))*idf[w]
+        nr=np.linalg.norm(mat[r]);
+        if nr>0: mat[r]/=nr
+    return mat
+def cng(t,lo=3,hi=5):
+    t=re.sub(r"\s+"," ",t.lower()); o=[]
+    for n_ in range(lo,hi+1):
+        for i in range(len(t)-n_+1): o.append(t[i:i+n_])
+    return o
+Wmat=build(inputs,tok); Cmat=build(payloads,cng); K=8
+def sims(mat,i):
+    s=mat@mat[i]; s[i]=-1e9; return s
+
+# Focus: cases where nearest-neighbour top1 is WRONG (model may err) AND true in word-top8.
+# Among these "flip-needed" cases, which signal ranks true #1 among the EXPANDED supported set?
+def consensus(i):
+    sw=sims(Wmat,i); sc=sims(Cmat,i)
+    ow=np.argsort(-sw)[:K]; oc=np.argsort(-sc)[:K]
+    mass=defaultdict(float)
+    for j in ow: mass[labels[int(j)]]+=max(0.0,float(sw[int(j)]))
+    for j in oc: mass[labels[int(j)]]+=max(0.0,float(sc[int(j)]))
+    cnt=Counter(labels[int(j)] for j in ow)  # word-only raw count (frontier)
+    sup_word=set(labels[int(j)] for j in ow)
+    sup_union=sup_word | set(labels[int(j)] for j in oc)
+    return cnt,mass,sup_word,sup_union,[labels[int(j)] for j in ow]
+
+flip_needed=0; raw_ok=0; mass_ok=0
+true_in_word=0; true_in_union=0
+add_wrong=0  # char view adds a class not true that outranks true by mass
+for i in range(N):
+    cnt,mass,sup_word,sup_union,nlw=consensus(i)
+    true=labels[i]
+    if true not in sup_word: 
+        # recall expansion check
+        if true in sup_union: true_in_union+=1
+        continue
+    true_in_word+=1; true_in_union+=1
+    if nlw[0]==true: continue  # nearest right -> not flip-needed
+    flip_needed+=1
+    raw_rank=sorted(sup_word,key=lambda c:-cnt[c])
+    mass_rank=sorted(sup_union,key=lambda c:-mass[c])
+    if raw_rank[0]==true: raw_ok+=1
+    if mass_rank[0]==true: mass_ok+=1
+print(f"flip-needed cases (nearest wrong, true in word-top8): {flip_needed}")
+print(f"  raw-count picks true #1 among word-supported: {raw_ok}/{flip_needed} = {raw_ok/flip_needed:.3f}")
+print(f"  soft-consensus picks true #1 among union-supported: {mass_ok}/{flip_needed} = {mass_ok/flip_needed:.3f}")
+print(f"recall: true in word-supported set (per-case counted differently); union adds recovery")
+# overall recall expansion
+rw=sum(1 for i in range(N) if labels[i] in consensus(i)[2])
+ru=sum(1 for i in range(N) if labels[i] in consensus(i)[3])
+print(f"true-in-supported: word={rw}/{N}={rw/N:.3f}  union={ru}/{N}={ru/N:.3f}")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python "$TEMP/proto4.py"
+
+description: Validate soft-consensus on contested flip-needed cases and recall expansion
+
+--- output ---
+flip-needed cases (nearest wrong, true in word-top8): 38
+  raw-count picks true #1 among word-supported: 7/38 = 0.184
+  soft-consensus picks true #1 among union-supported: 10/38 = 0.263
+recall: true in word-supported set (per-case counted differently); union adds recovery
+true-in-supported: word=178/200=0.890  union=186/200=0.930

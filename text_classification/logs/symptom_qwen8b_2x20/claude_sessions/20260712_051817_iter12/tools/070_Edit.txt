@@ -1,0 +1,81 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+"""Symptom-Profile Commit - a discriminative-feature commit gate on the router frontier.
+
+Builds on the retrieval-reliability-router frontier and keeps ALL of it byte-for-byte:
+the TF-IDF k-NN selection, the reliability gate that drops demonstrations on the
+low-signal tail, the standard demo prompt, and the snap/corroboration/hedge/fallback
+commit layer. The whole no-demo tail is untouched.
+
+Novel mechanism vs the frontier: a CONTENT-BASED (not label-count-based) commit gate.
+Prior arbitration in this line was purely geometric - it counted neighbour LABELS
+(plurality, corroboration, runoff). That lever is exhausted: on model-vs-plurality
+disagreements the model beats the neighbourhood plurality more often than not, and no
+label-count rule separates the model's genuine wins from its losses. The residual
+errors are a different animal - the model commits to a class A whose HALLMARK
+VOCABULARY the query does not actually contain, while a rival class B (with real
+neighbourhood support) has confirmed cases whose distinctive vocabulary the query
+clearly matches. The model applied a generic prior instead of the local convention
+encoded by the confirmed cases.
+
+So after the frontier commits an answer A on the reliable path, this system consults a
+per-class DISCRIMINATIVE VOCABULARY learned from the store: for the strongest rival B
+(support >= min_support), it computes the terms that distinctively separate B from A
+and vice-versa (class doc-frequency log-odds over stored inputs; corpus-constant
+boilerplate cancels out automatically and never becomes "distinctive"). It flips A->B
+ONLY when the query contains clearly more of B's distinctive terms than A's
+(hits_B - hits_A >= margin) while barely matching A's (hits_A <= cap). Otherwise the
+model's answer stands. The flip target is always a class already supported by the
+neighbourhood, so it can never go off-manifold, and the gate is conservative
+(offline reconstruction: fires on a handful of contested cases, all net-positive).
+
+Why it is principled and general: the profiles are mined purely from stored
+inputs/labels via symmetric log-odds, so nothing about any dataset is hardcoded; the
+gate encodes the general notion "the query's own words point to the rival, not the
+model's pick, so defer to the confirmed cases". No extra LLM calls - it is a
+deterministic post-generation commit step.
+"""
+
+new_string:
+"""Distilled-Keyword Commit - LLM-distilled discriminators applied in the commit layer.
+
+Builds on the symptom-profile / router frontier and keeps ALL of its prediction
+machinery byte-for-byte: the TF-IDF k-NN selection, the reliability gate, the standard
+demo prompt (NO injection - the generation is unchanged), the snap/corroboration/hedge/
+fallback commit layer, and the deterministic log-odds discriminative-vocabulary gate.
+The no-demo tail is untouched.
+
+Novel mechanism vs the frontier: a new LEARNING STRATEGY paired with a deterministic
+commit gate. A previous system (contrastive-pair lessons) distilled LLM discriminators
+for confusable class pairs and INJECTED them into the prompt - and regressed, because
+changing the prompt changed the model's generation on cases it had been getting right.
+This system tests the complementary hypothesis: the distilled KNOWLEDGE is useful, but
+it must be applied in the COMMIT layer, never the prompt.
+
+At learn time it (1) mines empirically confusable class pairs by leave-one-out over the
+store (pairs that repeatedly CO-DOMINATE a case's own k-NN neighbourhood - data-driven,
+general), then (2) for each pair {X, Y} makes ONE grounded LLM call that reads a few
+confirmed cases of each and returns two STRUCTURED keyword sets: the symptom terms
+typical of X but not Y, and of Y but not X. These become a small library of
+discriminative keyword lists (bounded one-time learn-time cost).
+
+At predict time, on the reliable path only, AFTER the frontier's log-odds gate has had
+its say, a deterministic keyword gate runs: if the committed answer A and a
+neighbourhood-supported rival R (support >= min_support) form a mined pair, count how
+many of each side's distilled keywords appear in the query; flip A->R only if the query
+matches clearly more of R's keywords than A's (hits_R - hits_A >= margin, hits_A <= cap)
+AND retrieval also does not favour A (support(R) >= support(A)). The flip target is a
+supported class, so the answer stays on the label manifold; the store-corroboration
+guard stops the LLM's clinical keywords from overriding a well-grounded answer.
+
+Why it is principled and general: pairs are discovered from the data (no dataset
+hardcoding), keyword sets are authored by the LLM from the store's own confirmed cases,
+and firing is triggered purely by which supported classes are live. The model's answer
+is never perturbed - the distilled knowledge only adjudicates a post-generation commit.
+"""
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

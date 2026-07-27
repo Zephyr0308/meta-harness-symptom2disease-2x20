@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease"; echo "=== GUARDED LOG SAMPLE (first line keys) ==="; head -1 guarded_commit_retrieval/qwen3-8b/log.jsonl | python -c "import sys,json; d=json.loads(sys.stdin.readline()); print('KEYS:', list(d.keys()))"; echo "=== phase counts ==="; cat guarded_commit_retrieval/qwen3-8b/log.jsonl | python -c "
+import sys,json
+from collections import Counter
+phases=Counter()
+lines=[json.loads(l) for l in sys.stdin]
+for d in lines:
+    phases[d.get('phase','?')]+=1
+print('total lines', len(lines))
+print('phases', dict(phases))
+"
+
+description: Inspect guarded log structure
+
+--- output ---
+=== GUARDED LOG SAMPLE (first line keys) ===
+KEYS: ['type', 't', 'dataset', 'memory', 'model', 'seed', 'mode', 'num_epochs', 'max_workers', 'start_time']
+=== phase counts ===
+total lines 205
+phases {'?': 205}

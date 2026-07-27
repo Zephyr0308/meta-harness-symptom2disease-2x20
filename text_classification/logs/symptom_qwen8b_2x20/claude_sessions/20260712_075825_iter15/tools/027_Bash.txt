@@ -1,0 +1,14 @@
+Bash
+
+command:
+PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; ls "$PY" 2>/dev/null && echo "venv python exists" || echo "MISSING"; echo "=== deps ==="; PYTHONPATH="<LOCAL_REPO>\reference_examples" "$PY" -c "import numpy, litellm, yaml; print('numpy', numpy.__version__, 'litellm OK')" 2>&1 | tail -3; echo "=== pkg import ==="; PYTHONPATH="<LOCAL_REPO>\reference_examples" "$PY" -c "from text_classification.agents.reasoning_recovery_commit import *; print('agent import OK')" 2>&1 | tail -3
+
+description: Verify benchmark venv and package import
+
+--- output ---
+<LOCAL_REPO>\s2d20venv\Scripts\python.exe
+venv python exists
+=== deps ===
+numpy 2.5.1 litellm OK
+=== pkg import ===
+agent import OK

@@ -1,0 +1,24 @@
+Bash
+
+command:
+printf 'A: '; cat > /tmp/t1.txt << "EOF"
+line without quotes
+second line
+EOF
+echo "exit=$? bytes=$(wc -c < /tmp/t1.txt)"
+printf 'B: '; cat > /tmp/t2.txt << "EOF"
+this has an apostrophe: model's stuff
+backslash cont \
+next
+EOF
+echo "exit=$? bytes=$(wc -c < /tmp/t2.txt)"; echo "--- t2 content ---"; cat /tmp/t2.txt
+
+description: Diagnose heredoc apostrophe and backslash handling
+
+--- output ---
+A: exit=0 bytes=32
+B: exit=0 bytes=60
+--- t2 content ---
+this has an apostrophe: model's stuff
+backslash cont \
+next

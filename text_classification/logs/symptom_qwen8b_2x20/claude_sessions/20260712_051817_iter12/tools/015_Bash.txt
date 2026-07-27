@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\logs\symptom_qwen8b_2x20\Symptom2Disease\symptom_profile_commit\qwen3-8b" && python -c "
+import json
+with open('log.jsonl') as f:
+    lines=[json.loads(l) for l in f]
+tb=[d for d in lines if d.get('type')=='train_batch']
+print('TRAIN_BATCH KEYS:', list(tb[0].keys()))
+import pprint
+pprint.pprint(tb[0])
+"
+
+
+--- output ---
+TRAIN_BATCH KEYS: ['type', 't', 'step', 'epoch', 'batch_size', 'train_ms']
+{'batch_size': 1,
+ 'epoch': 0,
+ 'step': 0,
+ 't': 0.0,
+ 'train_ms': 0,
+ 'type': 'train_batch'}

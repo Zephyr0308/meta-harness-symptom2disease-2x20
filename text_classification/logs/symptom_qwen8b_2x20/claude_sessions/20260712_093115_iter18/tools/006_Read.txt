@@ -1,0 +1,34 @@
+Read: logs\symptom_qwen8b_2x20\reports\iteration_15.md
+
+
+--- output ---
+1	# Iteration 15 report
+2	
+3	Dataset: Symptom2Disease (22-class, 50 val). Frontier entering iter15: reasoning_recovery_commit
+4	96.0% (48/50) = router + word-TFIDF k-NN demos + content margin/off-manifold/NB gates + reasoning
+5	recovery. Val saturated (2 residual errors are label-noise/atypical-tail, unrecoverable).
+6	
+7	## What changed
+8	- `rank_fusion_retrieval` (explore): replace the single word-TFIDF selector with reciprocal-rank
+9	  fusion over 3 views (word, char 3-5-gram payload, class-concentration TFIDF) for BOTH the demos
+10	  and every commit signal; routing gate kept on the base word space.
+11	- `cross_view_corroboration` (exploit): keep demos byte-identical; add a char-ngram payload view
+12	  ONLY as a corroboration channel - keep any answer the 2nd view backs, prefer a two-view
+13	  consensus class as the veto/fallback target. Generation + flips unchanged.
+14	
+15	## Results
+16	- rank_fusion_retrieval: **92.0% (-4.0)**. Changing the DEMO set (what the model sees) perturbed
+17	  generation and regressed - consistent with every prior selection change (differential -4, bm25
+18	  -8, subword -4, discriminative_term -2, discriminative_overlap -6).
+19	- cross_view_corroboration: **96.0% (+0.0)**. Byte-identical generation held val; the char view
+20	  only widens corroboration recall (LOO word|char recall@8 0.89->0.93), a test-set generaliser.
+21	
+22	## Takeaway
+23	- CONFIRMED asymmetry: changing demos -> regression; adding independent CORROBORATION signals with
+24	  generation byte-identical -> safe tie (test-only upside). Multi-view helps recall but only when
+25	  kept OUT of the demo channel.
+26	- Val remains saturated at 96%. Two untapped levers per iter14: (1) the demo PROMPT is ~79%
+27	  repeated boilerplate (639-char prefix x8) - compressible; (2) a better SUPPORT estimator than
+28	  raw label-count (LOO: sim-weighted multi-view mass picks true class 0.76 vs 0.67 raw). Both keep
+29	  the retrieved SET fixed. Next: attack these, not more count-based commit gates.
+30	

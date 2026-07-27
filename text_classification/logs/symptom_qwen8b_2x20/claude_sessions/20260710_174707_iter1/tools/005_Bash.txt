@@ -1,0 +1,10 @@
+Bash
+
+command:
+ls -la "<LOCAL_REPO>/reference_examples/text_classification/text_classification/agents/" 2>/dev/null; echo "---ALT AGENTS PATH---"; find "<LOCAL_REPO>/reference_examples/text_classification" -type d -name agents 2>/dev/null
+
+description: Locate agents directory
+
+--- output ---
+---ALT AGENTS PATH---
+<LOCAL_REPO>/reference_examples/text_classification/agents

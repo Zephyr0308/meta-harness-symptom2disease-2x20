@@ -1,0 +1,25 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local launch and connectivity diagnostics
+logs/**/.launcher/
+logs/**/claude_probe/
+logs/**/pending_eval.json
+
+# Credentials and machine-local files
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Generated inspection sidecars
+*.inspect.ndjson

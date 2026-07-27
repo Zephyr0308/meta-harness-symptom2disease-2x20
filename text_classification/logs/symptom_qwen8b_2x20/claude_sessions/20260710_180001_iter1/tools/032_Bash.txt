@@ -1,0 +1,52 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > /tmp/proto_vec.py << 'PYEOF'
+import json, re, math
+from collections import Counter
+import numpy as np
+LABELS="drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine"
+def full(q):
+    return ("You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\n"
+            f"Possible diagnoses include: {LABELS}.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGNOSIS]diabetes[/DIAGNOSIS]\n\n\n## Patient Symptoms\n"+q+"\n\nPlease provide your reasoning and final diagnosis.")
+def load(split):
+    rows=[]
+    with open(f"data/symptom_diagnosis/{split}.jsonl", encoding="utf-8") as f:
+        for line in f: d=json.loads(line); rows.append((d["question"], d["answer"]))
+    return rows
+train=load("train")[:200]; val=load("val")[:50]
+TOK=re.compile(r"[a-z]+")
+def toks(s): return TOK.findall(s.lower())
+def build(corpus_texts):
+    tt=[toks(t) for t in corpus_texts]; df=Counter()
+    for t in tt:
+        for w in set(t): df[w]+=1
+    N=len(tt); idf={w: math.log((N+1)/(c+1))+1 for w,c in df.items()}; vocab={w:i for i,w in enumerate(idf)}
+    def vec(text):
+        tf=Counter(toks(text)); v=np.zeros(len(vocab))
+        for w,c in tf.items():
+            if w in vocab: v[vocab[w]]=(1+math.log(c))*idf[w]
+        n=np.linalg.norm(v); return v/n if n>0 else v
+    return vec,[vec(t) for t in corpus_texts]
+labels=[a for _,a in train]
+def evalret(name, corpus_texts, query_fn):
+    vec,mat=build(corpus_texts); mat=np.array(mat)
+    for K in [5]:
+        top1=maj=0
+        for q,g in val:
+            qv=vec(query_fn(q)); s=mat@qv; idx=np.argsort(-s)[:K]; labs=[labels[i] for i in idx]
+            if labs[0]==g: top1+=1
+            if Counter(labs).most_common(1)[0][0]==g: maj+=1
+        print(f"{name}: K={K} top1={top1/len(val):.2%} maj={maj/len(val):.2%}")
+evalret("corpus=rawq, query=rawq", [q for q,_ in train], lambda q:q)
+evalret("corpus=full, query=full", [full(q) for q,_ in train], full)
+evalret("corpus=rawq, query=full", [q for q,_ in train], full)
+PYEOF
+python /tmp/proto_vec.py 2>&1 | head -20
+
+description: Compare vectorization strategies for query-time robustness
+
+--- output ---
+corpus=rawq, query=rawq: K=5 top1=70.00% maj=72.00%
+corpus=full, query=full: K=5 top1=68.00% maj=72.00%
+corpus=rawq, query=full: K=5 top1=60.00% maj=66.00%

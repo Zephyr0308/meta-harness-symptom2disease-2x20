@@ -1,0 +1,54 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"
+cat > /tmp/unit_c1.py <<'PY'
+import sys, types
+for name,attrs in [("litellm",{"completion":lambda*a,**k:None,"completion_cost":lambda*a,**k:0.0,"token_counter":lambda*a,**k:0})]:
+    mod=types.ModuleType(name)
+    for k,v in attrs.items(): setattr(mod,k,v)
+    sys.modules[name]=mod
+oh=types.ModuleType("openai_harmony"); oh.HarmonyEncodingName=type("H",(),{"HARMONY_GPT_OSS":"x"}); oh.Role=type("R",(),{"ASSISTANT":"a"}); oh.load_harmony_encoding=lambda*a,**k:None
+sys.modules["openai_harmony"]=oh
+ten=types.ModuleType("tenacity")
+ten.retry=lambda*a,**k:(lambda fn:fn); ten.retry_if_exception=lambda*a,**k:None
+ten.stop_after_attempt=lambda*a,**k:0; ten.wait_exponential=lambda*a,**k:0; ten.wait_random=lambda*a,**k:0
+sys.modules["tenacity"]=ten
+sys.path.insert(0,"..")
+from text_classification.agents.global_content_fallback import GlobalContentFallback
+m=GlobalContentFallback(lambda p:"{}")
+# store: class A many, class B many, rare class C
+data=[("A","aardvark alpha apple acorn"),("A","alpha apple acid aim"),("A","apple acorn aim alpha"),
+      ("B","banana bravo bell bike"),("B","bravo bell bike bond"),("B","banana bell bond bike"),
+      ("C","cobra cactus cliff cave coral reef")]
+m.learn_from_batch([{"input":f"opts A B C. {t}","prediction":l,"ground_truth":l,"was_correct":True} for l,t in data])
+# neighbors that are all A/B (query near A/B lexical), content favors C via its tokens
+nbrs=[{"input":"opts A B C. alpha apple","target":"A"},{"input":"opts A B C. banana bell","target":"B"},{"input":"opts A B C. apple acorn","target":"A"}]
+# content_order where C is top (simulate query full of C tokens)
+co=m._content_rank("cobra cactus cliff cave coral reef")
+print("content_order:", co[:3])
+# 1) off-manifold answer 'C' (not in neighbors A/B) but C in content_top -> content-rescue
+print("1 off-manifold rescue:", m._resolve("C", nbrs, set(), co))
+# 2) off-manifold answer 'C' but content_order lacks C at top (force empty) -> veto to content-best neighbor
+co_ab=["a","b"]  # bogus normalized; content_best over {a,b} -> whichever ranked; fallback nearest
+print("2 veto target:", m._resolve("C", nbrs, set(), co_ab))
+# 3) unusable generation (raw 'zzz' unsnappable), no mention -> fallback content-best neighbor
+print("3 unusable fallback:", m._resolve("zzz-not-a-label", nbrs, set(), co))
+# 4) on-manifold answer 'A' -> model (unchanged)
+print("4 on-manifold model:", m._resolve("A", nbrs, set(), co))
+# 5) reasoning names C uniquely -> kept-offmanifold (proven path preserved, takes precedence over content-rescue)
+print("5 kept-offmanifold:", m._resolve("C", nbrs, {"c"}, co))
+print("PASS-UNIT-C1")
+PY
+python /tmp/unit_c1.py
+
+description: Unit-test Candidate 1 novel resolve branches
+
+--- output ---
+content_order: ['c', 'a', 'b']
+1 off-manifold rescue: ('C', 'content-rescue')
+2 veto target: ('A', 'veto')
+3 unusable fallback: ('A', 'hedge')
+4 on-manifold model: ('A', 'model')
+5 kept-offmanifold: ('C', 'kept-offmanifold')
+PASS-UNIT-C1

@@ -1,0 +1,25 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "import text_classification, os; print(os.path.dirname(text_classification.__file__))" 2>/dev/null; echo "---find data.py---"; find . -name "data.py" -o -name "data" -type d 2>/dev/null | head; echo "---grep for Symptom evaluator in package---"; python -c "
+import text_classification, os, glob
+base=os.path.dirname(text_classification.__file__)
+for f in glob.glob(base+'/**/*.py', recursive=True):
+    try:
+        t=open(f,encoding='utf-8').read()
+    except: continue
+    if 'Symptom2Disease' in t or 'DIAGNOSIS' in t:
+        print(f)
+"
+
+description: Locate data loaders and evaluator in package
+
+--- output ---
+Exit code 1
+---find data.py---
+./data
+---grep for Symptom evaluator in package---
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+    import text_classification, os, glob
+ModuleNotFoundError: No module named 'text_classification'

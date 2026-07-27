@@ -1,0 +1,18 @@
+{
+  "accuracy": 0.86,
+  "correct": 43,
+  "total": 50,
+  "dataset": "Symptom2Disease",
+  "memory": "agents/coverage_arbitrated_commit.py",
+  "model": "Qwen/Qwen3-8B",
+  "seed": 42,
+  "mode": "offline",
+  "num_epochs": 1,
+  "timestamp": "2026-07-11T09:49:53.278096",
+  "runtime_seconds": 74.27,
+  "memory_context_chars": 9540,
+  "llm_calls": 130,
+  "llm_input_tokens": 72570,
+  "llm_output_tokens": 5850,
+  "llm_total_tokens": 78420
+}

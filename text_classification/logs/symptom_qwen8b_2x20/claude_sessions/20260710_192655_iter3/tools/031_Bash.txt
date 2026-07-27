@@ -1,0 +1,88 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py" << "PYEOF"
+"""Hierarchical-Shortlist Memory - coarse-to-fine two-stage retrieval.
+
+Prior systems make a SINGLE retrieval pass and a SINGLE decision. On fine-grained
+tasks the winning top-k nearest neighbours frequently contain several look-alike
+categories, and the model must break the tie in one shot with evidence spread thin
+across many competing categories. Offline analysis shows the true category sits
+inside the nearest neighbourhood far more often than it ends up as the single top
+pick, i.e. the shortlist is much more reliable than the commitment.
+
+This system exploits that gap with a two-hop, coarse-to-fine mechanism:
+
+  Stage 1 (COARSE): show the flat nearest cases (the proven frontier view) and ask
+  the model for a RANKED shortlist of best candidate categories - not a final
+  answer. The shortlist is grounded by intersecting it with the known label set and
+  unioning in the strongest nearest-neighbour vote categories, so recall stays high
+  even when the model omits or hallucinates a name.
+
+  Stage 2 (FINE): retrieve fresh, CLASS-BALANCED evidence - the closest cases for
+  each shortlisted category only - and present that small focused panel so the model
+  makes its final decision with concentrated, side-by-side evidence for just the
+  handful of categories still in contention.
+
+Novel mechanism vs base: MULTI-HOP retrieval driven by model uncertainty (retrieve
+-> shortlist -> re-retrieve focused -> commit) instead of one retrieval + one
+answer. Not a parameter variant: predict() runs two dependent LLM calls whose second
+retrieval is conditioned on the output of the first call.
+"""
+
+import json
+import math
+import re
+import threading
+from collections import Counter, defaultdict
+from typing import Any
+
+import numpy as np
+
+from ..llm import LLMCallable
+from ..memory_system import MemorySystem, extract_json_field
+
+STAGE1_TEMPLATE = """You are narrowing down a classification. Below are the most \
+relevant solved cases retrieved from past experience, closest matches first.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Do NOT commit yet. Weigh the retrieved cases and list the categories that could \
+plausibly be correct, most likely first.
+- Give {m} candidates at most, each an exact category label copied from the cases.
+- "final_answer" must be those candidate labels only, comma-separated, best first.
+
+{{"reasoning": "[brief]", "final_answer": "[label1, label2, ...]"}}"""
+
+STAGE2_TEMPLATE = """You are making a final decision between a short list of \
+candidate categories. Below are the closest solved cases for EACH remaining \
+candidate, so you can compare them side by side.
+
+{examples_section}
+
+**Problem:**
+{input}
+
+**Instructions:**
+- Only these candidates remain: {candidates}.
+- Compare the problem against each candidate cases; focus on the details that \
+separate the look-alike candidates.
+- Choose exactly ONE of the listed candidates.
+- "final_answer" must be that single category label, nothing else.
+
+{{"reasoning": "[contrast the candidates, then justify]", "final_answer": "[one label]"}}"""
+
+MAX_CHARS = 30000
+TOKEN_RE = re.compile(r"[a-z0-9]+")
+PYEOF
+echo "chunk1 exit=$?"; wc -l "<LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py"
+
+description: Write chunk 1 of hierarchical_shortlist
+
+--- output ---
+chunk1 exit=0
+76 <LOCAL_REPO>\reference_examples\text_classification\agents\hierarchical_shortlist.py

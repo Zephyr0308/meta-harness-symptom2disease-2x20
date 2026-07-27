@@ -1,0 +1,10 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents" && cp retrieval_reliability_router.py symptom_profile_commit.py && cp retrieval_reliability_router.py contrastive_pair_lessons.py && echo "copied both" && ls -la symptom_profile_commit.py contrastive_pair_lessons.py
+
+
+--- output ---
+copied both
+-rw-r--r-- 1 fader 197609 14000 Jul 11 10:50 contrastive_pair_lessons.py
+-rw-r--r-- 1 fader 197609 14000 Jul 11 10:50 symptom_profile_commit.py

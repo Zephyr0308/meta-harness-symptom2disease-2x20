@@ -1,0 +1,12 @@
+Edit: agents\content_offmanifold_commit.py
+
+replace_all: False
+old_string:
+Builds on the symptom-profile / router frontier and keeps ALL of it byte-for-byte:
+
+new_string:
+Builds on the profile-commit / router frontier and keeps ALL of it byte-for-byte:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_offmanifold_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

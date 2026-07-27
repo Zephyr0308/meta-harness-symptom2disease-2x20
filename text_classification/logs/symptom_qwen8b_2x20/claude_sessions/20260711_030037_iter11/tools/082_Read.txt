@@ -1,0 +1,48 @@
+Read: agents\symptom_profile_commit.py
+
+offset: 375
+limit: 42
+
+--- output ---
+375	        return raw_answer.strip(), "model"
+376	
+377	    def _resolve_no_demo(self, raw_answer: str, neighbors: list[dict[str, str]]) -> str:
+378	        """Commit an answer produced WITHOUT demonstrations. Snap it onto the learned
+379	        label set; do NOT corroborate/override with the (untrusted) neighbours. Only
+380	        an unusable generation falls back to the nearest precedent as a last resort."""
+381	        lab, subs = self._snap(raw_answer)
+382	        if lab is not None:
+383	            return lab
+384	        if subs:
+385	            return subs[0]
+386	        if neighbors:  # unusable generation: nearest precedent is the safest guess
+387	            return neighbors[0]["target"]
+388	        return raw_answer.strip()
+389	
+390	    # --- MemorySystem API ----------------------------------------------------
+391	    def predict(self, input: str) -> tuple[str, dict[str, Any]]:
+392	        neighbors, sims = self._retrieve(input)
+393	        if self._is_reliable(neighbors, sims):
+394	            # Reliable neighbourhood -> frontier path (demos + corroboration commit).
+395	            prompt = PROMPT_TEMPLATE.format(
+396	                examples_section=self._format(neighbors), input=input
+397	            )
+398	            response = self.call_llm(prompt)
+399	            raw = extract_json_field(response, "final_answer")
+400	            final, mode = self._resolve(raw, neighbors)
+401	            route = "demos"
+402	        else:
+403	            # Unreliable neighbourhood -> drop demos, reason from knowledge, snap only.
+404	            prompt = NO_DEMO_TEMPLATE.format(input=input)
+405	            response = self.call_llm(prompt)
+406	            raw = extract_json_field(response, "final_answer")
+407	            final = self._resolve_no_demo(raw, neighbors)
+408	            mode = "no-demo"
+409	            route = "no_demos"
+410	        return final, {
+411	            "full_response": response,
+412	            "raw_answer": raw,
+413	            "resolution": mode,
+414	            "route": route,
+415	            "top_sim": round(sims[0], 4) if sims else None,
+416	            "num_retrieved": len(neighbors),

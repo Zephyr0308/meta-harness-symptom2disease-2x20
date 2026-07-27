@@ -1,0 +1,7 @@
+Bash
+
+command: rm -f /tmp/proto_loo.py; ls /tmp/*.py 2>/dev/null || echo "clean"
+description: Remove remaining temp file
+
+--- output ---
+clean

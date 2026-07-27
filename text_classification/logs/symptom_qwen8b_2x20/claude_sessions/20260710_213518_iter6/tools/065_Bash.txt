@@ -1,0 +1,35 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples"; PY="<LOCAL_REPO>/s2d20venv/Scripts/python.exe"; "$PY" - << 'PYEOF' 2>&1 | tail -20
+from text_classification.agents.corroboration_gated_commit import CorroborationGatedCommit
+from text_classification.agents.consensus_primed_commit import ConsensusPrimedCommit
+def rec(answer):
+    def llm(prompt): return '{"reasoning":"x","final_answer":"%s"}' % answer
+    return llm
+train = [
+    {"input":"cough wheeze breathless chest tight","ground_truth":"bronchial asthma","raw_question":"cough wheeze"},
+    {"input":"cough wheeze breathless attacks","ground_truth":"bronchial asthma","raw_question":"cough attacks"},
+    {"input":"cough phlegm fever chest","ground_truth":"pneumonia","raw_question":"cough fever"},
+    {"input":"rash itching swelling reaction","ground_truth":"drug reaction","raw_question":"rash reaction"},
+]
+# 'drug reaction' IS a learned label but ABSENT from the asthma/pneumonia neighborhood (k=2)
+for cls,name in [(CorroborationGatedCommit,"C1"),(ConsensusPrimedCommit,"C2")]:
+    m = cls(rec("drug reaction"), k=2)          # k=2 -> neighbors are the 2 asthma cases
+    m.learn_from_batch(train)
+    ans, meta = m.predict("cough wheeze breathless chest tight")
+    print(f"{name}: learned-but-absent 'drug reaction' -> ans={ans!r} mode={meta['resolution']}  (expect veto -> bronchial asthma)")
+    # corroborated minority kept: model='pneumonia' present in neigh? with k=3 it is
+    m2 = cls(rec("pneumonia"), k=3); m2.learn_from_batch(train)
+    a2,me2 = m2.predict("cough phlegm fever chest")
+    print(f"{name}: corroborated 'pneumonia' -> ans={a2!r} mode={me2['resolution']}  (expect model)")
+PYEOF
+
+description: Verify veto branch fires on learned-but-absent labels
+
+--- output ---
+C1: learned-but-absent 'drug reaction' -> ans='bronchial asthma' mode=veto  (expect veto -> bronchial asthma)
+C1: corroborated 'pneumonia' -> ans='pneumonia' mode=model  (expect model)
+C2: learned-but-absent 'drug reaction' -> ans='bronchial asthma' mode=veto  (expect veto -> bronchial asthma)
+C2: corroborated 'pneumonia' -> ans='pneumonia' mode=model  (expect model)
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

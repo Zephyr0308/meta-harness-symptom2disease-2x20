@@ -1,0 +1,49 @@
+Edit: agents\differential_retrieval.py
+
+replace_all: False
+old_string:
+    def get_context_length(self) -> int:
+        return len(self._format(self.examples[: self.k]))
+
+    def get_state(self) -> str:
+        return json.dumps({"examples": self.examples, "k": self.k}, indent=2)
+
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self._mat = None
+        self._index_n = -1
+
+new_string:
+    def get_context_length(self) -> int:
+        if not self.examples:
+            return 0
+        self._ensure_index()
+        return len(self._format(list(range(min(self.k, len(self.examples))))))
+
+    def get_state(self) -> str:
+        return json.dumps(
+            {
+                "examples": self.examples,
+                "k": self.k,
+                "lam": self.lam,
+                "pool": self.pool,
+                "df_ratio": self.df_ratio,
+            },
+            indent=2,
+        )
+
+    def set_state(self, state: str) -> None:
+        data = json.loads(state)
+        self.examples = data.get("examples", [])
+        self.k = data.get("k", self.k)
+        self.lam = data.get("lam", self.lam)
+        self.pool = data.get("pool", self.pool)
+        self.df_ratio = data.get("df_ratio", self.df_ratio)
+        self._mat = None
+        self._index_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\differential_retrieval.py has been updated successfully. (file state is current in your context — no need to Read it back)

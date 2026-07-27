@@ -1,0 +1,39 @@
+Edit: agents\coverage_arbitrated_commit.py
+
+replace_all: False
+old_string:
+class RetrievalReliabilityRouter(MemorySystem):
+    """Route between demo-grounded and knowledge-grounded prediction by retrieval geometry."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+    ):
+        super().__init__(llm)
+        self.k = k
+
+new_string:
+class CoverageArbitratedCommit(MemorySystem):
+    """Router frontier + an unbiased coverage-panel second opinion on contested cases."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        rival_min_support: int = 2,
+    ):
+        super().__init__(llm)
+        self.k = k
+        # A contest arbitration fires only when a rival class draws at least this many
+        # of the k neighbours (so we cross-check only on genuine disputes, not lone
+        # outliers). Matches the frontier's contest trigger.
+        self.rival_min_support = rival_min_support
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\coverage_arbitrated_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

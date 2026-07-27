@@ -1,0 +1,50 @@
+Bash
+
+command:
+cat > /tmp/inspect_diab.py << 'PYEOF'
+import json, sys, hashlib, os
+from pathlib import Path
+from collections import Counter
+sys.path.insert(0, r"<LOCAL_REPO>\reference_examples")
+from text_classification.agents.discriminative_rescue_commit import DiscriminativeRescueCommit
+BASE=Path(r"<LOCAL_REPO>\reference_examples\text_classification")
+CACHE=Path(os.path.expanduser("~/.cache/text-classification/litellm"))
+examples=json.load(open(BASE/"logs/symptom_qwen8b_2x20/Symptom2Disease/reciprocal_nn_commit/qwen3-8b/memory.json",encoding="utf-8"))["examples"]
+val=[json.loads(l) for l in open(BASE/"data/symptom_diagnosis/val.jsonl",encoding="utf-8")]
+inp0=[e["input"] for e in examples]
+def lcp(s):
+    a,b=min(s),max(s);i=0
+    while i<len(a) and a[i]==b[i]:i+=1
+    return a[:i]
+PRE=lcp(inp0); SUF=lcp([x[::-1] for x in inp0])[::-1]
+def ck(p): return hashlib.sha256(json.dumps({"version":1,"model":"openai/Qwen/Qwen3-8B","api_base":"http://127.0.0.1:8000/v1","system_prompt":None,"prompt":p,"kwargs":{"temperature":0.0,"max_tokens":4096}},sort_keys=True,default=str).encode()).hexdigest()
+def llm(p):
+    f=CACHE/f"{ck(p)}.json"; return json.loads(f.read_text(encoding="utf-8"))["content"] if f.exists() else '{"reasoning":"MISS","final_answer":"MISS"}'
+S=DiscriminativeRescueCommit(llm); S.set_state(json.dumps({"examples":examples,"k":8})); nm=S._norm
+for ex in val:
+    inp=PRE+ex["question"]+SUF; nb,si=S._retrieve(inp); pred,meta=S.predict(inp)
+    if meta["resolution"]=="fallback":
+        labs=[nm(x["target"]) for x in nb]; cnt=Counter(labs)
+        disc=S._disc_scores(inp); supp={c:disc[c] for c in disc if c in set(labs)}
+        rk=sorted(supp,key=supp.get,reverse=True)
+        qt=len(S._content_tokens(inp))
+        print("DIABETES fallback case:")
+        print(" gold=%s pred=%s raw=%r"%(ex["answer"],pred,meta["raw_answer"]))
+        print(" nbhd plurality:",cnt.most_common())
+        print(" plurality tied?:", list(cnt.values()).count(max(cnt.values()))>1)
+        print(" disc-among-supported ranking:",[(c,round(supp[c],2)) for c in rk[:4]])
+        print(" disc top-supported margin (norm):", round((supp[rk[0]]-supp[rk[1]])/max(1,qt),3) if len(rk)>1 else "single")
+        print(" qt len:",qt)
+PYEOF
+PY="/c<LOCAL_USER>/Desktop/111/s2d20venv/Scripts/python.exe"; "$PY" /tmp/inspect_diab.py 2>&1 | tail -10
+
+description: Inspect the diabetes fallback case to design a safe unusable-branch guard
+
+--- output ---
+DIABETES fallback case:
+ gold=diabetes pred=diabetes raw=''
+ nbhd plurality: [('diabetes', 3), ('urinary tract infection', 1), ('pneumonia', 1), ('chicken pox', 1), ('allergy', 1), ('common cold', 1)]
+ plurality tied?: False
+ disc-among-supported ranking: [('allergy', 12.29), ('common cold', 10.88), ('pneumonia', 10.54), ('urinary tract infection', 9.21)]
+ disc top-supported margin (norm): 0.022
+ qt len: 64

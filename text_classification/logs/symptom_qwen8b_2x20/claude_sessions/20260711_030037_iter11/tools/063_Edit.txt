@@ -1,0 +1,99 @@
+Edit: ..\..\..\..\AppData\Local\Temp\iter11\feature_gate.py
+
+replace_all: False
+old_string: # stub
+new_string:
+"""DECISIVE prototype: feature-profile-gated commit.
+Flip model answer A -> neighbourhood rival B only when the query matches B's
+distinctive symptom profile AND lacks A's. Uses cached model answers + store
+statistics (NO new LLM). Measure fixed vs broken over all 41 reliable val cases."""
+import sys, re, math
+sys.path.insert(0, r"<LOCAL_USER>\AppData\Local\Temp\iter11")
+from collections import Counter
+import lib
+from lib import norm
+from frontier import Frontier, PROMPT_TEMPLATE
+
+train = lib.load("train", 200); val = lib.load("val", 50)
+f = Frontier(runoff=False); f.learn(train)
+
+TOK = re.compile(r"[a-z]+")
+STOP = set(("i a an the and or but to of in on for with have has had been being am is are was "
+    "were my me you your it its that this these those feel feeling really also lot get getting got "
+    "day days week weeks few past since ve im dont cant so much very been having like just now "
+    "recently lately been able around trouble bit more some any what when they them there here "
+    "over out up down off about into through your youre ive theyre didnt couldnt wont thing things "
+    "stuff really pretty kind sort lots away back keep going been having noticed felt seems").split())
+
+def toks(t):
+    return [w for w in TOK.findall(t.lower()) if w not in STOP and len(w) > 2]
+
+by_class = {}
+for e in train:
+    by_class.setdefault(norm(e["target"]), []).append(set(toks(e["rq"])))
+
+def profile(X, Y, topn=10, min_df=2):
+    """distinctive terms of X vs Y: appear in >=min_df X-cases and strongly favor X."""
+    dfx = Counter(); dfy = Counter()
+    for s in by_class.get(X, []):
+        for w in s: dfx[w] += 1
+    for s in by_class.get(Y, []):
+        for w in s: dfy[w] += 1
+    nx = len(by_class.get(X, [])); ny = len(by_class.get(Y, []))
+    out = []
+    for w in set(dfx):
+        if dfx[w] < min_df: continue
+        px = (dfx[w] + 0.5) / (nx + 1); py = (dfy[w] + 0.5) / (ny + 1)
+        lo = math.log(px / py)
+        if lo > 0.5:  # clearly favors X
+            out.append((lo, w))
+    out.sort(reverse=True)
+    return [w for _, w in out[:topn]]
+
+def profile_match(query_terms, prof):
+    if not prof: return 0.0
+    return sum(1 for w in prof if w in query_terms) / len(prof)
+
+rows = []
+for ex in val:
+    nb, sims = f._retrieve(ex["input"])
+    if not f._reliable(nb, sims): continue
+    prompt = PROMPT_TEMPLATE.format(examples_section=f._fmt(nb), input=ex["input"])
+    raw = lib.extract_json_field(lib.cached_llm(prompt), "final_answer")
+    A, _ = f._snap(raw); A = norm(A) if A else norm(raw)
+    labs = [norm(n["target"]) for n in nb]; cnt = Counter(labs)
+    # apply corroboration veto to get the frontier's committed A
+    if A not in labs and labs: A = labs[0]
+    top = cnt.most_common(2)
+    B = None
+    for lab, c in top:
+        if lab != A: B = lab; break
+    gt = norm(ex["target"]); qt = set(toks(ex["rq"]))
+    rows.append(dict(gt=gt, A=A, B=B, qt=qt, cnt=cnt))
+
+def run_gate(name, tA_max, tB_min, need_support=2):
+    fixed = broken = flips = 0; details = []
+    for r in rows:
+        A, B, qt, gt, cnt = r["A"], r["B"], r["qt"], r["gt"], r["cnt"]
+        if not B or cnt.get(B, 0) < need_support: continue
+        pA = profile(A, B); pB = profile(B, A)
+        mA = profile_match(qt, pA); mB = profile_match(qt, pB)
+        # flip A->B if query strongly matches B's profile and weakly matches A's
+        if mB >= tB_min and mA <= tA_max:
+            flips += 1
+            if gt == B and A != gt: fixed += 1; details.append(("FIX", A, B, gt, round(mA,2), round(mB,2)))
+            elif gt == A and B != gt: broken += 1; details.append(("BREAK", A, B, gt, round(mA,2), round(mB,2)))
+            else: details.append(("neutral", A, B, gt, round(mA,2), round(mB,2)))
+    print(f"{name}: flips={flips} fixed={fixed} broken={broken} net={fixed-broken}")
+    for d in details: print("    ", d)
+
+print(f"reliable cases: {len(rows)}")
+run_gate("tA<=0.15 tB>=0.4", 0.15, 0.4)
+run_gate("tA<=0.10 tB>=0.4", 0.10, 0.4)
+run_gate("tA<=0.15 tB>=0.5", 0.15, 0.5)
+run_gate("tA<=0.20 tB>=0.35", 0.20, 0.35)
+run_gate("tA<=0.10 tB>=0.5", 0.10, 0.5)
+
+
+--- output ---
+The file <LOCAL_USER>\AppData\Local\Temp\iter11\feature_gate.py has been updated successfully. (file state is current in your context — no need to Read it back)

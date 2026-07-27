@@ -1,0 +1,33 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python3 -c "
+import json
+from collections import Counter
+path='logs/symptom_qwen8b_2x20/Symptom2Disease/content_posterior_commit/qwen3-8b/log.jsonl'
+types=Counter()
+recs=[]
+for line in open(path,encoding='utf-8'):
+    d=json.loads(line)
+    types[d.get('type')]+=1
+    recs.append(d)
+print('record types:',dict(types))
+# find predict-type records
+pred=[d for d in recs if d.get('type') in ('predict','eval','val','example','result')]
+print('sample non-meta record keys:')
+for d in recs:
+    if d.get('type')!='meta' and 'type' in d:
+        pass
+# print keys of each distinct type
+seen=set()
+for d in recs:
+    t=d.get('type')
+    if t not in seen:
+        seen.add(t)
+        print(t,'->',list(d.keys()))
+"
+
+description: Analyze log record types and keys
+
+--- output ---
+Exit code 49

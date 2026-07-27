@@ -1,0 +1,28 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification" && grep -rn "LiteLLM\|def create_llm\|make_llm\|LLM(\|api_base\|Qwen" benchmark.py llm.py | grep -iv "import" | head -20
+
+description: Find how the LLM object is constructed
+
+--- output ---
+benchmark.py:31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+benchmark.py:240:# Reference results from mce_reproduce (Qwen3.5-27B, 3 datasets)
+benchmark.py:462:        api_base = model_cfg.get("api_base")
+benchmark.py:512:                    if api_base:
+benchmark.py:513:                        cmd.extend(["--api-base", api_base])
+benchmark.py:540:        api_base = model_cfg.get("api_base")
+benchmark.py:599:                    if api_base:
+benchmark.py:600:                        cmd.extend(["--api-base", api_base])
+llm.py:142:        api_base: str | None = None,
+llm.py:146:        self.api_base = api_base
+llm.py:161:        if self.api_base and not self.model.startswith(KNOWN_PROVIDER_PREFIXES):
+llm.py:171:            "api_base": self.api_base,
+llm.py:214:        if self.api_base:
+llm.py:215:            call_kwargs["base_url"] = self.api_base
+llm.py:238:        if self.api_base:
+llm.py:299:        api_base: str | None = None,
+llm.py:314:        if api_base is not None and not self.is_gpt_oss and max_tokens > 4096:
+llm.py:325:        if api_base is None and max_workers > 4:
+llm.py:327:        self._provider = ProviderLLM(
+llm.py:331:            api_base=api_base,

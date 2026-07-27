@@ -1,0 +1,23 @@
+Edit: agents\payload_focus_demos.py
+
+replace_all: False
+old_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        self._vocab: dict[str, int] = {}
+
+new_string:
+        # Derived index (rebuilt lazily when the example set changes).
+        self._lock = threading.Lock()
+        self._index_n = -1
+        # Cached generic task scaffold (longest prefix/suffix shared by all stored
+        # inputs). Recomputed when the example count changes; used only for rendering.
+        self._affix_n = -1
+        self._pre = ""
+        self._suf = ""
+        self._vocab: dict[str, int] = {}
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\payload_focus_demos.py has been updated successfully. (file state is current in your context — no need to Read it back)

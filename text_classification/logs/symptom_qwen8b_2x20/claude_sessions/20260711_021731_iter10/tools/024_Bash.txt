@@ -1,0 +1,78 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; cat > /tmp/proto2.py << 'PYEOF'
+import json, math, re
+import numpy as np
+from collections import Counter
+MEM="logs/symptom_qwen8b_2x20/Symptom2Disease/retrieval_reliability_router/qwen3-8b/memory.json"
+ex=json.load(open(MEM))["examples"]
+texts=[e["input"] for e in ex]; labs=[e["target"] for e in ex]
+N=len(ex); K=8
+TOKEN_RE=re.compile(r"[a-z0-9]+")
+def tok(t): return TOKEN_RE.findall(t.lower())
+toks=[tok(t) for t in texts]
+df=Counter()
+for t in toks:
+    for w in set(t): df[w]+=1
+idf={w: math.log((N+1)/(c+1))+1.0 for w,c in df.items()}
+vocab={w:i for i,w in enumerate(idf)}; V=len(vocab)
+C=len(set(labs))
+def concentration():
+    conc={}
+    for w in vocab:
+        docs=[i for i in range(N) if w in set(toks[i])]
+        cl=Counter(labs[i] for i in docs); tot=sum(cl.values())
+        p=np.array([v/tot for v in cl.values()]); nz=p[p>0]
+        H=-(nz*np.log(nz)).sum()
+        conc[w]=1.0 - H/math.log(C)
+    return conc
+conc=concentration()
+def build(weight):
+    M=np.zeros((N,V),dtype=np.float32)
+    for r,t in enumerate(toks):
+        for w,c in Counter(t).items(): M[r,vocab[w]]=(1.0+math.log(c))*weight[w]
+        n=np.linalg.norm(M[r])
+        if n>0: M[r]/=n
+    return M
+Mb=build(idf)
+Wc={w: idf[w]*(0.3+conc[w]) for w in vocab}
+Mc=build(Wc)
+
+# --- gate calibration: max-cosine distribution + flat&weak firing on LOO ---
+def gate_stats(M, sim_floor, flat_frac=0.25, tag=""):
+    weak=flat=both=0; sims_top=[]
+    for i in range(N):
+        s=M@M[i]; s[i]=-1e9
+        order=np.argsort(-s)[:K]
+        nl=[labs[j] for j in order]; topsim=float(s[order[0]])
+        sims_top.append(topsim)
+        cnt=Counter(nl); tf=max(cnt.values())/K
+        w=topsim<sim_floor; f=tf<=flat_frac
+        weak+=w; flat+=f; both+=(w and f)
+    st=np.array(sims_top)
+    print(f"  [{tag}] top-sim: min={st.min():.3f} p10={np.percentile(st,10):.3f} med={np.median(st):.3f} p90={np.percentile(st,90):.3f} | weak(<{sim_floor})={weak} flat={flat} BOTH(gate fires)={both}")
+    return both
+print("=== gate firing (LOO proxy) ===")
+gate_stats(Mb, 0.62, tag="baseline sim_floor=0.62")
+for sf in [0.30,0.40,0.45,0.50,0.55,0.62]:
+    gate_stats(Mc, sf, tag=f"conc     sim_floor={sf}")
+
+# degenerate-vector check under floored conc
+zero_vecs=sum(1 for i in range(N) if np.linalg.norm(Mc[i])==0)
+print(f"  conc floored: zero-vector docs = {zero_vecs}")
+PYEOF
+python /tmp/proto2.py
+
+description: Measure cosine distribution and gate-firing to recalibrate sim_floor
+
+--- output ---
+=== gate firing (LOO proxy) ===
+  [baseline sim_floor=0.62] top-sim: min=0.406 p10=0.500 med=0.652 p90=0.803 | weak(<0.62)=86 flat=56 BOTH(gate fires)=37
+  [conc     sim_floor=0.3] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.3)=40 flat=32 BOTH(gate fires)=11
+  [conc     sim_floor=0.4] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.4)=74 flat=32 BOTH(gate fires)=21
+  [conc     sim_floor=0.45] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.45)=93 flat=32 BOTH(gate fires)=23
+  [conc     sim_floor=0.5] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.5)=127 flat=32 BOTH(gate fires)=23
+  [conc     sim_floor=0.55] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.55)=142 flat=32 BOTH(gate fires)=26
+  [conc     sim_floor=0.62] top-sim: min=0.143 p10=0.234 med=0.462 p90=0.707 | weak(<0.62)=163 flat=32 BOTH(gate fires)=29
+  conc floored: zero-vector docs = 0

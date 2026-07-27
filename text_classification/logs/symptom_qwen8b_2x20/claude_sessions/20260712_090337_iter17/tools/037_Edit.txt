@@ -1,0 +1,83 @@
+Edit: agents\centroid_prototype_commit.py
+
+replace_all: False
+old_string:
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+new_string:
+    # --- dense class-centroid prototype gate (the new mechanism) -------------
+    def _centroid_scores(self, query: str) -> dict[str, float]:
+        """Cosine of the query's payload vector to every class prototype (normalised
+        label -> affinity). Empty until prototypes are built."""
+        if self._cen_mat is None or not self._cen_labels:
+            return {}
+        qv = self._pvectorize(query)
+        sims = self._cen_mat @ qv
+        return {self._cen_labels[i]: float(sims[i]) for i in range(len(self._cen_labels))}
+
+    def _prototype_pick(
+        self, cand_labels: list[str], cen_scores: dict[str, float]
+    ) -> str | None:
+        """Among candidate labels (canonical surface forms), return the one with the
+        highest prototype affinity; None if none can be scored. Used as the geometry-
+        derived TARGET wherever the frontier would otherwise fall back to nearest-first."""
+        best, best_s = None, None
+        for lab in cand_labels:
+            s = cen_scores.get(self._norm(lab))
+            if s is None:
+                continue
+            if best_s is None or s > best_s:
+                best, best_s = lab, s
+        return best
+
+    def _centroid_flip(
+        self, answer: str, neighbors: list[dict[str, str]], cen_scores: dict[str, float]
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Guarded dense-geometry flip of a confident on-manifold answer A.
+
+        Flip A -> R only when the query is geometrically ATYPICAL of class A and clearly
+        typical of a supported rival R:
+          * R is the prototype-argmax among the k-NN-supported classes,
+          * retrieval agrees: support(R) >= support(A),
+          * R's prototype affinity beats A's by >= cen_margin,
+          * A is atypical: affinity(A) < cen_floor_frac * affinity(R).
+        All four together fire ~never on correct-and-supported cases (0 LOO regressions),
+        so the model's well-grounded answers are preserved; this only catches answers the
+        query does not resemble at all. R is always supported -> answer stays on-manifold.
+        """
+        if not neighbors or not cen_scores:
+            return answer, None
+        a = self._norm(answer)
+        cnt = Counter(self._norm(n["target"]) for n in neighbors)
+        if a not in cnt or a not in cen_scores:  # only genuine on-manifold answers
+            return answer, None
+        sup_a = cnt[a]
+        supported = [r for r in cnt if r in cen_scores]
+        if not supported:
+            return answer, None
+        r = max(supported, key=lambda c: cen_scores[c])
+        if r == a:
+            return answer, None
+        if cnt[r] < sup_a:  # retrieval must not favour A over R
+            return answer, None
+        if (cen_scores[r] - cen_scores[a]) < self.cen_margin:  # dense-geometry margin
+            return answer, None
+        if cen_scores[a] >= self.cen_floor_frac * cen_scores[r]:  # A must be atypical
+            return answer, None
+        flipped = self._label_norm.get(r, r)
+        return flipped, {
+            "from": answer,
+            "to": flipped,
+            "cen_a": round(cen_scores[a], 3),
+            "cen_r": round(cen_scores[r], 3),
+            "rival_support": cnt[r],
+            "answer_support": sup_a,
+        }
+
+    # --- reasoning-trace recovery oracle (the new mechanism) -----------------
+    def _mentioned(self, text: str) -> set[str]:
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\centroid_prototype_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

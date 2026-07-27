@@ -1,0 +1,9 @@
+Bash
+
+command:
+printf '# stub\n' > /tmp/iter11/frontier.py && echo "stub created" && ls -la /tmp/iter11/frontier.py
+
+
+--- output ---
+stub created
+-rw-r--r-- 1 fader 197609 7 Jul 11 10:35 /tmp/iter11/frontier.py

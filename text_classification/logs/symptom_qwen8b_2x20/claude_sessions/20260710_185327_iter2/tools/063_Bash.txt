@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && PYTHONPATH=. "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "from text_classification.agents.differential_retrieval import *; print('differential_retrieval OK')" 2>&1 | tail -5 && PYTHONPATH=. "<LOCAL_REPO>/s2d20venv/Scripts/python.exe" -c "from text_classification.agents.contrastive_field_guide import *; print('contrastive_field_guide OK')" 2>&1 | tail -5
+
+description: Validate both agent modules import cleanly
+
+--- output ---
+differential_retrieval OK
+contrastive_field_guide OK
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

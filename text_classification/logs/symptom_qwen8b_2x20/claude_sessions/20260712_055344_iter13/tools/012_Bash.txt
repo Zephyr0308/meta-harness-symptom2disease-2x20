@@ -1,0 +1,19 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b" && echo "=== types ===" && python -c "
+import json
+from collections import Counter
+types = Counter()
+with open('log.jsonl') as f:
+    for line in f:
+        d = json.loads(line)
+        types[d.get('type','?')] += 1
+print(types)
+"
+
+description: Count log entry types
+
+--- output ---
+=== types ===
+Counter({'train_batch': 200, 'checkpoint': 2, 'meta': 1, 'val_epoch': 1, 'done': 1})

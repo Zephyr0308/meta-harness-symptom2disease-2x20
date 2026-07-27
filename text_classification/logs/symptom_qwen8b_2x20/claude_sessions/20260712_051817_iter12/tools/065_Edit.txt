@@ -1,0 +1,40 @@
+Edit: agents\content_offmanifold_commit.py
+
+replace_all: False
+old_string:
+class SymptomProfileCommit(MemorySystem):
+    """Router frontier + a discriminative-vocabulary commit gate on contested answers."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+
+new_string:
+class ContentOffManifoldCommit(MemorySystem):
+    """Router frontier + log-odds margin-flip + a content off-manifold veto."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_offmanifold_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

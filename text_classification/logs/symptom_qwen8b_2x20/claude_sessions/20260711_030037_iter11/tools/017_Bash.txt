@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== data dirs ===" && find . -maxdepth 3 -type d -iname "*data*" 2>/dev/null; find . -maxdepth 2 -iname "*.jsonl" 2>/dev/null | grep -iv logs | head; echo "=== look for symptom data files ===" && find . -iname "*symptom*" 2>/dev/null | grep -iv logs | head; echo "=== LLM cache ===" && ls "$HOME/.cache/text-classification/litellm" 2>/dev/null | head -3; echo "cache file count:"; ls "$HOME/.cache/text-classification/litellm" 2>/dev/null | wc -l
+
+
+--- output ---
+=== data dirs ===
+./data
+=== look for symptom data files ===
+./agents/dense_symptom_retrieval.py
+./agents/__pycache__/dense_symptom_retrieval.cpython-314.pyc
+./data/symptom_diagnosis
+./trace_symptom2disease_flow.py
+=== LLM cache ===
+0001ecb47cbc1968e2b44b5a8d8cbd0c521621126624a638d1880cd55bccdad6.json
+0010c89b1eacc34d2cb78ac2245e467e3eaf84eedb9fabe4b71662b0a7ac1359.json
+00184f5620942fbb3071808733ce5b1c254f02f7f9846fbdd548c103b9e8ee10.json
+cache file count:
+9955

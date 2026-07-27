@@ -1,0 +1,69 @@
+Bash [ERROR]
+
+command:
+cat > /tmp/proto/_stub.py << 'PYEOF'
+import sys, types
+def perm(name, extra=None):
+    m=types.ModuleType(name)
+    def _f(*a,**k):
+        # behave as decorator-factory AND plain callable
+        if len(a)==1 and callable(a[0]) and not k: return a[0]
+        return (lambda g: g)
+    m.__getattr__=lambda n: _f
+    if extra:
+        for kk,vv in extra.items(): setattr(m,kk,vv)
+    sys.modules[name]=m
+    return m
+perm("litellm", {"completion":lambda *a,**k:None,"completion_cost":lambda *a,**k:0.0,"token_counter":lambda *a,**k:0})
+perm("openai_harmony")
+perm("tenacity")
+PYEOF
+cat > /tmp/proto/test_c1.py << 'PYEOF'
+import sys
+sys.path.insert(0, "<LOCAL_REPO>/reference_examples")
+sys.path.insert(0, "/tmp/proto")
+import _stub
+from collections import Counter
+from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+sys_ = ContentPosteriorCommit(lambda p: "")
+state=open("<LOCAL_REPO>/reference_examples/text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/content_offmanifold_commit/qwen3-8b/memory.json").read()
+sys_.set_state(state); sys_._ensure_index()
+EX=sys_.examples
+reg=fix=0; fired=None
+for e in EX:
+    nbrs,_=sys_._retrieve(e["input"]); nl=[n["target"] for n in nbrs]
+    cnt=Counter(sys_._norm(x) for x in nl); T=e["target"]
+    if sys_._norm(T) not in cnt: continue
+    out,info=sys_._posterior_gate(T, nbrs, e["input"])
+    if sys_._norm(out)!=sys_._norm(T): reg+=1
+    wrong=[l for l in nl if sys_._norm(l)!=sys_._norm(T)]
+    if wrong:
+        A=Counter(wrong).most_common(1)[0][0]
+        out2,info2=sys_._posterior_gate(A, nbrs, e["input"])
+        if sys_._norm(out2)==sys_._norm(T):
+            fix+=1
+            if fired is None: fired=info2
+print(f"[C1 real retrieval] regressions(correct flipped)={reg}  fixes(wrong->true)={fix}")
+print("example fired flip:", fired)
+PYEOF
+cd "<LOCAL_REPO>/reference_examples/text_classification" && python /tmp/proto/test_c1.py
+
+description: Unit-test C1 with permissive dependency stubs
+
+--- output ---
+Exit code 1
+Traceback (most recent call last):
+  File "<LOCAL_USER>\AppData\Local\Temp\proto\test_c1.py", line 6, in <module>
+    from text_classification.agents.content_posterior_commit import ContentPosteriorCommit
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\__init__.py", line 3, in <module>
+    from .fewshot_all import FewShotAll
+  File "<LOCAL_REPO>/reference_examples\text_classification\agents\fewshot_all.py", line 3, in <module>
+    from ..llm import LLMCallable
+  File "<LOCAL_REPO>/reference_examples\text_classification\llm.py", line 134, in <module>
+    class ProviderLLM:
+    ...<154 lines>...
+            return [[content] for content in results]
+  File "<LOCAL_REPO>/reference_examples\text_classification\llm.py", line 200, in ProviderLLM
+    wait=wait_exponential(multiplier=2, min=2, max=32) + wait_random(1, 5),
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+TypeError: unsupported operand type(s) for +: 'function' and 'function'

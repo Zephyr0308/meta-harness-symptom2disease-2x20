@@ -1,0 +1,67 @@
+Read: agents\dual_hypothesis_reconciliation.py
+
+limit: 62
+
+--- output ---
+1	"""Corroboration-Gated Commit - retrieval must corroborate the model's answer.
+2	
+3	Builds on the guarded-commit frontier (identical TF-IDF k-NN selection and
+4	byte-identical prompt, so the model's own generations are unchanged) and its
+5	answer-commitment layer (snap raw answer to the learned label set; hedges kept by
+6	retrieval order; unusable generations fall back to neighbour plurality).
+7	
+8	Novel mechanism vs the frontier: a CORROBORATION GATE on otherwise-valid answers.
+9	The frontier's rule was "never override a valid single-label answer". This system
+10	adds one decision path: a confidently-snapped single label is COMMITTED only if it
+11	is corroborated by the retrieved neighbourhood (the label appears among the k
+12	nearest solved cases). When the model commits to a label that has ZERO support in
+13	its own retrieved evidence - it has gone "off-manifold", picking a class no
+14	neighbour supports - the answer is treated as unsupported and we defer to the
+15	nearest retrieved precedent instead.
+16	
+17	Why it is safe and principled: offline analysis of the frontier's validation
+18	generations shows that whenever the model is CORRECT, its label is always present
+19	in the neighbourhood (correct answers are corroborated); only wrong "off-manifold"
+20	answers have zero neighbourhood support, so the gate can fire only on answers that
+21	were otherwise going to be scored wrong. It never touches a corroborated answer,
+22	even when that answer is a neighbourhood minority (the model reliably beats blind
+23	majority voting, so majority overrides are deliberately NOT done). Fully general:
+24	the label set and all corroboration counts come from ground-truth retrieval;
+25	nothing about any dataset is hardcoded.
+26	"""
+27	
+28	import json
+29	import math
+30	import re
+31	import threading
+32	from collections import Counter
+33	from typing import Any
+34	
+35	import numpy as np
+36	
+37	from ..llm import LLMCallable
+38	from ..memory_system import MemorySystem, extract_json_field
+39	
+40	PROMPT_TEMPLATE = """Solve the problem below. The examples are the most relevant \
+41	solved cases retrieved from past experience - the closest matches appear first. \
+42	Use them as evidence.
+43	
+44	{examples_section}
+45	
+46	**Problem:**
+47	{input}
+48	
+49	**Instructions:**
+50	- Compare the problem to the retrieved cases and follow the pattern of the closest matches.
+51	- Think briefly, then commit to one answer.
+52	- "final_answer" must be a concise answer only (no explanation, no extra words).
+53	
+54	{{"reasoning": "[your reasoning]", "final_answer": "[your answer]"}}"""
+55	
+56	MAX_CHARS = 30000
+57	TOKEN_RE = re.compile(r"[a-z0-9]+")
+58	
+59	
+60	class CorroborationGatedCommit(MemorySystem):
+61	    """TF-IDF k-NN few-shot + a retrieval-corroboration-gated commitment layer."""
+62	

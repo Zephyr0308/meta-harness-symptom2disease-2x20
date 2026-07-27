@@ -1,0 +1,40 @@
+Edit: agents\content_recovered_commit.py
+
+replace_all: False
+old_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        rescue: set[str] | None = None,
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels reciprocally corroborated by the
+        mutual-NN graph) are consulted ONLY on the degraded / off-manifold branches the
+        frontier resolves with retrieval-only heuristics.
+        """
+
+new_string:
+    def _resolve(
+        self,
+        raw_answer: str,
+        neighbors: list[dict[str, str]],
+        mentioned: set[str],
+        rescue: set[str] | None = None,
+        query: str = "",
+    ) -> tuple[str, str]:
+        """Commit to a single label. Returns (final_label, mode).
+
+        The confident path is unchanged from the frontier; `mentioned` (labels named in
+        the model's reasoning) and `rescue` (labels reciprocally corroborated by the
+        mutual-NN graph) are consulted ONLY on the degraded / off-manifold branches. The
+        NEW discriminative-recovery uses `query` to disambiguate the DEGRADED branches
+        (hedge / unusable) where the frontier falls back to retrieval geometry.
+        """
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\content_recovered_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

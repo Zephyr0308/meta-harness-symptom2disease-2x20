@@ -1,0 +1,60 @@
+Edit: agents\distilled_keyword_commit.py
+
+replace_all: False
+old_string:
+class SymptomProfileCommit(MemorySystem):
+    """Router frontier + a discriminative-vocabulary commit gate on contested answers."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+    ):
+        super().__init__(llm)
+
+new_string:
+class DistilledKeywordCommit(MemorySystem):
+    """Router frontier + log-odds gate + an LLM-distilled-keyword commit gate."""
+
+    def __init__(
+        self,
+        llm: LLMCallable,
+        k: int = 8,
+        flat_frac: float = 0.25,
+        sim_floor: float = 0.62,
+        gate_min_support: int = 2,
+        gate_margin: int = 2,
+        gate_cap_a: int = 1,
+        profile_topn: int = 10,
+        max_pairs: int = 8,
+        min_cooc: int = 3,
+        cases_per_class: int = 5,
+        kw_margin: int = 2,
+        kw_cap: int = 1,
+    ):
+        super().__init__(llm)
+        # Distilled-keyword settings (the new mechanism).
+        # max_pairs: cap on distilled pairs (bounds one-time learn-time LLM calls).
+        # min_cooc: a pair must co-dominate this many LOO neighbourhoods to qualify.
+        # cases_per_class: exemplars per class shown to the keyword distiller.
+        # kw_margin / kw_cap: query must match >= kw_margin more of the rival's keywords
+        #   than the answer's, while matching <= kw_cap of the answer's, to flip.
+        self.max_pairs = max_pairs
+        self.min_cooc = min_cooc
+        self.cases_per_class = cases_per_class
+        self.kw_margin = kw_margin
+        self.kw_cap = kw_cap
+        # Distilled keyword library, keyed by frozenset({norm_x, norm_y}) ->
+        # {norm_x: [kw...], norm_y: [kw...]}. Built once on first predict.
+        self._keywords: dict[frozenset, dict[str, list[str]]] = {}
+        self._keywords_built_n = -1
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\distilled_keyword_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

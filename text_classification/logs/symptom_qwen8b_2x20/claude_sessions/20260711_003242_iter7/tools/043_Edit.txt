@@ -1,0 +1,37 @@
+Edit: agents\retrieval_reliability_router.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> list[dict[str, str]]:
+        if not self.examples:
+            return []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order]
+
+new_string:
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    def _is_reliable(
+        self, neighbors: list[dict[str, str]], sims: list[float]
+    ) -> bool:
+        """Retrieval is reliable unless the neighbourhood is BOTH flat (no consensus)
+        AND weakly matched (low top similarity). In that tail the demos mislead."""
+        if not neighbors:
+            return False
+        labels = [n["target"] for n in neighbors]
+        top_frac = max(Counter(labels).values()) / len(labels)
+        flat = top_frac <= self.flat_frac
+        weak = (sims[0] if sims else 0.0) < self.sim_floor
+        return not (flat and weak)
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\retrieval_reliability_router.py has been updated successfully. (file state is current in your context — no need to Read it back)

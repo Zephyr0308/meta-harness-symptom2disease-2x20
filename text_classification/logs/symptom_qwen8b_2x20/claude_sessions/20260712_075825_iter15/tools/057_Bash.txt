@@ -1,0 +1,22 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification\agents"; echo "=== stale class-name / attr refs ==="; grep -nE "ReasoningRecovery|_conc\b|self\._conc[^_]" rank_fusion_retrieval.py cross_view_corroboration.py || echo "(none)"; echo "=== class defs ==="; grep -nE "^class " rank_fusion_retrieval.py cross_view_corroboration.py; echo "=== py_compile ==="; PY="<LOCAL_REPO>\s2d20venv\Scripts\python.exe"; "$PY" -m py_compile rank_fusion_retrieval.py cross_view_corroboration.py && echo "compile OK"; echo "=== set_state resets index? ==="; grep -n "_mat = None\|_index_n = -1" rank_fusion_retrieval.py cross_view_corroboration.py
+
+description: Final review: stale refs, compile, set_state reset
+
+--- output ---
+=== stale class-name / attr refs ===
+(none)
+=== class defs ===
+rank_fusion_retrieval.py:101:class RankFusionRetrieval(MemorySystem):
+cross_view_corroboration.py:95:class CrossViewCorroboration(MemorySystem):
+=== py_compile ===
+compile OK
+=== set_state resets index? ===
+rank_fusion_retrieval.py:170:        self._index_n = -1
+rank_fusion_retrieval.py:747:        self._mat = None
+rank_fusion_retrieval.py:748:        self._index_n = -1
+cross_view_corroboration.py:158:        self._index_n = -1
+cross_view_corroboration.py:707:        self._mat = None
+cross_view_corroboration.py:708:        self._index_n = -1

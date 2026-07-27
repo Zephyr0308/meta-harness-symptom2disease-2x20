@@ -1,0 +1,143 @@
+Bash
+
+command:
+cat > /tmp/proto/cand.py << 'PYEOF'
+import recon, fr
+from collections import Counter
+
+train,val=recon.make_splits()
+F=fr.Frontier(train)
+
+def mentioned(reasoning):
+    rl=reasoning.lower(); found=[]
+    for lab in sorted(F._label_norm,key=len,reverse=True):
+        if lab in rl: found.append(F._label_norm[lab])
+    return list(dict.fromkeys(found))
+
+def base_predict(ex):
+    inp=ex["input"]; nb,sims=F.retrieve(inp); rel=F.reliable(nb,sims)
+    prompt=fr.build_prompt(nb,inp) if rel else fr.build_nodemo(inp)
+    content=recon.get_cached(prompt)
+    raw=fr.extract_field(content,"final_answer"); reasoning=fr.extract_field(content,"reasoning")
+    if rel:
+        final,mode=F.resolve(raw,nb); gate=None
+        if mode=="model":
+            fl,g=F.profile_gate(final,nb,inp)
+            if g: final=fl; mode="prof"; gate=g
+            else:
+                fl,g=F.posterior_gate(final,nb,inp)
+                if g: final=fl; mode="post"; gate=g
+    else:
+        final=F.resolve_no_demo(raw,nb); mode="nodemo"; gate=None
+    return dict(inp=inp,nb=nb,sims=sims,rel=rel,raw=raw,reasoning=reasoning,final=final,mode=mode,gate=gate)
+
+# ---- Candidate A: reasoning-corroborated commit ----
+# (1) restrict content flips to targets mentioned OR strict plurality
+# (2) NEW: if committed A content-off-manifold vs a MENTIONED supported rival R (present), flip A->R
+def cand_A(ex):
+    b=base_predict(ex); inp=b["inp"]; nb=b["nb"]
+    if not b["rel"]:
+        return b["final"]
+    # recompute base commit WITHOUT gates to get the model's on-manifold answer A
+    A,mode=F.resolve(b["raw"],nb)
+    if mode!="model":
+        return b["final"]  # leave hedge/veto/fallback to trusted layer
+    ment={fr.norm(m) for m in mentioned(b["reasoning"])}
+    cnt=Counter(fr.norm(n["target"]) for n in nb)
+    plurality=max(cnt,key=lambda c:cnt[c]) if cnt else None
+    a=fr.norm(A); qt=fr.ctoks(inp); sa=cnt.get(a,0)
+    # existing gate proposal
+    fl,g=F.profile_gate(A,nb,inp)
+    if g is None:
+        fl,g=F.posterior_gate(A,nb,inp)
+    if g is not None:
+        R=fr.norm(g["to"])
+        # PRECISION GUARD: only accept if R mentioned or R is strict plurality
+        if R in ment or R==plurality:
+            return fl
+        # else suppress the flip (keep model answer A)
+        propose_new=True
+    else:
+        propose_new=True
+    # (2) NEW reasoning-triggered off-manifold flip
+    best=None; bkey=None
+    for n in nb:
+        r=fr.norm(n["target"])
+        if r==a: continue
+        if r not in ment: continue          # must be model-considered
+        rs=cnt[r]
+        if rs<2: continue                    # supported
+        ha=sum(1 for w in F.distinctive(a,r) if w in qt)
+        hb=sum(1 for w in F.distinctive(r,a) if w in qt)
+        if ha==0 and hb>=1 and rs>=sa:       # A off-manifold, R present, retrieval agrees
+            key=(hb,rs)
+            if best is None or key>bkey: best=r; bkey=key
+    if best is not None:
+        return F._label_norm.get(best,best)
+    return A
+
+# ---- Candidate B: reasoning-shortlist re-rank ----
+# When A is contested (not plurality) AND content-weak, re-decide among mentioned&supported by fused store score
+def cand_B(ex):
+    b=base_predict(ex); inp=b["inp"]; nb=b["nb"]
+    if not b["rel"]:
+        return b["final"]
+    A,mode=F.resolve(b["raw"],nb)
+    if mode!="model":
+        return b["final"]
+    ment={fr.norm(m) for m in mentioned(b["reasoning"])}
+    cnt=Counter(fr.norm(n["target"]) for n in nb)
+    if not cnt: return A
+    plurality=max(cnt,key=lambda c:cnt[c]); a=fr.norm(A); qt=fr.ctoks(inp); sa=cnt.get(a,0)
+    # candidate set: mentioned AND supported (>=2), excluding A
+    C=[r for r in cnt if cnt[r]>=2 and r in ment and r!=a]
+    if not C: return A
+    # A content strength
+    def content_hits(x):
+        # sum distinctive hits of x vs each other supported class
+        tot=0
+        for r in cnt:
+            if r==x: continue
+            tot+=sum(1 for w in F.distinctive(x,r) if w in qt)
+        return tot
+    ha=content_hits(a)
+    # only re-decide when A is weakly grounded: not plurality AND low content
+    contested = (a!=plurality) and (ha<=1)
+    if not contested: return A
+    # fused score: (support, nb_posterior)
+    def fused(r): return (cnt[r], F.nll(qt,r))
+    R=max(C,key=fused)
+    # require R strictly beats A on BOTH support and content presence
+    if cnt[R]>=sa and content_hits(R)>ha and F.nll(qt,R)>F.nll(qt,a):
+        return F._label_norm.get(R,R)
+    return A
+
+# ---- evaluate ----
+def evalfn(fn,name):
+    ok=0; changes=[]
+    for i,ex in enumerate(val):
+        base=base_predict(ex)["final"]; pred=fn(ex); tgt=ex["target"]
+        c=fr.norm(pred)==fr.norm(tgt); ok+=c
+        if fr.norm(pred)!=fr.norm(base):
+            changes.append((i,tgt,base,pred,"OKfix" if c and fr.norm(base)!=fr.norm(tgt) else ("BREAK" if not c and fr.norm(base)==fr.norm(tgt) else "neutral")))
+    print(f"{name}: {ok}/{len(val)}  changes_vs_frontier={len(changes)}")
+    for ch in changes: print("    ",ch)
+
+base_ok=sum(1 for ex in val if fr.norm(base_predict(ex)["final"])==fr.norm(ex["target"]))
+print("frontier base:",base_ok,"/",len(val))
+evalfn(cand_A,"cand_A reasoning-corroborated")
+evalfn(cand_B,"cand_B reasoning-shortlist-rerank")
+PYEOF
+cd /tmp/proto && python cand.py
+
+description: Prototype both reasoning-based candidates and check val regression
+
+--- output ---
+frontier base: 48 / 50
+cand_A reasoning-corroborated: 48/50  changes_vs_frontier=1
+     (11, 'chicken pox', 'common cold', 'dengue', 'neutral')
+cand_B reasoning-shortlist-rerank: 45/50  changes_vs_frontier=4
+     (0, 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'BREAK')
+     (4, 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'BREAK')
+     (11, 'chicken pox', 'common cold', 'dengue', 'neutral')
+     (30, 'bronchial asthma', 'bronchial asthma', 'pneumonia', 'BREAK')

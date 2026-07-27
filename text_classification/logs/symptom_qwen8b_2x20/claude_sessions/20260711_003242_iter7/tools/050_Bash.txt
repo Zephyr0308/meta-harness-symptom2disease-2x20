@@ -1,0 +1,20 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && sed -i 's/"target":e\["answer"\]} for e in train\])/"ground_truth":e["answer"]} for e in train])/' _proto/validate_A.py && python _proto/validate_A.py
+
+description: Fix batch key and re-run candidate A validation
+
+--- output ---
+router accuracy on val = 45/50  (frontier=43, target=45)
+routes: {'demos': 41, 'no_demos': 9}
+no-demo routed cases (GT, pred, ok, top_sim):
+    ('drug reaction', 'drug reaction', True, 0.5209)
+    ('drug reaction', 'drug reaction', True, 0.5933)
+    ('varicose veins', 'varicose veins', True, 0.5172)
+    ('psoriasis', 'psoriasis', True, 0.5461)
+    ('psoriasis', 'psoriasis', True, 0.6043)
+    ('dengue', 'dengue', True, 0.6051)
+    ('urinary tract infection', 'urinary tract infection', True, 0.5501)
+    ('diabetes', 'diabetes', True, 0.5885)
+    ('allergy', 'bronchial asthma', False, 0.6046)

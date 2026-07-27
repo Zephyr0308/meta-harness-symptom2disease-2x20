@@ -1,0 +1,10 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== evolution_summary.jsonl ===" && cat "logs/symptom_qwen8b_2x20/evolution_summary.jsonl" 2>/dev/null && echo "=== frontier_val.json ===" && cat "logs/symptom_qwen8b_2x20/frontier_val.json" 2>/dev/null && echo "=== reports dir ===" && ls "logs/symptom_qwen8b_2x20/reports/" 2>/dev/null
+
+description: Read evolution summary, frontier, and reports
+
+--- output ---
+Exit code 1
+=== evolution_summary.jsonl ===

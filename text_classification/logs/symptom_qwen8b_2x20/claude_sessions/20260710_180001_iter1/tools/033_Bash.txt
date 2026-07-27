@@ -1,0 +1,32 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat >> /tmp/proto_vec.py << 'PYEOF'
+
+# Confirm centroid recall with FULL-input vectors (candidate B)
+from collections import defaultdict
+vec,mat=build([full(q) for q,_ in train]); mat=np.array(mat)
+byc=defaultdict(list)
+for i,l in enumerate(labels): byc[l].append(i)
+classes=sorted(byc); cent=[]
+for l in classes:
+    m=np.mean([mat[i] for i in byc[l]],axis=0); n=np.linalg.norm(m); cent.append(m/n if n>0 else m)
+cm=np.array(cent)
+for K in [1,5,7,10]:
+    hit=0; top1=0
+    for q,g in val:
+        qv=vec(full(q)); s=cm@qv; idx=np.argsort(-s)[:K]; sl=[classes[i] for i in idx]
+        if g in sl: hit+=1
+        if sl[0]==g: top1+=1
+    print(f"[FULL-input centroid] K={K}: recall@K={hit/len(val):.2%} top1={top1/len(val):.2%}")
+PYEOF
+python /tmp/proto_vec.py 2>&1 | tail -5
+
+description: Confirm centroid recall with full-input vectors
+
+--- output ---
+corpus=rawq, query=full: K=5 top1=60.00% maj=66.00%
+[FULL-input centroid] K=1: recall@K=80.00% top1=80.00%
+[FULL-input centroid] K=5: recall@K=96.00% top1=80.00%
+[FULL-input centroid] K=7: recall@K=100.00% top1=80.00%
+[FULL-input centroid] K=10: recall@K=100.00% top1=80.00%

@@ -1,0 +1,18 @@
+Read: benchmark.py
+
+offset: 47
+limit: 12
+
+--- output ---
+47	def discover_all_memory_systems() -> list[tuple[str, str]]:
+48	    """Auto-discover all memory system .py files on disk."""
+49	    base = Path(__file__).parent
+50	    systems = []
+51	    for f in sorted((base / "agents").glob("*.py")):
+52	        name = f.stem
+53	        if name in _SKIP_MEMORY_FILES:
+54	            continue
+55	        systems.append((name, f"agents/{name}.py"))
+56	    return systems
+57	
+58	

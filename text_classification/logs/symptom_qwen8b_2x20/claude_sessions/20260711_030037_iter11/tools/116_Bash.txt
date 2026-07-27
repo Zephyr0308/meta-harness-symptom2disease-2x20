@@ -1,0 +1,11 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples" && python -c "import json; d=json.load(open(r'text_classification/logs/symptom_qwen8b_2x20/pending_eval.json')); print('pending_eval.json valid; iteration', d['iteration'], '; candidates:', [c['name'] for c in d['candidates']])" && python -m py_compile text_classification/agents/symptom_profile_commit.py text_classification/agents/contrastive_pair_lessons.py && echo "BOTH COMPILE OK" && rm -rf /tmp/iter11 && echo "temp cleaned"
+
+
+--- output ---
+pending_eval.json valid; iteration 11 ; candidates: ['symptom_profile_commit', 'contrastive_pair_lessons']
+BOTH COMPILE OK
+temp cleaned
+Shell cwd was reset to <LOCAL_REPO>\reference_examples\text_classification

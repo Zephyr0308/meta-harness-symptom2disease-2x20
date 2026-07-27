@@ -1,0 +1,75 @@
+Bash
+
+command:
+cat > "<LOCAL_REPO>\reference_examples\text_classification\_validate.py" <<'PYEOF'
+import sys, types, importlib, json
+from pathlib import Path
+ROOT = Path(r"<LOCAL_REPO>\reference_examples")
+sys.path.insert(0, str(ROOT))
+
+# --- stub heavy llm module so agents import without litellm ---
+llm_stub = types.ModuleType("text_classification.llm")
+class LLMCallable:  # placeholder Protocol
+    pass
+llm_stub.LLMCallable = LLMCallable
+sys.modules["text_classification.llm"] = llm_stub
+import text_classification  # light (docstring only)
+agents_pkg = types.ModuleType("text_classification.agents")
+agents_pkg.__path__ = [str(ROOT / "text_classification" / "agents")]
+sys.modules["text_classification.agents"] = agents_pkg
+from text_classification.memory_system import MemorySystem
+
+MEM = ROOT / "text_classification/logs/symptom_qwen8b_2x20/Symptom2Disease/guarded_commit_retrieval/qwen3-8b/memory.json"
+state = MEM.read_text(encoding="utf-8")
+examples = json.loads(state)["examples"]
+
+def make_llm(ans):
+    return lambda prompt: '{"reasoning":"...","final_answer":"%s"}' % ans
+
+orders = {}
+for name, cls in [("bm25_commit_retrieval","Bm25CommitRetrieval"),
+                  ("subword_ngram_retrieval","SubwordNgramRetrieval")]:
+    mod = importlib.import_module(f"text_classification.agents.{name}")
+    C = getattr(mod, cls)
+    assert issubclass(C, MemorySystem), f"{name} not a MemorySystem"
+    # incremental learning path (mimic offline learn_from_batch)
+    m = C(llm=make_llm("typhoid"))
+    for e in examples:
+        m.learn_from_batch([{"input": e["input"], "ground_truth": e["target"], "prediction": e["target"], "was_correct": True}])
+    q = examples[3]["input"]
+    neigh = m._retrieve(q)
+    labs = [n["target"] for n in neigh]
+    orders[name] = [examples.index(n) if n in examples else -1 for n in neigh]
+    print(f"[{name}] k={len(neigh)} affix(pre={len(m._prefix)},suf={len(m._suffix)}) top3_labels={labs[:3]} true={examples[3]['target']}")
+    # full predict path with a valid label
+    ans, meta = m.predict(q); print(f"   predict(valid) -> {ans!r} resolution={meta['resolution']} ctx={m.get_context_length()}")
+    # guarded paths: empty answer -> fallback; off-vocab acronym 'uti'
+    m2 = C(llm=make_llm(""));  [m2.learn_from_batch([{"input": e["input"],"ground_truth": e["target"],"prediction": e["target"],"was_correct": True}]) for e in examples]
+    a2, meta2 = m2.predict(q); print(f"   predict(empty) -> {a2!r} resolution={meta2['resolution']} (expect fallback)")
+    # state round-trip
+    s = m.get_state(); m3 = C(llm=make_llm("x")); m3.set_state(s)
+    assert m3._retrieve(q)[0]["target"] == labs[0], "state round-trip changed retrieval"
+    # cold start (no learning) must not crash
+    m4 = C(llm=make_llm("anything")); a4,_ = m4.predict("brand new unseen text"); print(f"   cold-start -> {a4!r}")
+
+# confirm the two mechanisms select genuinely different neighbourhoods
+overlap = len(set(orders['bm25_commit_retrieval']) & set(orders['subword_ngram_retrieval']))
+print(f"\nneighbour overlap between the 2 systems (of 8): {overlap} (lower => more mechanistically distinct)")
+print("ALL VALIDATION OK")
+PYEOF
+cd "<LOCAL_REPO>\reference_examples\text_classification"; python _validate.py 2>&1 | tail -25
+
+description: Run behavioral validation harness for both systems
+
+--- output ---
+[bm25_commit_retrieval] k=8 affix(pre=639,suf=52) top3_labels=['fungal infection', 'fungal infection', 'fungal infection'] true=fungal infection
+   predict(valid) -> 'typhoid' resolution=model ctx=6804
+   predict(empty) -> 'fungal infection' resolution=fallback (expect fallback)
+   cold-start -> 'anything'
+[subword_ngram_retrieval] k=8 affix(pre=639,suf=52) top3_labels=['fungal infection', 'fungal infection', 'fungal infection'] true=fungal infection
+   predict(valid) -> 'typhoid' resolution=model ctx=6804
+   predict(empty) -> 'fungal infection' resolution=fallback (expect fallback)
+   cold-start -> 'anything'
+
+neighbour overlap between the 2 systems (of 8): 7 (lower => more mechanistically distinct)
+ALL VALIDATION OK

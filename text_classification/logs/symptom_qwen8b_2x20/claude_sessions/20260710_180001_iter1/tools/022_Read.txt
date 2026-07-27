@@ -1,0 +1,81 @@
+Read: inner_loop.py
+
+offset: 125
+limit: 75
+
+--- output ---
+125	    2. If val_examples provided: eval on val after each epoch, keep best checkpoint
+126	    3. Eval phase: predict on all examples to measure final accuracy (no updates)
+127	       (skipped when skip_train_eval=True, e.g. val-only evolve runs)
+128	
+129	    Returns accuracy measured AFTER training (not during).
+130	    """
+131	    trajectory = [] if collect_trajectory else None
+132	    total_steps = num_epochs * len(examples)
+133	
+134	    # Early stopping state
+135	    best_val_acc = -1.0
+136	    best_state = None
+137	    best_epoch = 0
+138	
+139	    # Training phase: batch-based learning with ground truth visible
+140	    step = 0
+141	    for epoch in range(num_epochs):
+142	        for batch_start in range(0, len(examples), batch_size):
+143	            batch = examples[batch_start : batch_start + batch_size]
+144	
+145	            # Create batch_results with ground truth as "prediction"
+146	            batch_results = []
+147	            for ex in batch:
+148	                r = {
+149	                    "input": ex["input"],
+150	                    "prediction": ex["target"],  # Ground truth visible
+151	                    "ground_truth": ex["target"],
+152	                    "was_correct": True,
+153	                }
+154	                # Forward extra fields (e.g. raw_question) for memory systems
+155	                for k, v in ex.items():
+156	                    if k not in ("input", "target") and k not in r:
+157	                        r[k] = v
+158	                batch_results.append(r)
+159	
+160	            t0 = time.time()
+161	            memory.learn_from_batch(batch_results)
+162	            train_ms = int((time.time() - t0) * 1000)
+163	
+164	            if logger:
+165	                global_idx = step_offset + step
+166	                logger.log(
+167	                    "train_batch",
+168	                    step=global_idx,
+169	                    epoch=epoch,
+170	                    batch_size=len(batch),
+171	                    train_ms=train_ms,
+172	                )
+173	                logger.checkpoint(global_idx, memory.get_state())
+174	
+175	            step += len(batch)
+176	
+177	        # Val eval after each epoch for early stopping
+178	        if val_examples:
+179	            val_result = evaluate_memory(
+180	                memory, val_examples, check_answer, max_workers
+181	            )
+182	            val_acc = val_result["accuracy"]
+183	            if logger:
+184	                logger.log(
+185	                    "val_epoch",
+186	                    epoch=epoch,
+187	                    val_acc=round(val_acc, 4),
+188	                    val_correct=val_result["correct"],
+189	                    val_total=val_result["total"],
+190	                )
+191	            print(
+192	                f"  epoch {epoch}: val={val_acc:.1%} ({val_result['correct']}/{val_result['total']})",
+193	                flush=True,
+194	            )
+195	            if val_acc > best_val_acc:
+196	                best_val_acc = val_acc
+197	                best_state = memory.get_state()
+198	                best_epoch = epoch
+199	

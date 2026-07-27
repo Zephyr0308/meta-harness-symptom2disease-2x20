@@ -1,0 +1,38 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && python -c "
+import json
+from collections import Counter
+d = json.load(open('logs/symptom_qwen8b_2x20/Symptom2Disease/similarity_retrieval/qwen3-8b/memory.json'))
+ex = d['examples']
+print('num examples:', len(ex))
+print('keys per example:', list(ex[0].keys()))
+labels = Counter(e['target'] for e in ex)
+print('num distinct labels:', len(labels))
+print('label distribution:', dict(labels))
+print()
+print('=== Sample example (input) ===')
+print(repr(ex[0]['input'])[:600])
+print()
+print('=== raw_question present? ===', 'raw_question' in ex[0])
+if 'raw_question' in ex[0]:
+    print(repr(ex[0].get('raw_question'))[:400])
+print()
+print('target of ex0:', ex[0]['target'])
+"
+
+description: Analyze memory examples structure and labels
+
+--- output ---
+num examples: 200
+keys per example: ['input', 'target']
+num distinct labels: 22
+label distribution: {'typhoid': 9, 'psoriasis': 9, 'fungal infection': 9, 'dengue': 10, 'impetigo': 10, 'common cold': 9, 'cervical spondylosis': 9, 'migraine': 7, 'hypertension': 9, 'bronchial asthma': 9, 'varicose veins': 9, 'chicken pox': 10, 'jaundice': 7, 'malaria': 9, 'drug reaction': 9, 'diabetes': 10, 'peptic ulcer disease': 9, 'arthritis': 10, 'pneumonia': 9, 'allergy': 10, 'urinary tract infection': 9, 'gastroesophageal reflux disease': 9}
+
+=== Sample example (input) ===
+"You are an expert medical diagnostician. Based on the patient's symptoms, provide a diagnosis.\n\nPossible diagnoses include: drug reaction, allergy, chicken pox, diabetes, psoriasis, hypertension, cervical spondylosis, bronchial asthma, varicose veins, malaria, dengue, arthritis, impetigo, fungal infection, common cold, gastroesophageal reflux disease, urinary tract infection, typhoid, pneumonia, peptic ulcer disease, jaundice, migraine.\n\nPlease analyze the symptoms step by step, then provide your final diagnosis in the format:\n[DIAGNOSIS]diagnosis_name[/DIAGNOSIS]\n\nFor example:\n[DIAGN
+
+=== raw_question present? === False
+
+target of ex0: typhoid

@@ -1,0 +1,37 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification"; echo "===LLM construction in benchmark/inner_loop==="; grep -niE "LLM\(|make_local_llm|max_tokens|temperature|api_base|model=" benchmark.py inner_loop.py | head -30
+
+description: Find how LLM is constructed in benchmark
+
+--- output ---
+===LLM construction in benchmark/inner_loop===
+benchmark.py:31:MODELS = _CONFIG["models"]  # List of {model, api_base} dicts
+benchmark.py:455:    temperature: float | None = None,
+benchmark.py:462:        api_base = model_cfg.get("api_base")
+benchmark.py:512:                    if api_base:
+benchmark.py:513:                        cmd.extend(["--api-base", api_base])
+benchmark.py:516:                    if temperature is not None:
+benchmark.py:517:                        cmd.extend(["--temperature", str(temperature)])
+benchmark.py:533:    temperature: float | None = None,
+benchmark.py:540:        api_base = model_cfg.get("api_base")
+benchmark.py:599:                    if api_base:
+benchmark.py:600:                        cmd.extend(["--api-base", api_base])
+benchmark.py:601:                    if temperature is not None:
+benchmark.py:602:                        cmd.extend(["--temperature", str(temperature)])
+benchmark.py:802:        "--temperature",
+benchmark.py:804:        default=_CONFIG["inner_loop"].get("temperature"),
+benchmark.py:883:            args.temperature,
+benchmark.py:893:            args.temperature,
+inner_loop.py:572:        "--temperature",
+inner_loop.py:575:        help="LLM temperature (overrides model default)",
+inner_loop.py:663:    # Resolve model/api_base: CLI args > first entry in config models list
+inner_loop.py:672:    # Cloud models (gemini/, openrouter/) don't use api_base
+inner_loop.py:674:    if args.api_base:
+inner_loop.py:675:        api_base = args.api_base
+inner_loop.py:677:        api_base = None
+inner_loop.py:679:        api_base = cfg["models"][0].get("api_base")
+inner_loop.py:681:        api_base = None
+inner_loop.py:682:    llm = LLM(model=model, api_base=api_base, temperature=args.temperature)
+inner_loop.py:697:        model=model,

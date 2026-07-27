@@ -1,0 +1,12 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && echo "=== venvs ==="; ls -d .venv ../.venv ../../.venv 2>/dev/null; echo "=== find uv ==="; ls ~/.local/bin/uv* ~/.cargo/bin/uv* /c<LOCAL_USER>/.local/bin/uv* 2>/dev/null; find /c<LOCAL_USER> -maxdepth 4 -iname "uv.exe" 2>/dev/null | head; echo "=== pyproject/venv hints ==="; ls pyproject.toml uv.lock 2>/dev/null; find . -maxdepth 3 -name "litellm" -type d 2>/dev/null | head
+
+description: Locate uv binary or project venv
+
+--- output ---
+=== venvs ===
+=== find uv ===
+=== pyproject/venv hints ===
+pyproject.toml

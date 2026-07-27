@@ -1,0 +1,21 @@
+Edit: agents\contrastive_pair_lessons.py
+
+replace_all: False
+old_string:
+        Done once, entirely under the lock, so concurrent first-predict workers all see
+        a complete lesson library (the distillation cost is a one-time <= max_pairs calls)."""
+        with self._lock:
+            if self._lessons_built_n == len(self.examples):
+                return
+
+new_string:
+        Done once, entirely under the lock, so concurrent first-predict workers all see
+        a complete lesson library (the distillation cost is a one-time <= max_pairs calls)."""
+        self._ensure_index()  # build TF-IDF index OUTSIDE the lock (it locks internally)
+        with self._lock:
+            if self._lessons_built_n == len(self.examples):
+                return
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\contrastive_pair_lessons.py has been updated successfully. (file state is current in your context — no need to Read it back)

@@ -1,0 +1,13 @@
+Bash [ERROR]
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && C:/Python314/python.exe -c "import numpy; print('numpy', numpy.__version__)" 2>&1 | tail -2; echo "--- litellm ---"; C:/Python314/python.exe -c "import litellm; print('litellm ok')" 2>&1 | tail -2; echo "--- find uv fast ---"; ls "<LOCAL_USER>\AppData\Local\Microsoft\WindowsApps" 2>/dev/null | grep -i uv; ls "<LOCAL_USER>\.local\bin" 2>/dev/null
+
+
+--- output ---
+Exit code 2
+numpy 2.4.2
+--- litellm ---
+    ^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'litellm'
+--- find uv fast ---

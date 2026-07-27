@@ -1,0 +1,127 @@
+Edit: agents\soft_consensus_commit.py
+
+replace_all: False
+old_string:
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+new_string:
+    def _retrieve(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        if not self.examples:
+            return [], []
+        self._ensure_index()
+        sims = self._mat @ self._vectorize(query)
+        order = np.argsort(-sims)[: self.k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    # --- second view: char-ngram TF-IDF over the boilerplate-stripped payload ------
+    def _ensure_affix(self) -> None:
+        """Longest prefix/suffix shared by EVERY stored input = the constant task
+        scaffold. Common prefix of a set == common prefix of its min and max; suffix via
+        the reversed strings. Cached; recomputed only when the example count changes."""
+        if self._affix_n == len(self.examples):
+            return
+        inputs = [e["input"] for e in self.examples]
+        if len(inputs) < 2:
+            self._pre, self._suf = "", ""
+        else:
+            lo, hi = min(inputs), max(inputs)
+            i = 0
+            while i < len(lo) and i < len(hi) and lo[i] == hi[i]:
+                i += 1
+            self._pre = lo[:i]
+            rlo, rhi = lo[::-1], hi[::-1]
+            cap = min(len(s) for s in inputs) - len(self._pre)
+            j = 0
+            while j < len(rlo) and j < len(rhi) and j < cap and rlo[j] == rhi[j]:
+                j += 1
+            self._suf = lo[len(lo) - j:] if j > 0 else ""
+        self._affix_n = len(self.examples)
+
+    def _payload(self, text: str) -> str:
+        s = text
+        if self._pre and s.startswith(self._pre):
+            s = s[len(self._pre):]
+        if self._suf and s.endswith(self._suf):
+            s = s[: len(s) - len(self._suf)]
+        s = s.strip()
+        return s if s else text.strip()
+
+    @staticmethod
+    def _char_ngrams(text: str, lo: int = 3, hi: int = 5) -> list[str]:
+        t = re.sub(r"\s+", " ", text.lower())
+        out: list[str] = []
+        for n in range(lo, hi + 1):
+            out.extend(t[i:i + n] for i in range(len(t) - n + 1))
+        return out
+
+    def _build_char_index(self) -> None:
+        self._ensure_affix()
+        toks = [self._char_ngrams(self._payload(e["input"])) for e in self.examples]
+        df: Counter = Counter()
+        for t in toks:
+            for w in set(t):
+                df[w] += 1
+        n = len(toks)
+        self._cidf = {w: math.log((n + 1) / (c + 1)) + 1.0 for w, c in df.items()}
+        self._cvocab = {w: i for i, w in enumerate(self._cidf)}
+        mat = np.zeros((n, len(self._cvocab)), dtype=np.float32)
+        for r, t in enumerate(toks):
+            for w, c in Counter(t).items():
+                mat[r, self._cvocab[w]] = (1.0 + math.log(c)) * self._cidf[w]
+            norm = np.linalg.norm(mat[r])
+            if norm > 0:
+                mat[r] /= norm
+        self._cmat = mat
+        self._cindex_n = n
+
+    def _char_vectorize(self, text: str) -> np.ndarray:
+        v = np.zeros(len(self._cvocab), dtype=np.float32)
+        for w, c in Counter(self._char_ngrams(self._payload(text))).items():
+            j = self._cvocab.get(w)
+            if j is not None:
+                v[j] = (1.0 + math.log(c)) * self._cidf[w]
+        norm = np.linalg.norm(v)
+        return v / norm if norm > 0 else v
+
+    def _retrieve_char(self, query: str) -> tuple[list[dict[str, str]], list[float]]:
+        with self._lock:
+            if self._cmat is None or self._cindex_n != len(self.examples):
+                if self.examples:
+                    self._build_char_index()
+        if self._cmat is None:
+            return [], []
+        sims = self._cmat @ self._char_vectorize(query)
+        order = np.argsort(-sims)[: self.char_k]
+        return [self.examples[int(i)] for i in order], [float(sims[int(i)]) for i in order]
+
+    def _consensus(
+        self,
+        query: str,
+        word_neighbors: list[dict[str, str]],
+        word_sims: list[float],
+    ) -> tuple[dict[str, float], set[str]]:
+        """Similarity-weighted multi-view consensus mass per (normalised) class.
+
+        Each neighbour contributes its own cosine similarity; word and char views are
+        summed. `supported` is the UNION of the two views' top-k labels (wider recall
+        than the word view alone). Returns (mass, supported)."""
+        mass: dict[str, float] = defaultdict(float)
+        for ex, s in zip(word_neighbors, word_sims):
+            mass[self._norm(ex["target"])] += max(0.0, float(s))
+        supported = {self._norm(ex["target"]) for ex in word_neighbors}
+        char_neighbors, char_sims = self._retrieve_char(query)
+        for ex, s in zip(char_neighbors, char_sims):
+            r = self._norm(ex["target"])
+            mass[r] += max(0.0, float(s))
+            supported.add(r)
+        return dict(mass), supported
+
+
+--- output ---
+The file <LOCAL_REPO>\reference_examples\text_classification\agents\soft_consensus_commit.py has been updated successfully. (file state is current in your context — no need to Read it back)

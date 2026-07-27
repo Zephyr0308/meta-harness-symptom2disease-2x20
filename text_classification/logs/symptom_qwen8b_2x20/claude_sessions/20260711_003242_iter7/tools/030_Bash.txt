@@ -1,0 +1,108 @@
+Bash
+
+command:
+cd "<LOCAL_REPO>\reference_examples\text_classification" && cat > _proto/analyze.py << 'PYEOF'
+"""Analyze the neighbourhood structure of all 50 val cases to find signals that
+separate the frontier's 7 errors from its 43 correct answers, without blind voting."""
+import json
+from collections import Counter
+recs = json.load(open("_proto/recon_val.json"))
+recs = [r for r in recs if not r.get("missing")]
+
+def norm(s): return str(s).lower().strip()
+
+def analyze(r):
+    nb = r["nb"]; sims = r["sims"]
+    cnt = Counter(nb)
+    ranked = cnt.most_common()
+    top1_lab, top1_n = ranked[0]
+    top2_lab, top2_n = (ranked[1] if len(ranked) > 1 else (None, 0))
+    n_distinct = len(cnt)
+    model_lab = norm(r["final"])
+    # model's support among neighbours
+    model_support = cnt.get(r["final"], 0)
+    # is model's pick the plurality?
+    model_is_plurality = norm(top1_lab) == model_lab
+    # similarity-weighted support for model's pick
+    return {
+        "ok": r["ok"], "gt": r["gt"], "final": r["final"],
+        "max_sim": sims[0], "mean_sim": round(sum(sims)/len(sims),3),
+        "n_distinct": n_distinct,
+        "top1": f"{top1_lab}x{top1_n}", "top2": f"{top2_lab}x{top2_n}",
+        "plurality_n": top1_n, "runnerup_n": top2_n,
+        "model_support": model_support,
+        "model_is_plurality": model_is_plurality,
+        "gt_in_nb": r["gt"] in nb,
+    }
+
+rows = [analyze(r) for r in recs]
+errs = [x for x in rows if not x["ok"]]
+oks  = [x for x in rows if x["ok"]]
+
+print("=== ERROR breakdown ===")
+recall_fail = [e for e in errs if not e["gt_in_nb"]]
+confuse = [e for e in errs if e["gt_in_nb"]]
+print(f"recall failures (GT not retrieved): {len(recall_fail)}")
+for e in recall_fail: print("   ", e["gt"], "->", e["final"], "| maxsim",e["max_sim"],"| n_distinct",e["n_distinct"],"| plurality",e["top1"])
+print(f"confusable (GT in nb, model wrong): {len(confuse)}")
+for e in confuse: print("   ", e["gt"], "->", e["final"], "| maxsim",e["max_sim"],"| plurality",e["top1"],"| model_is_plurality",e["model_is_plurality"],"| model_support",e["model_support"])
+
+print("\n=== SIGNAL: max_sim (retrieval confidence) ===")
+import statistics as st
+print(f"errors  max_sim: min={min(e['max_sim'] for e in errs):.3f} mean={st.mean(e['max_sim'] for e in errs):.3f}")
+print(f"correct max_sim: min={min(o['max_sim'] for o in oks):.3f} mean={st.mean(o['max_sim'] for o in oks):.3f}")
+
+print("\n=== SIGNAL: n_distinct classes in nb (heterogeneity) ===")
+print("errors n_distinct:", sorted(e["n_distinct"] for e in errs))
+print("correct n_distinct:", sorted(o["n_distinct"] for o in oks))
+
+print("\n=== TRIGGER TEST: heterogeneous+low-sim neighbourhood (recall-fail proxy) ===")
+for thr_d, thr_s in [(6,0.60),(6,0.62),(7,0.62),(6,0.55)]:
+    fire_err = [e for e in errs if e["n_distinct"]>=thr_d and e["max_sim"]<thr_s]
+    fire_ok  = [o for o in oks if o["n_distinct"]>=thr_d and o["max_sim"]<thr_s]
+    print(f"  n_distinct>={thr_d} & max_sim<{thr_s}: fires on {len(fire_err)}/7 errors, {len(fire_ok)}/43 correct")
+
+print("\n=== TRIGGER TEST: model overrides strong neighbourhood majority (confusable proxy) ===")
+for maj in [4,5]:
+    for msup in [0,1,2]:
+        fe=[e for e in errs if e["gt_in_nb"] and e["plurality_n"]>=maj and not e["model_is_plurality"] and e["model_support"]<=msup]
+        fo=[o for o in oks if o["plurality_n"]>=maj and not o["model_is_plurality"] and o["model_support"]<=msup]
+        print(f"  plurality>={maj} & model!=plurality & model_support<={msup}: {len(fe)}/7 errors, {len(fo)}/43 correct")
+PYEOF
+python _proto/analyze.py
+
+description: Analyze neighbourhood signals separating errors from correct
+
+--- output ---
+=== ERROR breakdown ===
+recall failures (GT not retrieved): 3
+    drug reaction -> diabetes | maxsim 0.521 | n_distinct 7 | plurality peptic ulcer diseasex2
+    drug reaction -> malaria | maxsim 0.593 | n_distinct 7 | plurality malariax2
+    chicken pox -> dengue | maxsim 0.588 | n_distinct 4 | plurality hypertensionx4
+confusable (GT in nb, model wrong): 4
+    bronchial asthma -> pneumonia | maxsim 0.66 | plurality bronchial asthmax4 | model_is_plurality False | model_support 4
+    bronchial asthma -> pneumonia | maxsim 0.786 | plurality bronchial asthmax4 | model_is_plurality False | model_support 2
+    dengue -> malaria | maxsim 0.605 | plurality malariax2 | model_is_plurality True | model_support 2
+    bronchial asthma -> pneumonia | maxsim 0.679 | plurality bronchial asthmax4 | model_is_plurality False | model_support 3
+
+=== SIGNAL: max_sim (retrieval confidence) ===
+errors  max_sim: min=0.521 mean=0.633
+correct max_sim: min=0.439 mean=0.676
+
+=== SIGNAL: n_distinct classes in nb (heterogeneity) ===
+errors n_distinct: [2, 3, 4, 4, 6, 7, 7]
+correct n_distinct: [1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7]
+
+=== TRIGGER TEST: heterogeneous+low-sim neighbourhood (recall-fail proxy) ===
+  n_distinct>=6 & max_sim<0.6: fires on 2/7 errors, 7/43 correct
+  n_distinct>=6 & max_sim<0.62: fires on 3/7 errors, 9/43 correct
+  n_distinct>=7 & max_sim<0.62: fires on 2/7 errors, 1/43 correct
+  n_distinct>=6 & max_sim<0.55: fires on 1/7 errors, 3/43 correct
+
+=== TRIGGER TEST: model overrides strong neighbourhood majority (confusable proxy) ===
+  plurality>=4 & model!=plurality & model_support<=0: 0/7 errors, 0/43 correct
+  plurality>=4 & model!=plurality & model_support<=1: 0/7 errors, 1/43 correct
+  plurality>=4 & model!=plurality & model_support<=2: 1/7 errors, 2/43 correct
+  plurality>=5 & model!=plurality & model_support<=0: 0/7 errors, 0/43 correct
+  plurality>=5 & model!=plurality & model_support<=1: 0/7 errors, 0/43 correct
+  plurality>=5 & model!=plurality & model_support<=2: 0/7 errors, 1/43 correct

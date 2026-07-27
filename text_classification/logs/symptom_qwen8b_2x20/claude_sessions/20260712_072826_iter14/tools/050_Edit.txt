@@ -1,0 +1,85 @@
+Edit: agents\reasoning_corroborated_commit.py [ERROR]
+
+replace_all: False
+old_string:
+"""Content Posterior Commit - a holistic Naive-Bayes content gate on the frontier.
+
+Builds on the content-off-manifold / profile-commit / router frontier and keeps ALL of
+it byte-for-byte: the TF-IDF k-NN selection, the reliability gate that drops
+demonstrations on the low-signal tail, the standard demo prompt, the
+snap/corroboration/hedge/fallback commit layer, AND the existing pairwise log-odds
+margin-flip + content off-manifold veto. Those proven repairs fire first and unchanged,
+so the frontier's fixes are strictly preserved and the generation is byte-identical.
+
+Novel mechanism vs the frontier: a HOLISTIC CONTENT POSTERIOR. Every prior content gate
+in this line is PAIRWISE and SPARSE - it compares the committed answer A against one
+rival R at a time by counting how many of a fixed top-N list of A-vs-R "distinctive
+terms" appear in the query. That throws away most of the query's words and never scores
+the classes jointly. This system instead builds, per class, a Bernoulli Naive-Bayes
+token-presence model from the stored inputs (P(term present | class), Laplace-smoothed)
+and scores EVERY neighbourhood-supported class by the log-likelihood of the query's FULL
+content-token set. It is a calibrated, joint, all-token generalisation of the narrow
+term-hit gate.
+
+The posterior is applied as one more additive commit repair, only AFTER the frontier's
+pairwise gate has declined to move an on-manifold model answer A. Among the supported
+classes it finds the posterior-best class R; it flips A->R only when retrieval also
+backs R (support(R) >= support(A)) and R's log-likelihood advantage over A clears BOTH
+an absolute floor and a per-content-token margin (length-robust, so long verbose queries
+cannot trip it on accumulated noise). Retrieval and the full-content posterior must
+therefore jointly and decisively prefer R, and R is always a supported class, so the
+answer never leaves the label manifold and A is overridden only when it is clearly the
+weaker content fit.
+
+Why it is principled and general: the per-class token model is mined purely from stored
+inputs/labels (no dataset hardcoding; corpus-constant boilerplate appears in every class
+with P~=1 and cancels in the log-likelihood-ratio). Using ALL content tokens rather than
+a fixed top-N list means the gate transfers to unseen phrasings the hand-picked term
+lists miss. Offline leave-one-out over the 200-case store: posterior-among-supported
+picks the true class 0.78 (vs 0.65 plurality; 0.89 when the true class is retrieved),
+and the margin-guarded gate makes 0 regressions on correct-and-supported cases. No extra
+LLM calls - a deterministic post-generation commit step.
+"""
+
+new_string:
+"""Reasoning-Corroborated Commit - use the model's own reasoning to guard content flips.
+
+Builds on the content-posterior / off-manifold / profile-commit / router frontier and
+keeps ALL of it byte-for-byte: the TF-IDF k-NN selection, the reliability gate that drops
+demonstrations on the low-signal tail, the standard demo prompt, the
+snap/corroboration/hedge/fallback commit layer, and the pairwise log-odds margin-flip,
+content off-manifold veto, and Naive-Bayes posterior gates. The generation is unchanged
+(same single LLM call), so proven behaviour is preserved.
+
+Novel mechanism vs the frontier: EXPLOIT THE MODEL'S REASONING TRACE. Every prior commit
+gate looks only at the extracted final_answer, the neighbour labels, and store token
+statistics - it throws away the reasoning field the model already produced. But the
+reasoning is the model's own DIFFERENTIAL: the set of diagnoses it explicitly considered
+before committing. That set is a high-recall self-generated shortlist (offline: it
+contains the true class on the large majority of cases). This system parses the labels
+the model names in its reasoning and uses that set as a corroboration signal for the
+content commit layer, in two ways:
+
+  * PRECISION GUARD. A content-gate flip A->R is accepted only if R is corroborated by an
+    INDEPENDENT source: R is either named in the model's reasoning (the model itself
+    entertained R) OR R is the strict neighbourhood plurality (retrieval consensus). A
+    "surprise" flip - to a class neither the model nor the retrieval majority proposed -
+    is suppressed and the model's answer A is kept. This removes the store-statistic
+    flips most likely to be spurious while preserving flips the model or retrieval back.
+  * REASONING-TRIGGERED OFF-MANIFOLD FLIP. When no frontier gate fires but the committed A
+    is content off-manifold versus a rival R that is BOTH named in the reasoning AND
+    neighbourhood-supported (support(R) >= support(A), A has zero A-vs-R distinctive
+    terms in the query, R has >= 1), defer A->R. The flip target comes from the model's
+    own considered set, so it is model-primary, not a store override.
+
+Both directions defer only to a neighbourhood-supported class, so the answer never leaves
+the label manifold, and only genuine model-mode answers are touched (hedge/veto/fallback
+repairs are left to the trusted commit layer). No extra LLM calls - the reasoning is read
+from the same response that produced the answer, so it is a deterministic post-generation
+step. It is general: labels are matched by their learned surface forms, nothing about any
+dataset is hardcoded.
+"""
+
+
+--- output ---
+<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
